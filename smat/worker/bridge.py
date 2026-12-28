@@ -17,11 +17,7 @@ class Relay(BaseHTTPRequestHandler):
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length", "-1"))
-        if not 0 <= size <= 131072 or self.path not in (
-            "/v1/chat/completions",
-            "/tools/post",
-            "/tools/search",
-        ):
+        if not 0 <= size <= 131072 or self.path not in self.server.paths:
             self.send_error(400)
             return
         print(
@@ -46,20 +42,25 @@ class Relay(BaseHTTPRequestHandler):
 def bridge():
     config = json.loads(sys.stdin.readline())
     server = HTTPServer(("127.0.0.1", 8181), Relay)
+    server.paths = {"/v1/chat/completions"} | {
+        "/tools/" + t["name"] for t in config["tools"]
+    }
     CONFIG.write_text(json.dumps(config))
     print("ready", flush=True)
     server.serve_forever()
 
 
-def invoke(params):
+def invoke(params, config):
     name = params["name"]
-    if name not in ("post", "search"):
+    if name not in {t["name"] for t in config["tools"]}:
         raise ValueError("Unknown tool")
     key = uuid.uuid4().hex
     data = json.dumps({"request_id": key, "arguments": params["arguments"]}).encode()
-    if name == "post":
+    if name in config["mutations"]:
         with open("/member/requests.jsonl", "ab") as journal:
-            journal.write(data + b"\n")
+            journal.write(
+                json.dumps({"tool": name, "call": json.loads(data)}).encode() + b"\n"
+            )
             journal.flush()
             os.fsync(journal.fileno())
     request = Request(
@@ -81,7 +82,8 @@ def invoke(params):
 
 
 def mcp():
-    tools = json.loads(CONFIG.read_text())["tools"]
+    config = json.loads(CONFIG.read_text())
+    tools = config["tools"]
     for line in sys.stdin:
         msg = json.loads(line)
         if "id" not in msg:
@@ -97,7 +99,7 @@ def mcp():
             result = {"tools": tools}
         elif method == "tools/call":
             try:
-                result = invoke(msg["params"])
+                result = invoke(msg["params"], config)
             except (OSError, ValueError, KeyError):
                 result = {
                     "isError": True,
@@ -135,8 +137,10 @@ def copilot():
             "--no-ask-user",
             "--no-custom-instructions",
             "--available-tools",
-            "smat-post",
-            "smat-search",
+            *(
+                "smat-" + tool["name"]
+                for tool in json.loads(CONFIG.read_text())["tools"]
+            ),
             "--allow-tool=smat",
             "--additional-mcp-config=" + json.dumps(config),
         ],

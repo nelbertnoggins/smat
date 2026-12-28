@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -10,11 +11,12 @@ from uuid import uuid4
 import httpx
 
 from .api import member_api
-from .board import TOOLS
 from .controller import Fenced
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
+from .tools import CONTRACTS, MUTATIONS, TOOLS
 
 VERSION = "1.0.129"
+ROUTES = {"/v1/chat/completions"} | {"/tools/" + name for name in CONTRACTS}
 
 
 def docker(*args):
@@ -83,13 +85,17 @@ async def receive(proc):
 
 
 class DockerRuntime:
-    def __init__(self, repo, revision):
+    def __init__(self, repo, revision, *, image=None):
         self.repo, self.revision = repo, revision
-        self.image = docker(
+        self.image = image or docker(
             "image", "inspect", "--format", "{{.Id}}", "smat-worker:" + VERSION
         )
         self.name = "copilot:" + VERSION + "@" + self.image
         self.volume = self.cid = self.relay = self.dispatcher = self.pump = None
+
+    def peer(self):
+        # Use the same pinned image even if the tag changes after creation.
+        return DockerRuntime(self.repo, self.revision, image=self.image)
 
     async def route(self, client, lease):
         # The stream is bound to this run. Untrusted frames cannot choose an
@@ -97,7 +103,7 @@ class DockerRuntime:
         while True:
             frame = await receive(self.relay)
             path = frame["path"]
-            if path not in ("/tools/post", "/tools/search", "/v1/chat/completions"):
+            if path not in ROUTES:
                 raise RuntimeError("Unexpected worker route")
             response = await client.post(
                 "/runs/" + lease.run + path,
@@ -141,18 +147,30 @@ class DockerRuntime:
             self.image,
         )
         self.relay = await process("docker", "start", "-ai", self.cid)
-        await send(self.relay, tools=TOOLS)
+        await send(self.relay, tools=TOOLS, mutations=sorted(MUTATIONS))
         if (await self.relay.stdout.readline()).strip() != b"ready":
             raise RuntimeError("Worker not ready")
         self.pump = asyncio.create_task(self.route(client, lease))
         await asyncio.to_thread(checkout, self.repo, self.revision, self.cid)
+        root = Path(
+            os.getenv("SMAT_RECEIPTS_DIR", Path.home() / ".local/state/smat/receipts")
+        )
         self.dispatcher = await process(
-            "node", str(Path(__file__).with_name("dispatcher.mts")), self.cid, VERSION
+            "node",
+            str(Path(__file__).with_name("dispatcher.mts").resolve()),
+            self.cid,
+            VERSION,
+            str(root / lease.run / lease.member),
         )
         return self.cid, (await receive(self.dispatcher))["sessionId"]
 
-    async def prompt(self, goal):
-        await send(self.dispatcher, goal=goal)
+    async def deliver(self, delivery):
+        await send(
+            self.dispatcher,
+            text=delivery.text,
+            batchId=delivery.batch_id,
+            seq=delivery.seq,
+        )
         response = asyncio.create_task(receive(self.dispatcher))
         try:
             done, _ = await asyncio.wait(
@@ -160,10 +178,18 @@ class DockerRuntime:
             )
             if self.pump in done:
                 self.pump.result()
-            return response.result()["answer"]
+            result = response.result()
+            if result["batchId"] != delivery.batch_id:
+                raise RuntimeError("Incorrect completion receipt")
+            return result["answer"]
         finally:
             response.cancel()
             await asyncio.gather(response, return_exceptions=True)
+
+    async def forget(self, delivery):
+        await send(self.dispatcher, acknowledged=True, batchId=delivery.batch_id)
+        if (await receive(self.dispatcher))["forgotten"] != delivery.batch_id:
+            raise RuntimeError("Incorrect acknowledgement")
 
     async def remove(self):
         if self.pump:
@@ -186,8 +212,18 @@ class FakeRuntime:
 
     name = "fake"
 
+    def peer(self):
+        return type(self)()
+
+    async def deliver(self, delivery):
+        return await self.prompt(delivery.text)
+
+    async def forget(self, delivery):
+        pass
+
     async def start(self, lease, client):
         self.client, self.lease = client, lease
+        self.messages = []
         return "fake-" + lease.member, uuid4().hex
 
     async def call(self, path, body):
@@ -199,7 +235,8 @@ class FakeRuntime:
         return reply.raise_for_status().text
 
     async def prompt(self, goal):
-        messages = [{"role": "user", "content": goal}]
+        messages = self.messages
+        messages.append({"role": "user", "content": goal})
         while True:
             stream = await self.call(
                 "/v1/chat/completions",
@@ -218,6 +255,7 @@ class FakeRuntime:
                 "choices"
             ][0]["delta"]
             if "content" in delta:
+                messages.append(delta)
                 return delta["content"]
             tool = delta["tool_calls"][0]["function"]
             result = await self.call(
@@ -235,12 +273,11 @@ async def supervise(controller, run, runtime, provider):
     if (runtime.name, provider.mode) != (record["runtime"], record["provider"]):
         raise ValueError("Run configuration mismatch")
     try:
-        lease = controller.launch(run)
+        first = controller.launch(run, first=True)
     except Fenced:
         # Never acknowledge cleanup for a different supervisor's lease.
-        if (
-            not controller.running(run)
-            and not controller.export(run)["members"][0]["lease_epoch"]
+        if not controller.running(run) and not any(
+            m["lease_epoch"] for m in controller.export(run)["members"]
         ):
             controller.stop(run, "deadline")
             controller.stopped(run)
@@ -250,27 +287,81 @@ async def supervise(controller, run, runtime, provider):
     async with httpx.AsyncClient(
         transport=transport, base_url="http://smat", trust_env=False
     ) as client:
+        workers = {}
+        tasks = {}
+        answer = None
 
-        async def work():
-            cid, sid = await runtime.start(lease, client)
+        async def provision(lease, worker):
+            try:
+                cid, sid = await worker.start(lease, client)
+            except (
+                OSError,
+                RuntimeError,
+                subprocess.SubprocessError,
+                ValueError,
+                KeyError,
+            ):
+                # Never release a permit before removal, or cascade to a recruiter.
+                await worker.remove()
+                del workers[lease]
+                controller.launch_failed(lease)
+                return
             controller.ready(lease, cid, sid)
-            return await runtime.prompt(record["goal"])
 
-        task = asyncio.create_task(work())
+        async def deliver(lease, worker, delivery):
+            nonlocal answer
+            result = await worker.deliver(delivery)
+            controller.acknowledge(lease, delivery)
+            if lease == first and delivery.kind == "kickoff":
+                # Preserve the single-worker export. Never export private DM turns.
+                answer = result
+            await worker.forget(delivery)
+
+        def start(lease, worker):
+            workers[lease] = worker
+            tasks[lease] = asyncio.create_task(provision(lease, worker))
+
+        start(first, runtime)
         try:
             while controller.running(run):
-                done, _ = await asyncio.wait([task], timeout=0.25)
-                if done:
-                    if not controller.running(run):
+                for lease, task in list(tasks.items()):
+                    if task.done():
+                        task.result()
+                        del tasks[lease]
+                while lease := controller.launch(run, optional=True):
+                    start(lease, runtime.peer())
+                # At most one provisioning or turn task per identity. Keep idle
+                # sessions alive while any other peer can still send work.
+                for lease, worker in workers.items():
+                    if lease not in tasks and (delivery := controller.claim(lease)):
+                        tasks[lease] = asyncio.create_task(
+                            deliver(lease, worker, delivery)
+                        )
+                if not tasks:
+                    if not workers:
+                        controller.stop(run, "worker_failed")
                         break
-                    controller.stop(run, "turn_complete", task.result())
-                    break
+                    if controller.finish_if_idle(run, answer):
+                        break
+                else:
+                    await asyncio.wait(
+                        tasks.values(), timeout=0.1, return_when=asyncio.FIRST_COMPLETED
+                    )
+        except Fenced:
+            if controller.running(run):
+                raise
         finally:
             try:
                 controller.stop(run, "worker_failed")
             finally:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
-                await runtime.remove()
+                for task in tasks.values():
+                    task.cancel()
+                await asyncio.gather(*tasks.values(), return_exceptions=True)
+                results = await asyncio.gather(
+                    *(w.remove() for w in workers.values()), return_exceptions=True
+                )
+                for result in results:
+                    if isinstance(result, BaseException):
+                        raise result
             controller.stopped(run)
     return controller.export(run)

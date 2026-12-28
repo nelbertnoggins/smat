@@ -1,6 +1,6 @@
 # Stage 1: single-worker runs
 
-This is a foreground, **one-turn** implementation of the [platform plan](platform-plan.md).
+These instructions cover the single-worker defaults. See [Stage 2](equal-peers.md) for multi-member runs.
 The default provider scripts a board round trip, not a solution to your goal. Neither
 that check nor a successful turn means the repository task was solved.
 
@@ -51,12 +51,12 @@ python -m smat run --runtime copilot --repo . --goal 'Check the board'
   private volume and verifies HEAD. No host source mount, uncommitted files, host
   Copilot home, database connection or Docker socket is passed into the worker.
 - A non-root, network-disabled container runs the CLI, a loopback relay and the
-  `post` / `search` MCP tools. The host TypeScript dispatcher uses ACP over Docker
+  SMAT MCP tools including `post` / `search`. The host TypeScript dispatcher uses ACP over Docker
   exec. Only after `session/new` and lease activation does it submit the goal.
-- A separate Docker stdio channel carries only the three permitted worker routes.
+- A separate Docker stdio channel carries only the permitted worker routes.
   The host attaches the lease to the channel and calls FastAPI in-process via ASGI;
   no server port is published. The gateway accepts only text chat completions
-  for `gpt-4.1`, the two board tools, ≤128 KiB requests and ≤512 requested output
+  for `gpt-4.1`, the SMAT tool set, ≤128 KiB requests and ≤512 requested output
   tokens. The configured CLI prompt limit is 32,768 tokens. `--seconds` defaults
   to 120 (1–300); `--max-calls` defaults to 8 (1–100). Attempts count before
   provider I/O, including failures. The first over-limit request fences the run.
@@ -90,7 +90,7 @@ Hard process crashes are not reconciled yet. For an interrupted run, fence it wi
 `stop`, inspect `docker ps -a --filter label=smat.run=RUN_ID` and
 `docker volume ls --filter label=smat.run=RUN_ID` and remove only confirmed
 abandoned resources. A failed cleanup remains `stopping`. There is no automatic
-restart, disk quota, shared Git service, code-editing tool, recruitment, inbox,
+restart, disk quota, shared Git service, code-editing tool,
 wait/resume or peer retirement in this slice.
 
 ## Release checks

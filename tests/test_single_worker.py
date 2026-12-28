@@ -16,6 +16,7 @@ from smat.controller import Controller, Fenced
 from smat.db import migrate, transaction
 from smat.gateway import OpenAI, Scripted
 from smat.supervisor import DockerRuntime, FakeRuntime, supervise
+from smat.tools import CONTRACTS
 
 
 class Clock:
@@ -41,8 +42,7 @@ def model_request():
         "stream": True,
         "max_tokens": 512,
         "tools": [
-            {"type": "function", "function": {"name": "smat-" + t}}
-            for t in ("post", "search")
+            {"type": "function", "function": {"name": "smat-" + t}} for t in CONTRACTS
         ],
     }
 

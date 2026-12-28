@@ -11,7 +11,8 @@ from starlette.concurrency import run_in_threadpool
 
 from .board import Arguments, Identifier
 from .controller import Fenced, Limit
-from .gateway import MAX_BODY, Completion
+from .gateway import MAX_BODY, Completion, visible_text
+from .tools import CONTRACTS
 
 
 class Call(Arguments):
@@ -50,7 +51,7 @@ def member_api(controller, provider):
     @app.post("/runs/{run}/tools/{name}")
     def tool(
         run: Identifier,
-        name: Literal["post", "search"],
+        name: Literal[*CONTRACTS],
         call: Call,
         authorization: str | None = Header(None),
     ):
@@ -67,6 +68,8 @@ def member_api(controller, provider):
         await run_in_threadpool(controller.admit_model, run, token, provider.mode)
         try:
             body = await provider.complete(data)
+            if text := visible_text(body):
+                await run_in_threadpool(controller.assistant, run, token, text)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
             raise HTTPException(502, "Provider failed") from None
         return Response(body, media_type="text/event-stream")
