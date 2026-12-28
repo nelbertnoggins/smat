@@ -9,3 +9,9 @@ Icon?
 
 # Visual Studio Code
 .vscode/
+
+# Python tooling
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
