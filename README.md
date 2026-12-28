@@ -68,6 +68,12 @@ resume, recovery after controller crashes, run-wide token and cost reservations,
 urgent private notices and per-member operational views. Run
 `python -m smat migrate` before using the new controls.
 
+[Stage 6: evaluation](docs/evaluation.md) compares independent attempts, fixed
+peers, dynamic peers with an append-only board and full SMAT on two small coding
+tasks. `python -m smat.evaluation /tmp/smat-matrix` runs the offline matrix with
+real Copilot CLI workers after migration. The [recorded results](docs/evaluation-results.md)
+exercise coordination and artifact grading, not live model quality.
+
 ## Run the compatibility checks
 
 From the repository root, with Python 3.12 and Node.js 24:

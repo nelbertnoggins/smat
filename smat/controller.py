@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from . import board, notices, peers, spend, waits
 from .db import event, transaction
+from .evaluation import workspace
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
 from .tools import MUTATIONS
 
@@ -68,6 +69,7 @@ class Controller:
         initial=1,
         concurrent=1,
         cumulative=1,
+        evaluation=None,
     ):
         if not 1 <= initial <= concurrent <= cumulative <= 100:
             raise ValueError("Require 1 ≤ initial ≤ concurrent ≤ cumulative ≤ 100")
@@ -106,6 +108,8 @@ class Controller:
             )
             spend.configure(cur, run, provider, max_calls, max_tokens, max_microusd)
             row = {"run_id": run, "goal": goal, "revision": revision}
+            if evaluation:
+                workspace.configure(cur, row, **evaluation)
             for _ in range(initial):
                 admission = peers.admit(cur, row)
                 event(cur, run, admission["member_id"], now, "create", "provisioning")
@@ -375,7 +379,14 @@ class Controller:
                         return replay
                     return notices.offer(cur, run, member, request_id, replay, now)
             else:
-                if name == "post":
+                config = workspace.policy(cur, run)
+                if config and name in workspace.POLICIES[config["variant"]][1]:
+                    reply = board.error(
+                        "DISABLED", "Not permitted by this evaluation policy"
+                    )
+                elif name in workspace.CODING:
+                    reply = workspace.publish(cur, run, member, config, name, args)
+                elif name == "post":
                     reply = board.post(cur, run, member, args, now)
                 elif name in ("edit", "delete"):
                     reply = board.revise(cur, run, member, name, args, now)
@@ -386,9 +397,15 @@ class Controller:
                 elif name == "wake":
                     reply = waits.wake(cur, run, member, args, now)
                 elif name == "retire":
-                    reply = self._retire(cur, run, member, request_id, args, now)
+                    reply = self._retire(
+                        cur, run, member, request_id, args, now, config
+                    )
                 elif name == "search":
                     reply = board.search(cur, run, args)
+                    if config and "result" in reply:
+                        workspace.audit_hits(
+                            cur, run, member, reply["result"]["notes"], now
+                        )
                 else:
                     if name == "recruit":
                         waits.due(cur, run, now)
@@ -417,7 +434,7 @@ class Controller:
             return reply
 
     @staticmethod
-    def _retire(cur, run, member, request_id, args, now):
+    def _retire(cur, run, member, request_id, args, now, config):
         try:
             request = peers.Retire.model_validate(args)
         except ValueError:
@@ -433,7 +450,8 @@ class Controller:
             "UPDATE members SET state='retiring',lease_hash=NULL WHERE run_id=%s AND member_id=%s",
             (run, member),
         )
-        board.close_claims(cur, run, now, member)
+        if not config or config["variant"] != "append":
+            board.close_claims(cur, run, now, member)
         # Retire commits the currently dispatched turn. Never replay it. Other
         # queued events are sealed, not reported as successful deliveries.
         cur.execute(
@@ -800,6 +818,7 @@ class Controller:
                 (run,),
             )
             row["limits"] = cur.fetchone()
+            row["evaluation"] = workspace.policy(cur, run)
             cur.execute(
                 """SELECT m.member_id,state,lease_epoch,expires_ms,container_id,session_id,
                           a.recruiter,a.context_mode,a.operation_id,a.outcome,r.requested_ms AS retiring_ms,r.retired_ms,

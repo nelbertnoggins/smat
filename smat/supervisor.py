@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import tempfile
+from functools import partial
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -13,11 +14,12 @@ import httpx
 from .api import member_api
 from .controller import Fenced, Launch
 from .db import transaction
+from .evaluation.grading import examples
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
-from .tools import CONTRACTS, MUTATIONS, TOOLS
+from .tools import EVAL_TOOLS, MUTATIONS, TOOLS
 
 VERSION = "1.0.129"
-ROUTES = {"/v1/chat/completions"} | {"/tools/" + name for name in CONTRACTS}
+ROUTES = {"/v1/chat/completions"} | {"/tools/" + tool["name"] for tool in EVAL_TOOLS}
 
 
 def docker(*args):
@@ -103,6 +105,8 @@ def resources(lease, kind):
 
 
 class DockerRuntime:
+    tools = TOOLS
+
     def __init__(self, repo, revision, *, image=None):
         self.repo, self.revision = repo, revision
         self.image = image or docker(
@@ -113,16 +117,32 @@ class DockerRuntime:
 
     def peer(self):
         # Use the same pinned image even if the tag changes after creation.
-        return DockerRuntime(self.repo, self.revision, image=self.image)
+        peer = DockerRuntime(self.repo, self.revision, image=self.image)
+        peer.tools = self.tools
+        return peer
 
     async def route(self, client, lease):
         # The stream is bound to this run. Untrusted frames cannot choose an
         # origin, run, HTTP method, operator route or provider credentials.
+        journal_ready = False
         while True:
             frame = await receive(self.relay)
             path = frame["path"]
             if path not in ROUTES:
                 raise RuntimeError("Unexpected worker route")
+            if path == "/tools/recruit" and not journal_ready:
+                script = Path(__file__).with_name("recruit_checkpoint.py").read_text()
+                await asyncio.to_thread(
+                    docker,
+                    "exec",
+                    self.cid,
+                    "python",
+                    "-I",
+                    "-c",
+                    script,
+                    self.session_id,
+                )
+                journal_ready = True
             response = await client.post(
                 "/runs/" + lease.run + path,
                 json=frame["body"],
@@ -179,10 +199,9 @@ class DockerRuntime:
             self.image,
         )
         self.relay = await process("docker", "start", "-ai", self.cid)
-        await send(self.relay, tools=TOOLS, mutations=sorted(MUTATIONS))
+        await send(self.relay, tools=self.tools, mutations=sorted(MUTATIONS))
         if (await self.relay.stdout.readline()).strip() != b"ready":
             raise RuntimeError("Worker not ready")
-        self.pump = asyncio.create_task(self.route(client, lease))
         if not lease.checkpoint:
             await asyncio.to_thread(checkout, self.repo, self.revision, self.cid)
         root = Path(
@@ -200,7 +219,9 @@ class DockerRuntime:
                 else []
             ),
         )
-        return self.cid, (await receive(self.dispatcher))["sessionId"]
+        self.session_id = (await receive(self.dispatcher))["sessionId"]
+        self.pump = asyncio.create_task(self.route(client, lease))
+        return self.cid, self.session_id
 
     async def deliver(self, delivery):
         await send(
@@ -502,7 +523,13 @@ async def _supervise(controller, run, runtime, provider, recover):
     ):
         raise Fenced()
     primary = record["members"][0]["member_id"]
-    transport = httpx.ASGITransport(app=member_api(controller, provider))
+    check_examples = None
+    if record["evaluation"]:
+        runtime.tools = EVAL_TOOLS
+        check_examples = partial(examples, runtime.image)
+    transport = httpx.ASGITransport(
+        app=member_api(controller, provider, check_examples=check_examples)
+    )
     async with httpx.AsyncClient(
         transport=transport, base_url="http://smat", trust_env=False
     ) as client:

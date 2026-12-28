@@ -7,7 +7,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .tools import TOOLS
+from .tools import EVAL_TOOLS, TOOLS
 
 MODEL = "gpt-4.1"
 PROMPT_LIMIT = 32768
@@ -30,19 +30,21 @@ class Completion(BaseModel):
     model: Literal[MODEL]
     messages: list[Message] = Field(min_length=1, max_length=128)
     max_tokens: int = Field(gt=0, le=OUTPUT_LIMIT)
-    tools: list[dict] = Field(max_length=len(TOOLS))
+    tools: list[dict] = Field(max_length=len(EVAL_TOOLS))
     stream: Literal[True]
     stream_options: dict = Field(default_factory=dict)
 
-    def payload(self):
+    def payload(self, tools=TOOLS):
         names = {
             t.get("function", {}).get("name")
             for t in self.tools
             if isinstance(t.get("function"), dict)
             and isinstance(t["function"].get("name"), str)
         }
-        if names != {"smat-" + tool["name"] for tool in TOOLS} or any(
-            t.get("type") != "function" for t in self.tools
+        if (
+            len(self.tools) != len(tools)
+            or names != {"smat-" + tool["name"] for tool in tools}
+            or any(t.get("type") != "function" for t in self.tools)
         ):
             raise HTTPException(400, "Unexpected tool set")
         return self.model_dump(exclude_unset=True) | {
