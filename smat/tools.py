@@ -2,9 +2,18 @@
 
 from .board import Delete, Edit, Post, Search
 from .peers import SCHEMAS
+from .waits import Wait, Wake
 
-CONTRACTS = {"post": Post, "search": Search, "edit": Edit, "delete": Delete, **SCHEMAS}
-MUTATIONS = {"post", "edit", "delete", "send", "recruit", "retire"}
+CONTRACTS = {
+    "post": Post,
+    "search": Search,
+    "edit": Edit,
+    "delete": Delete,
+    "wait": Wait,
+    "wake": Wake,
+    **SCHEMAS,
+}
+MUTATIONS = {"post", "edit", "delete", "send", "recruit", "retire", "wait", "wake"}
 TOOLS = [
     {
         "name": name,

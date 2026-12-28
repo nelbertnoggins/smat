@@ -7,8 +7,8 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from . import board, peers
-from .db import transaction
+from . import board, peers, waits
+from .db import event, transaction
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
 from .tools import MUTATIONS
 
@@ -27,6 +27,7 @@ class Launch:
     member: str
     epoch: int
     token: str = field(repr=False)
+    checkpoint: waits.Checkpoint | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -39,14 +40,6 @@ class Delivery:
 
 def digest(value):
     return hashlib.sha256(value.encode()).digest()
-
-
-def event(cur, run, member, now, action, outcome, request=None):
-    cur.execute(
-        """INSERT INTO events(run_id,member_id,at_ms,action,outcome,request_id)
-                   VALUES (%s,%s,%s,%s,%s,%s)""",
-        (run, member, now, action, outcome, request),
-    )
 
 
 def lock(cur, run):
@@ -128,13 +121,21 @@ class Controller:
                 )
                 if cur.fetchone():
                     raise Fenced()
-            cur.execute(
-                """SELECT m.* FROM members m JOIN admissions a USING(run_id,member_id)
-                   WHERE m.run_id=%s AND state='provisioning' AND lease_hash IS NULL
-                   ORDER BY a.seq LIMIT 1 FOR UPDATE""",
-                (run,),
-            )
-            member = cur.fetchone()
+            waits.due(cur, run, now)
+            member = waits.next_resume(cur, run)
+            checkpoint = None
+            if member:
+                checkpoint = waits.Checkpoint(
+                    member["wait_id"], member["session_id"], member["fake_history"]
+                )
+            else:
+                cur.execute(
+                    """SELECT m.* FROM members m JOIN admissions a USING(run_id,member_id)
+                       WHERE m.run_id=%s AND state='provisioning' AND lease_hash IS NULL
+                       ORDER BY a.seq LIMIT 1 FOR UPDATE""",
+                    (run,),
+                )
+                member = cur.fetchone()
             if not member:
                 if optional:
                     return None
@@ -145,19 +146,28 @@ class Controller:
                 member["member_id"],
                 epoch,
                 f"{epoch}.{secrets.token_hex(32)}",
+                checkpoint,
             )
             cur.execute(
-                """UPDATE members SET lease_hash=%s,lease_epoch=%s,expires_ms=%s
+                """UPDATE members SET lease_hash=%s,lease_epoch=%s,expires_ms=%s,state=%s
                            WHERE run_id=%s AND member_id=%s""",
                 (
                     digest(lease.token),
                     lease.epoch,
                     row["deadline_ms"],
+                    "resuming" if checkpoint else "provisioning",
                     run,
                     lease.member,
                 ),
             )
-            event(cur, run, lease.member, now, "launch", "reserved")
+            event(
+                cur,
+                run,
+                lease.member,
+                now,
+                "resume" if checkpoint else "launch",
+                "reserved",
+            )
             return lease
 
     def ready(self, lease, container_id, session_id):
@@ -169,7 +179,7 @@ class Controller:
             cur.execute(
                 """UPDATE members SET state='active',container_id=%s,session_id=%s
                            WHERE run_id=%s AND member_id=%s AND lease_epoch=%s AND lease_hash=%s
-                           AND state='provisioning' AND expires_ms>%s""",
+                           AND expires_ms>%s AND (state='provisioning' OR (state='resuming' AND session_id=%s))""",
                 (
                     container_id,
                     session_id,
@@ -178,12 +188,113 @@ class Controller:
                     lease.epoch,
                     digest(lease.token),
                     now,
+                    session_id,
                 ),
             )
             if cur.rowcount != 1:
                 raise Fenced()
-            peers.outcome(cur, lease.run, lease.member, "active")
+            if lease.checkpoint:
+                if session_id != lease.checkpoint.session_id:
+                    raise Fenced()
+                cur.execute(
+                    """UPDATE member_waits SET resumed_ms=%s,fake_history=NULL,failure=NULL
+                               WHERE run_id=%s AND member_id=%s AND wait_id=%s AND epoch=%s AND saved_ms IS NOT NULL AND resumed_ms IS NULL""",
+                    (
+                        now,
+                        lease.run,
+                        lease.member,
+                        lease.checkpoint.wait_id,
+                        lease.epoch - 1,
+                    ),
+                )
+                if cur.rowcount != 1:
+                    raise Fenced()
+            else:
+                peers.outcome(cur, lease.run, lease.member, "active")
             event(cur, lease.run, lease.member, now, "ready", "active")
+
+    def suspending(self, run):
+        with transaction() as cur:
+            cur.execute(
+                """SELECT m.member_id,m.lease_epoch,m.session_id,w.wait_id FROM members m
+                           JOIN member_waits w ON w.run_id=m.run_id AND w.member_id=m.member_id AND w.epoch=m.lease_epoch
+                           WHERE m.run_id=%s AND m.state='suspending'""",
+                (run,),
+            )
+            return {
+                (m["member_id"], m["lease_epoch"]): waits.Checkpoint(
+                    m["wait_id"], m["session_id"]
+                )
+                for m in cur.fetchall()
+            }
+
+    def suspended(self, lease, wait_id, fake_history=None):
+        """Host-only confirmation after journal verification and removal of compute."""
+        with transaction() as cur:
+            row = lock(cur, lease.run)
+            now = self.clock()
+            if row["state"] != "running" or now >= row["deadline_ms"]:
+                return
+            waits.due(cur, lease.run, now)
+            cur.execute(
+                """SELECT w.wake_seq,w.saved_ms,m.state FROM member_waits w JOIN members m USING(run_id,member_id)
+                           WHERE w.run_id=%s AND w.member_id=%s AND w.epoch=%s AND w.wait_id=%s AND m.lease_epoch=w.epoch""",
+                (lease.run, lease.member, lease.epoch, wait_id),
+            )
+            wait = cur.fetchone()
+            if not wait:
+                raise Fenced()
+            if wait["saved_ms"] is not None:
+                return
+            if wait["state"] != "suspending":
+                raise Fenced()
+            state = "wake_pending" if wait["wake_seq"] else "waiting"
+            cur.execute(
+                "UPDATE member_waits SET saved_ms=%s,fake_history=%s,failure=NULL WHERE run_id=%s AND wait_id=%s",
+                (now, fake_history, lease.run, wait_id),
+            )
+            cur.execute(
+                "UPDATE members SET state=%s,container_id=NULL WHERE run_id=%s AND member_id=%s",
+                (state, lease.run, lease.member),
+            )
+            event(cur, lease.run, lease.member, now, "checkpoint", state, wait_id)
+
+    def checkpoint_failed(self, lease, wait_id):
+        """Exhausted recovery, after stopping compute. Preserve the private volume."""
+        run, member = lease.run, lease.member
+        with transaction() as cur:
+            row = lock(cur, run)
+            now = self.clock()
+            if row["state"] != "running" or now >= row["deadline_ms"]:
+                return
+            cur.execute(
+                """UPDATE member_waits w JOIN members m USING(run_id,member_id)
+                           SET w.failure='CHECKPOINT_FAILED',m.state='failed',m.lease_hash=NULL
+                           WHERE w.run_id=%s AND w.member_id=%s AND w.wait_id=%s AND m.lease_epoch=%s
+                           AND ((m.state='suspending' AND m.lease_epoch=w.epoch) OR
+                                (m.state='resuming' AND m.lease_epoch=w.epoch+1))""",
+                (run, member, wait_id, lease.epoch),
+            )
+            if not cur.rowcount:
+                raise Fenced()
+            board.close_claims(cur, run, now, member, cause="checkpoint_failed")
+            event(cur, run, member, now, "checkpoint", "CHECKPOINT_FAILED", wait_id)
+            cur.execute(
+                """SELECT member_id FROM members WHERE run_id=%s AND state IN
+                           ('active','provisioning','resuming','suspending','waiting','wake_pending')""",
+                (run,),
+            )
+            remaining = cur.fetchall()
+            if not remaining:
+                self._fence(cur, run, now, "checkpoint_failed", None)
+            for target in remaining:
+                peers.enqueue(
+                    cur,
+                    run,
+                    target["member_id"],
+                    "failure",
+                    json.dumps({"member_id": member, "code": "CHECKPOINT_FAILED"}),
+                )
 
     def launch_failed(self, lease):
         """Only after removal: release a permit, never a cumulative identity."""
@@ -220,7 +331,7 @@ class Controller:
             raise Fenced()
         return row, member["member_id"], now
 
-    def tool(self, run, token, name, request_id, args):
+    def tool(self, run, token, name, request_id, args, *, busy=False):
         with transaction() as cur:
             row, member, now = self.authorize(cur, run, token)
             key = (run, member, request_id)
@@ -240,11 +351,19 @@ class Controller:
                     reply = board.post(cur, run, member, args, now)
                 elif name in ("edit", "delete"):
                     reply = board.revise(cur, run, member, name, args, now)
+                elif name == "wait":
+                    reply = waits.begin(
+                        cur, row, member, request_id, args, now, busy=busy
+                    )
+                elif name == "wake":
+                    reply = waits.wake(cur, run, member, args, now)
                 elif name == "retire":
                     reply = self._retire(cur, run, member, request_id, args, now)
                 elif name == "search":
                     reply = board.search(cur, run, args)
                 else:
+                    if name == "recruit":
+                        waits.due(cur, run, now)
                     reply = peers.tool(cur, row, member, name, args)
                 if name in MUTATIONS:
                     reply["request_id"] = request_id
@@ -306,7 +425,8 @@ class Controller:
             if (
                 not dispatched
                 and msg["kind"] == "dm"
-                and msg["sender_state"] in ("active", "waiting")
+                and msg["sender_state"]
+                in ("active", "suspending", "waiting", "wake_pending", "resuming")
             ):
                 peers.enqueue(
                     cur,
@@ -357,11 +477,11 @@ class Controller:
             event(cur, lease.run, lease.member, now, "cleanup", "retired")
 
     def assistant(self, run, token, text):
-        # Never inherit a private message, or assistant text influenced by one.
+        # Never inherit a private message, wake reason or text influenced by one.
         with transaction() as cur:
             _, member, _ = self.authorize(cur, run, token)
             cur.execute(
-                """SELECT 1 FROM inbox WHERE run_id=%s AND kind='dm'
+                """SELECT 1 FROM inbox WHERE run_id=%s AND kind IN ('dm','wake')
                            AND (sender=%s OR (recipient=%s AND batch_id IS NOT NULL)) LIMIT 1""",
                 (run, member, member),
             )
@@ -380,7 +500,7 @@ class Controller:
             member, now = self._recipient(cur, lease)
             cur.execute(
                 """SELECT * FROM inbox WHERE run_id=%s AND recipient=%s AND completed_ms IS NULL
-                           ORDER BY seq LIMIT 1 FOR UPDATE""",
+                           ORDER BY (kind='wake') DESC,seq LIMIT 1 FOR UPDATE""",
                 (lease.run, member),
             )
             msg = cur.fetchone()
@@ -441,7 +561,7 @@ class Controller:
             if row["state"] != "running" or row["deadline_ms"] <= now:
                 return False
             cur.execute(
-                """SELECT 1 FROM members m WHERE m.run_id=%s AND (m.state IN ('provisioning','retiring')
+                """SELECT 1 FROM members m WHERE m.run_id=%s AND (m.state IN ('provisioning','retiring','suspending','waiting','wake_pending','resuming')
                            OR (m.state='active' AND EXISTS (SELECT 1 FROM inbox i WHERE i.run_id=m.run_id
                            AND i.recipient=m.member_id AND i.completed_ms IS NULL))) LIMIT 1""",
                 (run,),
@@ -539,6 +659,12 @@ class Controller:
                 (run,),
             )
             row["members"] = list(cur.fetchall())
+            cur.execute(
+                """SELECT member_id,epoch,wait_id,due_ms AS due_at,saved_ms,cause,resumed_ms,failure
+                           FROM member_waits WHERE run_id=%s ORDER BY member_id,epoch""",
+                (run,),
+            )
+            row["waits"] = list(cur.fetchall())
             cur.execute(
                 """SELECT note_id,type,author,owner,content AS text,detail,version FROM notes
                            WHERE run_id=%s AND state='visible' ORDER BY seq""",

@@ -82,8 +82,8 @@ the disposable database when no longer needed.
 Archive and removal each get up to three attempts. If archiving fails, the
 supervisor preserves the volume and reports an error rather than confirming
 retirement. Inspect `status`, `events` and resources labeled `smat.run=RUN_ID`.
-There is no automatic recovery after supervisor exit. Waiting, waking and
-checkpoint reconciliation are planned for Stage 4.
+There is no automatic recovery for interrupted retirement.
+[Stage 4](suspend-resume.md) adds waiting, waking and checkpoint reconciliation.
 
 ## Checks
 

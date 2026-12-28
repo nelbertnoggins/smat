@@ -79,8 +79,8 @@ The foreground run closes once no launches, turns or deliverable events remain,
 or on stop, deadline, request exhaustion or a fatal runtime error. Failed peers
 retain undelivered records for inspection. [Stage 3](board-retirement.md) adds
 retirement and mutable notes, including live board references in copies.
-Automatic restart, waiting, shared Git integration and hard spend limits remain
-future work.
+[Stage 4](suspend-resume.md) adds waiting and restart at a wait boundary.
+Shared Git integration and hard spend limits remain future work.
 
 ## Checks
 

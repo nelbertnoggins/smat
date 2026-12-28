@@ -21,7 +21,7 @@ class Recruit(Arguments):
 
 
 class Members(Arguments):
-    """List team members and their states, including your own ID."""
+    """List team members and their states, including your own ID and public wait IDs."""
 
 
 class Send(Arguments):
@@ -214,7 +214,7 @@ def outcome(cur, run, member, state):
     cur.execute(
         """SELECT a.recruiter,a.operation_id FROM admissions a JOIN members m
                    ON m.run_id=a.run_id AND m.member_id=a.recruiter
-                   WHERE a.run_id=%s AND a.member_id=%s AND m.state='active' """,
+                   WHERE a.run_id=%s AND a.member_id=%s AND m.state IN ('active','suspending','waiting','wake_pending','resuming') """,
         (run, member),
     )
     if row := cur.fetchone():
@@ -258,7 +258,7 @@ def send(cur, run, member, msg):
         return error("INVALID_REQUEST", "Supply a peer and a nonempty message")
     cur.execute(
         """SELECT 1 FROM members WHERE run_id=%s AND member_id=%s
-                   AND state IN ('provisioning','active','waiting')""",
+                   AND state IN ('provisioning','active','suspending','waiting','wake_pending','resuming')""",
         (run, msg.member_id),
     )
     if not cur.fetchone():
@@ -286,7 +286,10 @@ def tool(cur, row, member, name, args):
         return send(cur, run, member, request)
     if name == "members":
         cur.execute(
-            "SELECT member_id,state FROM members WHERE run_id=%s ORDER BY member_id",
+            """SELECT m.member_id,m.state,w.wait_id,w.due_ms AS due_at
+               FROM members m LEFT JOIN member_waits w ON w.run_id=m.run_id AND w.member_id=m.member_id
+                 AND w.epoch=m.lease_epoch AND m.state IN ('suspending','waiting','wake_pending')
+               WHERE m.run_id=%s ORDER BY m.member_id""",
             (run,),
         )
         return {"result": {"self": member, "members": list(cur.fetchall())}}

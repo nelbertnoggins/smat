@@ -1,6 +1,7 @@
 """Only member routes. Run management and exports have no worker transport."""
 
 import re
+from collections import Counter
 from typing import Literal
 
 import httpx
@@ -48,16 +49,34 @@ def member_api(controller, provider):
             return JSONResponse({"error": "INVALID_SIZE"}, 413)
         return await call_next(request)
 
+    # One ASGI event loop owns all worker transports. The current MCP bridge
+    # serializes calls too, but a concurrent caller cannot suspend mid-tool.
+    outstanding = Counter()
+
     @app.post("/runs/{run}/tools/{name}")
-    def tool(
+    async def tool(
         run: Identifier,
         name: Literal[*CONTRACTS],
         call: Call,
         authorization: str | None = Header(None),
     ):
-        return controller.tool(
-            run, bearer(authorization), name, call.request_id, call.arguments
-        )
+        token = bearer(authorization)
+        key = (run, token)
+        outstanding[key] += 1
+        try:
+            return await run_in_threadpool(
+                controller.tool,
+                run,
+                token,
+                name,
+                call.request_id,
+                call.arguments,
+                busy=outstanding[key] > 1,
+            )
+        finally:
+            outstanding[key] -= 1
+            if not outstanding[key]:
+                del outstanding[key]
 
     @app.post("/runs/{run}/v1/chat/completions")
     async def model(
