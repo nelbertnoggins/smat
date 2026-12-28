@@ -28,7 +28,7 @@ class Wake(Arguments):
 
 @dataclass(frozen=True)
 class Checkpoint:
-    wait_id: str
+    wait_id: str | None
     session_id: str
     fake_history: str | None = field(default=None, repr=False)
 
@@ -144,7 +144,7 @@ def next_resume(cur, run):
         return None
     cur.execute(
         """SELECT concurrent_limit > (SELECT COUNT(*) FROM members WHERE run_id=%s
-                   AND state IN ('provisioning','active','suspending','resuming','retiring')) AS available
+                   AND state IN ('provisioning','active','suspending','resuming','restoring','retiring')) AS available
                    FROM team_limits WHERE run_id=%s""",
         (run, run),
     )

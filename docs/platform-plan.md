@@ -1,6 +1,6 @@
 # SMAT platform plan
 
-**Status:** design target. [Stage 1](single-worker.md) and [Stage 2](equal-peers.md) implement foreground teams and inbox delivery. [Stage 3](board-retirement.md) adds board mutations and retirement. [Stage 4](suspend-resume.md) implements wait, wake and checkpoint recovery. **First target:** GitHub Copilot CLI, dynamic containers on one Linux host.
+**Status:** design target. [Stage 1](single-worker.md) and [Stage 2](equal-peers.md) implement foreground teams and inbox delivery. [Stage 3](board-retirement.md) adds board mutations and retirement. [Stage 4](suspend-resume.md) implements wait, wake and checkpoint recovery. [Stage 5](runtime-hardening.md) adds crash reconciliation, operator controls, spend accounting and urgent notices. **First target:** GitHub Copilot CLI, dynamic containers on one Linux host.
 
 Build a new platform where **peers decide how to organize, and the controller makes their decisions durable**. A user supplies a task, repository, starting membership and limits. Every member gets the same tools and authority. The platform records who recruited whom, but a recruiter is not a supervisor: its recruits can collaborate, recruit again and outlive it. No service decomposes the task, assigns work, approves claims or elects a lead.
 

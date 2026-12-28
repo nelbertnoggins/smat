@@ -56,9 +56,9 @@ try {
   const args = { cwd: '/member/work', mcpServers: [] };
   let sessionId = restoreId;
   if (restoreId) {
-    if (!hello.agentCapabilities?.loadSession || !waitId) throw Error('Cannot restore session');
+    if (!hello.agentCapabilities?.loadSession) throw Error('Cannot restore session');
     await call('session/load', { ...args, sessionId });
-    if (boundary !== waitId) throw Error('Missing wait receipt on reload');
+    if (waitId && boundary !== waitId) throw Error('Missing wait receipt on reload');
   } else {
     sessionId = (await call('session/new', args)).sessionId;
   }

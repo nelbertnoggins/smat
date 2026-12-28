@@ -63,6 +63,11 @@ wakes, private session checkpoints and restart recovery at a wait boundary.
 The offline demo restores a waiting peer in a replacement container and
 checks delivery of its queued private message.
 
+[Stage 5: runtime hardening](docs/runtime-hardening.md) adds operator pause and
+resume, recovery after controller crashes, run-wide token and cost reservations,
+urgent private notices and per-member operational views. Run
+`python -m smat migrate` before using the new controls.
+
 ## Run the compatibility checks
 
 From the repository root, with Python 3.12 and Node.js 24:

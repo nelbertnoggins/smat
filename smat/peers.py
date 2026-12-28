@@ -25,9 +25,10 @@ class Members(Arguments):
 
 
 class Send(Arguments):
-    """Queue a private message for another peer's next available turn."""
+    """Queue a private message. Set urgent to also offer it on the recipient's next tool result. Does not wake."""
 
     member_id: Identifier
+    urgent: bool = False
     text: str = Field(min_length=1, max_length=2048)
 
 
@@ -214,7 +215,7 @@ def outcome(cur, run, member, state):
     cur.execute(
         """SELECT a.recruiter,a.operation_id FROM admissions a JOIN members m
                    ON m.run_id=a.run_id AND m.member_id=a.recruiter
-                   WHERE a.run_id=%s AND a.member_id=%s AND m.state IN ('active','suspending','waiting','wake_pending','resuming') """,
+                   WHERE a.run_id=%s AND a.member_id=%s AND m.state IN ('active','suspending','waiting','wake_pending','restoring','resuming') """,
         (run, member),
     )
     if row := cur.fetchone():
@@ -258,7 +259,7 @@ def send(cur, run, member, msg):
         return error("INVALID_REQUEST", "Supply a peer and a nonempty message")
     cur.execute(
         """SELECT 1 FROM members WHERE run_id=%s AND member_id=%s
-                   AND state IN ('provisioning','active','suspending','waiting','wake_pending','resuming')""",
+                   AND state IN ('provisioning','active','suspending','waiting','wake_pending','restoring','resuming')""",
         (run, msg.member_id),
     )
     if not cur.fetchone():
@@ -271,6 +272,11 @@ def send(cur, run, member, msg):
     if cur.fetchone()["pending"] >= MAX_PENDING_DMS:
         return error("LIMIT", "Recipient queue full")
     eid = enqueue(cur, run, msg.member_id, "dm", msg.text, member)
+    if msg.urgent:
+        cur.execute(
+            "INSERT INTO urgent_notices(seq,run_id,recipient) VALUES (%s,%s,%s)",
+            (cur.lastrowid, run, msg.member_id),
+        )
     return {"result": {"event_id": eid, "state": "queued"}}
 
 

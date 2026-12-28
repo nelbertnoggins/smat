@@ -146,9 +146,16 @@ class DockerRuntime:
                 raise RuntimeError("Missing or ambiguous checkpoint")
             self.volume = volume_name(lease)
         else:
-            self.volume = docker("volume", "create", *labels, volume_name(lease))
+            if resources(lease, "container") or resources(lease, "volume"):
+                raise RuntimeError("Unreconciled worker resources")
+            volume = docker("volume", "create", *labels, volume_name(lease))
+            if resources(lease, "volume") != [volume]:
+                raise RuntimeError("Ambiguous member volume")
+            self.volume = volume
         self.cid = docker(
             "create",
+            "--name",
+            volume_name(lease),
             *labels,
             "--env",
             f"COPILOT_MODEL={MODEL}",
@@ -188,7 +195,7 @@ class DockerRuntime:
             VERSION,
             str(root / lease.run / lease.member),
             *(
-                [lease.checkpoint.session_id, lease.checkpoint.wait_id]
+                [lease.checkpoint.session_id, lease.checkpoint.wait_id or ""]
                 if lease.checkpoint
                 else []
             ),
@@ -276,6 +283,20 @@ class DockerRuntime:
         if volume_name(lease) in await asyncio.to_thread(resources, lease, "volume"):
             await asyncio.to_thread(docker, "volume", "rm", volume_name(lease))
 
+    async def reconcile(self, lease, state, has_session):
+        # The original stdio channels die with their host. Never start a new
+        # writer until every old container for this identity is gone.
+        for cid in await asyncio.to_thread(resources, lease, "container"):
+            await asyncio.to_thread(docker, "rm", "-f", cid)
+        if state not in ("stopping", "retiring", "provisioning"):
+            return
+        if volume_name(lease) in await asyncio.to_thread(resources, lease, "volume"):
+            if has_session:
+                await asyncio.to_thread(self._snapshot, lease)
+            await self.discard(lease)
+        elif has_session and not self.archive_path(lease).is_file():
+            raise RuntimeError("Missing workspace and archive")
+
     async def archive(self, lease):
         # Stop all writers before snapshotting. Never unpack worker-controlled
         # paths on the host or copy the private session and request journal.
@@ -284,19 +305,44 @@ class DockerRuntime:
         await asyncio.to_thread(docker, "stop", "-t", "2", self.cid)
         await asyncio.to_thread(self._snapshot, lease)
 
-    def _snapshot(self, lease):
+    def archive_path(self, lease):
         root = Path(
             os.getenv("SMAT_ARCHIVES_DIR", Path.home() / ".local/state/smat/archives")
         )
         directory = root / lease.run
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        target = directory / f"{lease.member}.tar"
+        return directory / f"{lease.member}.tar"
+
+    def _snapshot(self, lease):
+        target = self.archive_path(lease)
+        directory = target.parent
         with (
             tempfile.TemporaryDirectory(dir=directory) as tmp,
             tempfile.NamedTemporaryFile(dir=tmp, delete=False) as out,
         ):
             subprocess.run(
-                ["docker", "cp", self.cid + ":/member/work", "-"],
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "--network=none",
+                    "--read-only",
+                    "--cap-drop=ALL",
+                    "--security-opt=no-new-privileges",
+                    "--memory=128m",
+                    "--pids-limit=16",
+                    "--user=10001:10001",
+                    "--mount",
+                    f"type=volume,src={volume_name(lease)},dst=/member,readonly",
+                    "--entrypoint",
+                    "tar",
+                    self.image,
+                    "-C",
+                    "/member",
+                    "-cf",
+                    "-",
+                    "work",
+                ],
                 stdout=out,
                 timeout=45,
                 check=True,
@@ -350,10 +396,10 @@ class FakeRuntime:
     async def start(self, lease, client):
         self.client, self.lease = client, lease
         if lease.checkpoint:
-            if not lease.checkpoint.fake_history:
+            if lease.checkpoint.fake_history is None:
                 raise RuntimeError("Missing fake checkpoint")
             self.messages = json.loads(lease.checkpoint.fake_history)
-            if (
+            if lease.checkpoint.wait_id and (
                 json.loads(self.messages[-1]["content"])["result"]["wait_id"]
                 != lease.checkpoint.wait_id
             ):
@@ -371,8 +417,15 @@ class FakeRuntime:
     async def detach(self):
         await self.remove()
 
+    async def reconcile(self, lease, state, has_session):
+        pass
+
     async def discard(self, lease):
         pass
+
+    def persist(self):
+        if hasattr(self, "controller"):
+            self.controller.snapshot_fake(self.lease, self.messages)
 
     async def call(self, path, body):
         reply = await self.client.post(
@@ -385,6 +438,7 @@ class FakeRuntime:
     async def prompt(self, goal):
         messages = self.messages
         messages.append({"role": "user", "content": goal})
+        self.persist()
         while True:
             stream = await self.call(
                 "/v1/chat/completions",
@@ -404,6 +458,7 @@ class FakeRuntime:
             ][0]["delta"]
             if "content" in delta:
                 messages.append(delta)
+                self.persist()
                 return delta["content"]
             tool = delta["tool_calls"][0]["function"]
             result = await self.call(
@@ -411,6 +466,7 @@ class FakeRuntime:
                 {"request_id": uuid4().hex, "arguments": json.loads(tool["arguments"])},
             )
             messages.extend([delta, {"role": "tool", "content": result}])
+            self.persist()
             if tool["name"] in ("smat-retire", "smat-wait") and "result" in json.loads(
                 result
             ):
@@ -441,32 +497,11 @@ async def _supervise(controller, run, runtime, provider, recover):
     record = controller.export(run)
     if (runtime.name, provider.mode) != (record["runtime"], record["provider"]):
         raise ValueError("Run configuration mismatch")
-    parked = {}
-    if recover:
-        # Recovery at a wait boundary never adopts an unrelated active turn.
-        first = None
-        if record["state"] != "running":
-            raise Fenced()
-        for m in record["members"]:
-            if m["state"] in ("retired", "failed") or not m["lease_epoch"]:
-                continue
-            if m["state"] not in ("waiting", "wake_pending", "suspending"):
-                raise ValueError("Recovery requires all live leases at a wait boundary")
-            parked[m["member_id"]] = Launch(run, m["member_id"], m["lease_epoch"], "")
-        if not parked:
-            raise Fenced()
-    else:
-        try:
-            first = controller.launch(run, first=True)
-        except Fenced:
-            # Never acknowledge cleanup for a different supervisor's lease.
-            if not controller.running(run) and not any(
-                m["lease_epoch"] for m in controller.export(run)["members"]
-            ):
-                controller.stop(run, "deadline")
-                controller.stopped(run)
-                return controller.export(run)
-            raise
+    if record["state"] == "stopped" or (
+        not recover and any(m["lease_epoch"] for m in record["members"])
+    ):
+        raise Fenced()
+    primary = record["members"][0]["member_id"]
     transport = httpx.ASGITransport(app=member_api(controller, provider))
     async with httpx.AsyncClient(
         transport=transport, base_url="http://smat", trust_env=False
@@ -477,7 +512,11 @@ async def _supervise(controller, run, runtime, provider, recover):
 
         async def provision(lease, worker):
             for attempt in range(3):
+                if not controller.running(run):
+                    return
                 try:
+                    if isinstance(worker, FakeRuntime):
+                        worker.controller = controller
                     if lease.checkpoint:
                         cid, sid = await asyncio.wait_for(
                             worker.start(lease, client), 15
@@ -508,23 +547,28 @@ async def _supervise(controller, run, runtime, provider, recover):
                         del workers[lease]
                         controller.checkpoint_failed(lease, lease.checkpoint.wait_id)
                         return
+                    controller.retry(lease, "reload")
                     await asyncio.sleep(0.1 * 2**attempt)
                     if not controller.running(run):
                         return
                     workers[lease] = worker = runtime.peer()
                 else:
+                    if isinstance(worker, FakeRuntime):
+                        worker.persist()
                     controller.ready(lease, cid, sid)
                     return
 
         async def deliver(lease, worker, delivery):
             nonlocal answer
+            if not controller.running(run):
+                return
             result = await worker.deliver(delivery)
             if result is None and (lease.member, lease.epoch) in controller.suspending(
                 run
             ):
                 return
             controller.acknowledge(lease, delivery)
-            if lease == first and delivery.kind == "kickoff":
+            if lease.member == primary and delivery.kind == "kickoff":
                 # Preserve the single-worker export. Never export private DM turns.
                 answer = result
             await worker.forget(delivery)
@@ -549,6 +593,7 @@ async def _supervise(controller, run, runtime, provider, recover):
                     except (OSError, RuntimeError, subprocess.SubprocessError):
                         if attempt == 2:
                             raise
+                        controller.retry(lease, "retire")
                         await asyncio.sleep(0.1 * 2**attempt)
             controller.retired(lease)
 
@@ -575,10 +620,8 @@ async def _supervise(controller, run, runtime, provider, recover):
                 Fenced,
             ):
                 await worker.detach()
-                parked.pop(lease.member, None)
                 controller.checkpoint_failed(lease, checkpoint.wait_id)
                 return
-            parked[lease.member] = lease
             controller.suspended(lease, checkpoint.wait_id, history)
 
         def collect_suspensions():
@@ -594,69 +637,104 @@ async def _supervise(controller, run, runtime, provider, recover):
                         )
                     )
 
-        if first:
-            start(first, runtime)
+        async def drain(*, pause=False):
+            # The database fence precedes cancellation. Wait and retire have
+            # their own durable boundaries; never cancel their cleanup tasks.
+            collect_retirements()
+            if pause:
+                collect_suspensions()
+            for task in tasks.values():
+                task.cancel()
+            await asyncio.gather(*tasks.values(), return_exceptions=True)
+            results = await asyncio.gather(
+                *cleaning.values(),
+                *(w.detach() for w in workers.values()),
+                return_exceptions=True,
+            )
+            for result in results:
+                if isinstance(result, BaseException):
+                    raise result
+            tasks.clear()
+            cleaning.clear()
+            workers.clear()
+
+        async def reconcile():
+            snapshot = controller.export(run)
+            pending = controller.suspending(run)
+            for m in snapshot["members"]:
+                state = m["state"]
+                if state in ("failed", "retired", "stopped") or not m["lease_epoch"]:
+                    continue
+                lease = Launch(run, m["member_id"], m["lease_epoch"], "")
+                if state == "suspending":
+                    checkpoint = pending.get((lease.member, lease.epoch))
+                    if checkpoint:
+                        await suspend(lease, runtime.peer(), checkpoint, restart=True)
+                    continue
+                await runtime.reconcile(lease, state, bool(m["session_id"]))
+                if state == "retiring":
+                    controller.retired(lease)
+
+        async def tick():
+            collect_retirements()
+            collect_suspensions()
+            for lease, task in list(tasks.items()):
+                if task.done():
+                    task.result()
+                    del tasks[lease]
+            while lease := controller.launch(run, optional=True):
+                first = lease.epoch == 1 and lease.member == primary
+                start(lease, runtime if first else runtime.peer())
+            # At most one provisioning or turn task per identity. On a takeover,
+            # retry the original batch; the dispatcher checks its receipt first.
+            for lease, worker in workers.items():
+                if lease not in tasks and (
+                    delivery := controller.claim(lease, recover=True)
+                ):
+                    tasks[lease] = asyncio.create_task(deliver(lease, worker, delivery))
+            pending = list(tasks.values()) + [
+                t for t in cleaning.values() if not t.done()
+            ]
+            if pending:
+                await asyncio.wait(
+                    pending, timeout=0.1, return_when=asyncio.FIRST_COMPLETED
+                )
+            else:
+                for task in cleaning.values():
+                    task.result()
+                if not workers and not cleaning:
+                    members = controller.export(run)["members"]
+                    if all(m["state"] == "failed" for m in members):
+                        controller.stop(run, "worker_failed")
+                        return
+                if not controller.finish_if_idle(run, answer):
+                    await asyncio.sleep(0.05)
+
         try:
             if recover:
-                for (member, _), checkpoint in controller.suspending(run).items():
-                    await suspend(
-                        parked[member], runtime.peer(), checkpoint, restart=True
-                    )
-            while controller.running(run):
-                collect_retirements()
-                collect_suspensions()
-                for lease, task in list(tasks.items()):
-                    if task.done():
-                        task.result()
-                        del tasks[lease]
-                while lease := controller.launch(run, optional=True):
-                    parked.pop(lease.member, None)
-                    start(lease, runtime.peer())
-                # At most one provisioning or turn task per identity. Keep idle
-                # sessions alive while any other peer can still send work.
-                for lease, worker in workers.items():
-                    if lease not in tasks and (delivery := controller.claim(lease)):
-                        tasks[lease] = asyncio.create_task(
-                            deliver(lease, worker, delivery)
-                        )
-                pending = list(tasks.values()) + [
-                    t for t in cleaning.values() if not t.done()
-                ]
-                if pending:
-                    await asyncio.wait(
-                        pending, timeout=0.1, return_when=asyncio.FIRST_COMPLETED
-                    )
+                controller.interrupt(run)
+                await reconcile()
+            while True:
+                state = controller.poll(run)
+                if state == "pausing":
+                    controller.interrupt(run)
+                    await drain(pause=True)
+                    await reconcile()
+                    controller.quiesced(run)
+                elif state == "paused":
+                    await asyncio.sleep(0.1)
+                elif state == "running":
+                    try:
+                        await tick()
+                    except (Fenced, httpx.HTTPError, RuntimeError):
+                        # Pause/stop can race ready, dispatch, or a provider reply.
+                        if controller.running(run):
+                            raise
                 else:
-                    for task in cleaning.values():
-                        task.result()
-                    if not workers and not cleaning and not parked:
-                        controller.stop(run, "worker_failed")
-                        break
-                    if controller.finish_if_idle(run, answer):
-                        break
-                    await asyncio.sleep(0.05)
-        except Fenced:
-            if controller.running(run):
-                raise
+                    break
         finally:
-            try:
-                controller.stop(run, "worker_failed")
-                # Stop and retire share the run lock: collect any retire that
-                # committed just before the run-wide fence. Never cancel cleanup.
-                collect_retirements()
-            finally:
-                for task in tasks.values():
-                    task.cancel()
-                await asyncio.gather(*tasks.values(), return_exceptions=True)
-                results = await asyncio.gather(
-                    *cleaning.values(),
-                    *(w.remove() for w in workers.values()),
-                    return_exceptions=True,
-                )
-                for result in results:
-                    if isinstance(result, BaseException):
-                        raise result
-            for lease in parked.values():
-                await runtime.discard(lease)
+            controller.stop(run, "worker_failed")
+            await drain()
+            await reconcile()
             controller.stopped(run)
     return controller.export(run)

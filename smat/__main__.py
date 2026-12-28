@@ -36,16 +36,26 @@ def main():
     )
     run.add_argument("--seconds", type=int, default=120)
     run.add_argument("--max-calls", type=int, default=8)
+    run.add_argument(
+        "--max-tokens",
+        type=int,
+        help="Total provider tokens, including outstanding reservations",
+    )
+    run.add_argument(
+        "--max-microusd",
+        type=int,
+        help="Total modeled cost in millionths of a US dollar",
+    )
     run.add_argument("--initial", type=int, default=1)
     run.add_argument("--concurrent", type=int, default=1)
     run.add_argument("--cumulative", type=int, default=1)
     recovery = commands.add_parser(
-        "recover", help="Restart a foreground run interrupted at a wait boundary"
+        "recover", help="Reconcile an interrupted foreground run"
     )
     recovery.add_argument("run_id")
     recovery.add_argument("--repo", type=Path, default=Path.cwd())
     recovery.add_argument("--provider", required=True, choices=run_provider_choices)
-    for command in ["status", "events", "stop", "export"]:
+    for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
     controller = Controller()
@@ -111,6 +121,8 @@ def main():
                 provider.mode,
                 seconds=args.seconds,
                 max_calls=args.max_calls,
+                max_tokens=args.max_tokens,
+                max_microusd=args.max_microusd,
                 initial=args.initial,
                 concurrent=args.concurrent,
                 cumulative=args.cumulative,
@@ -121,8 +133,8 @@ def main():
             supervise(controller, rid, runtime, provider, recover=recovering)
         )
     else:
-        if args.command == "stop":
-            controller.stop(args.run_id)
+        if args.command in ("pause", "resume", "stop"):
+            getattr(controller, args.command)(args.run_id)
         data = controller.export(args.run_id)
     if args.command == "events":
         data = data["events"]
@@ -130,7 +142,7 @@ def main():
         data = {
             k: v
             for k, v in data.items()
-            if k not in ("notes", "events", "answer", "goal")
+            if k not in ("notes", "events", "answer", "goal", "attempts")
         }
     print(json.dumps(data, indent=2))
     if args.command in ("run", "recover") and data["stop_reason"] != "turn_complete":
