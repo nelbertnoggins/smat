@@ -53,3 +53,11 @@ def migrate():
                 "INSERT INTO migrations(name,digest) VALUES (%s,%s)",
                 (file.name, digest),
             )
+
+
+def event(cur, run, member, now, action, outcome, request=None):
+    cur.execute(
+        """INSERT INTO events(run_id,member_id,at_ms,action,outcome,request_id)
+                   VALUES (%s,%s,%s,%s,%s,%s)""",
+        (run, member, now, action, outcome, request),
+    )

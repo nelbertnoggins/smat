@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS member_waits (
+    run_id CHAR(32) NOT NULL,
+    member_id CHAR(32) NOT NULL,
+    epoch BIGINT NOT NULL,
+    wait_id CHAR(32) NOT NULL,
+    request_id CHAR(32) NOT NULL,
+    reason TEXT,
+    due_ms BIGINT NOT NULL,
+    saved_ms BIGINT,
+    fake_history MEDIUMTEXT,
+    wake_seq BIGINT UNIQUE,
+    cause VARCHAR(16),
+    resumed_ms BIGINT,
+    failure VARCHAR(32),
+    PRIMARY KEY (run_id,member_id,epoch),
+    UNIQUE (run_id,wait_id),
+    INDEX timers (run_id,wake_seq,due_ms),
+    FOREIGN KEY (run_id,member_id) REFERENCES members(run_id,member_id),
+    FOREIGN KEY (wake_seq) REFERENCES inbox(seq)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

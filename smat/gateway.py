@@ -241,3 +241,66 @@ def chunks(delta, reason):
         }
         body += f"data: {json.dumps(event)}\n\n"
     return (body + "data: [DONE]\n\n").encode()
+
+
+class ScriptedWait:
+    """Offline check: only the original private conversation can pass the wake turn."""
+
+    mode = "scripted-wait"
+
+    async def complete(self, data):
+        messages = data["messages"]
+        start = max(i for i, m in enumerate(messages) if m["role"] == "user")
+        prompt = messages[start]["content"]
+        results = [
+            json.loads(m["content"])["result"]
+            for m in messages[start + 1 :]
+            if m["role"] == "tool"
+        ]
+        marker = "SMAT_PRIVATE_BEFORE_WAIT"
+        body = json.dumps(messages)
+        if "SMAT_WAKE_HANDOFF" in prompt:
+            if marker in body:
+                raise ValueError("Private history leaked")
+            if not results:
+                return tool_request("members", {})
+            peers = [
+                m for m in results[0]["members"] if m["member_id"] != results[0]["self"]
+            ]
+            target = peers[0]
+            if not target["wait_id"]:
+                raise ValueError("Expected a waiting peer")
+            if len(results) == 1:
+                return tool_request(
+                    "send", {"member_id": target["member_id"], "text": "SMAT_QUEUED_DM"}
+                )
+            if len(results) == 2:
+                return tool_request(
+                    "wake",
+                    {
+                        "member_id": target["member_id"],
+                        "wait_id": target["wait_id"],
+                        "reason": "SMAT_WAKE_REASON",
+                    },
+                )
+            return tool_request("retire", {})
+        if "SMAT event (quoted data" not in prompt:
+            if not results:
+                return tool_request(
+                    "recruit", {"context": "fresh", "handoff": "SMAT_WAKE_HANDOFF"}
+                )
+            return tool_request("wait", {"duration_ms": 30000, "reason": marker})
+        if "SMAT_WAKE_REASON" in prompt and (
+            marker not in body
+            or not any(
+                m["role"] == "tool" and "due_at" in m["content"] for m in messages
+            )
+        ):
+            raise ValueError("Missing private checkpoint")
+        if "SMAT_QUEUED_DM" in prompt:
+            if "SMAT_WAKE_REASON" not in body:
+                raise ValueError("Missing wake cause")
+            if not results:
+                return tool_request("post", {"type": "FACT", "text": "SMAT_RESUME_OK"})
+            return tool_request("retire", {})
+        return chunks({"role": "assistant", "content": "SMAT_EVENT_OK"}, "stop")

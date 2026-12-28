@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 
 import { DeliveryReceipts } from '../third_party/agensh/delivery_receipts.ts';
 
-const [container, version, directory] = process.argv.slice(2);
+const [container, version, directory, restoreId, waitId] = process.argv.slice(2);
 const receipts = new DeliveryReceipts(directory);
 if (!/^[a-f0-9]{64}$/.test(container)) throw Error('Expected container ID');
 const child = spawn('docker', ['exec', '-i', container, 'python', '-I', '/opt/bridge.py', 'copilot'],
@@ -12,6 +12,18 @@ const child = spawn('docker', ['exec', '-i', container, 'python', '-I', '/opt/br
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 let id = 0;
 let answer = '';
+let boundary: string | undefined;
+
+// Accept only the controller's successful wait receipt shape, never a
+// mention of the tool in assistant text, board content or a user prompt.
+function waitResult(update: any): string | undefined {
+  if (update?.status !== 'completed' || typeof update.rawOutput?.content !== 'string') return;
+  try {
+    const result = JSON.parse(update.rawOutput.content).result;
+    if (Number.isSafeInteger(result?.due_at) && /^[a-f0-9]{32}$/.test(result.wait_id)) return result.wait_id;
+  } catch { /* Not a tool receipt. */ }
+}
+
 async function call(method: string, params: object) {
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n');
   for (;;) {
@@ -20,7 +32,14 @@ async function call(method: string, params: object) {
     const msg = JSON.parse(line.value);
     if (msg.method && msg.id === undefined) {
       const update = msg.params?.update;
-      if (update?.sessionUpdate === 'agent_message_chunk') {
+      const completed = waitResult(update);
+      if (completed && method === 'session/load') boundary = completed;
+      if (completed && method === 'session/prompt' && !boundary) {
+        boundary = completed;
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/cancel',
+          params: { sessionId: msg.params.sessionId } }) + '\n');
+      }
+      if (method === 'session/prompt' && update?.sessionUpdate === 'agent_message_chunk') {
         answer += update.content.text;
         if (answer.length > 8192) throw Error('Answer too large');
       }
@@ -34,7 +53,15 @@ async function call(method: string, params: object) {
 try {
   const hello = await call('initialize', { protocolVersion: 1, clientCapabilities: {} });
   if (hello.agentInfo.version !== version) throw Error('Wrong Copilot version');
-  const { sessionId } = await call('session/new', { cwd: '/member/work', mcpServers: [] });
+  const args = { cwd: '/member/work', mcpServers: [] };
+  let sessionId = restoreId;
+  if (restoreId) {
+    if (!hello.agentCapabilities?.loadSession || !waitId) throw Error('Cannot restore session');
+    await call('session/load', { ...args, sessionId });
+    if (boundary !== waitId) throw Error('Missing wait receipt on reload');
+  } else {
+    sessionId = (await call('session/new', args)).sessionId;
+  }
   if (!sessionId) throw Error('Missing session ID');
   console.log(JSON.stringify({ sessionId }));
   // No model traffic until the controller commits the active lease.
@@ -50,8 +77,13 @@ try {
       continue;
     }
     answer = '';
+    boundary = undefined;
     const reply = await call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
-    if (reply.stopReason !== 'end_turn') throw Error('Incomplete turn');
+    if (boundary && reply.stopReason === 'cancelled') {
+      console.log(JSON.stringify({ batchId, suspended: boundary }));
+      break;
+    }
+    if (reply.stopReason !== 'end_turn' || boundary) throw Error('Incomplete turn');
     await receipts.record(batchId, [seq], Date.now());
     console.log(JSON.stringify({ batchId, answer }));
   }

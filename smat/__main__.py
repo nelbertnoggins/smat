@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .controller import Controller, Fenced
 from .db import migrate
-from .gateway import OpenAI, Scripted, ScriptedRetirement, ScriptedTeam
+from .gateway import OpenAI, Scripted, ScriptedRetirement, ScriptedTeam, ScriptedWait
 from .supervisor import DockerRuntime, FakeRuntime, supervise
 
 
@@ -22,9 +22,16 @@ def main():
     run.add_argument("--goal", required=True)
     run.add_argument("--repo", type=Path, default=Path.cwd())
     run.add_argument("--runtime", choices=["fake", "copilot"], default="fake")
+    run_provider_choices = [
+        "scripted",
+        "scripted-team",
+        "scripted-retirement",
+        "scripted-wait",
+        "openai",
+    ]
     run.add_argument(
         "--provider",
-        choices=["scripted", "scripted-team", "scripted-retirement", "openai"],
+        choices=run_provider_choices,
         default="scripted",
     )
     run.add_argument("--seconds", type=int, default=120)
@@ -32,6 +39,12 @@ def main():
     run.add_argument("--initial", type=int, default=1)
     run.add_argument("--concurrent", type=int, default=1)
     run.add_argument("--cumulative", type=int, default=1)
+    recovery = commands.add_parser(
+        "recover", help="Restart a foreground run interrupted at a wait boundary"
+    )
+    recovery.add_argument("run_id")
+    recovery.add_argument("--repo", type=Path, default=Path.cwd())
+    recovery.add_argument("--provider", required=True, choices=run_provider_choices)
     for command in ["status", "events", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
@@ -39,7 +52,17 @@ def main():
     if args.command == "migrate":
         migrate()
         return
-    if args.command == "run":
+    if args.command in ("run", "recover"):
+        recovering = args.command == "recover"
+        if recovering:
+            record = controller.export(args.run_id)
+            if args.provider != record["provider"]:
+                cli.error("Provider does not match original run")
+            args.runtime = "fake" if record["runtime"] == "fake" else "copilot"
+            args.initial = record["limits"]["initial_count"]
+            args.concurrent = record["limits"]["concurrent_limit"]
+            args.max_calls = record["max_calls"]
+            args.seconds = (record["deadline_ms"] - record["created_ms"]) // 1000
         if args.provider == "openai" and args.runtime != "copilot":
             cli.error("Live inference requires --runtime copilot")
         if args.provider == "scripted-team":
@@ -54,6 +77,17 @@ def main():
                     "scripted-retirement requires --initial 1, --concurrent and --cumulative ≥2 and --max-calls ≥10"
                 )
             provider = ScriptedRetirement()
+        elif args.provider == "scripted-wait":
+            if (
+                args.initial != 1
+                or args.concurrent < 2
+                or args.max_calls < 10
+                or args.seconds < 45
+            ):
+                cli.error(
+                    "scripted-wait requires --initial 1, --concurrent and --cumulative ≥2, --max-calls ≥10 and --seconds ≥45"
+                )
+            provider = ScriptedWait()
         elif args.provider == "scripted":
             provider = Scripted()
         else:
@@ -65,33 +99,41 @@ def main():
         runtime = (
             FakeRuntime() if args.runtime == "fake" else DockerRuntime(repo, revision)
         )
-        rid = controller.create(
-            args.goal,
-            revision,
-            runtime.name,
-            provider.mode,
-            seconds=args.seconds,
-            max_calls=args.max_calls,
-            initial=args.initial,
-            concurrent=args.concurrent,
-            cumulative=args.cumulative,
+        if recovering and record["revision"] != revision:
+            cli.error("Repository revision does not match original run")
+        rid = (
+            args.run_id
+            if recovering
+            else controller.create(
+                args.goal,
+                revision,
+                runtime.name,
+                provider.mode,
+                seconds=args.seconds,
+                max_calls=args.max_calls,
+                initial=args.initial,
+                concurrent=args.concurrent,
+                cumulative=args.cumulative,
+            )
         )
         print("run_id:", rid, file=sys.stderr, flush=True)
-        data = asyncio.run(supervise(controller, rid, runtime, provider))
+        data = asyncio.run(
+            supervise(controller, rid, runtime, provider, recover=recovering)
+        )
     else:
         if args.command == "stop":
             controller.stop(args.run_id)
         data = controller.export(args.run_id)
     if args.command == "events":
         data = data["events"]
-    elif args.command not in ("export", "run"):
+    elif args.command not in ("export", "run", "recover"):
         data = {
             k: v
             for k, v in data.items()
             if k not in ("notes", "events", "answer", "goal")
         }
     print(json.dumps(data, indent=2))
-    if args.command == "run" and data["stop_reason"] != "turn_complete":
+    if args.command in ("run", "recover") and data["stop_reason"] != "turn_complete":
         raise SystemExit(1)
 
 

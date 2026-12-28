@@ -58,6 +58,11 @@ check using the fake runtime or three isolated Copilot CLI sessions.
 peer edits and deletes, self-retirement, automatic claim release and private
 workspace archives. The offline demo runs two peers through retirement.
 
+[Stage 4: suspend and resume](docs/suspend-resume.md) adds timed waits, peer
+wakes, private session checkpoints and restart recovery at a wait boundary.
+The offline demo restores a waiting peer in a replacement container and
+checks delivery of its queued private message.
+
 ## Run the compatibility checks
 
 From the repository root, with Python 3.12 and Node.js 24:

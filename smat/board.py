@@ -150,7 +150,7 @@ def search(cur, run, args, *, references=None):
     return {"result": {"notes": page, "next_cursor": cursor}}
 
 
-def close_claims(cur, run, now, owner=None):
+def close_claims(cur, run, now, owner=None, *, cause=None):
     # The run lock protects both statements. Snapshot only the claims being
     # closed now, not earlier retirements or explicit deletions.
     where = "run_id=%s AND type='CLAIM' AND state='visible'"
@@ -162,7 +162,7 @@ def close_claims(cur, run, now, owner=None):
         f"""INSERT INTO revisions(run_id,note_id,version,editor,cause,at_ms,content,detail)
             SELECT run_id,note_id,version+1,%s,%s,%s,content,detail FROM notes
             WHERE {where}""",
-        (owner, "retire" if owner else "stop", now, *params),
+        (owner, cause or ("retire" if owner else "stop"), now, *params),
     )
     cur.execute(
         f"UPDATE notes SET state='closed',version=version+1 WHERE {where}", params
