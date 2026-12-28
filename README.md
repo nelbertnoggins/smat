@@ -14,7 +14,7 @@ by Xinglang Zhang, Hang Li, Donglin Bai, Yiqiu Guo, Xueting Han, and Jing Bai.
 
 The paper proposes a team model in which every member has equal authority to:
 
-- Recruit, wait, wake, and retire team members.
+- Recruit peers, wait, wake a waiting peer, or retire themselves.
 - Adapt the team's size and structure as the work evolves.
 - Post, search, edit, and delete shared context.
 - Keep shared knowledge current as subtasks change or finish.
@@ -35,6 +35,13 @@ This repository is a space to experiment with:
 
 The platform is in an early experimental stage. Its architecture and APIs will
 evolve as the project develops.
+
+## Platform Plan
+
+The [SMAT platform plan](docs/platform-plan.md) describes a new runtime for
+GitHub Copilot CLI on a single Linux host, with dynamic member containers and
+selective reuse of Agensh’s board and message delivery components. It covers
+the eight agent operations, recovery rules, and prototype acceptance tests.
 
 ## Paper Resources
 
