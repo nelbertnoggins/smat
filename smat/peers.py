@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import Field, ValidationError
 
-from .board import Arguments, Identifier, error
+from .board import Arguments, Identifier, error, search
 from .handoff import ContextUnavailable, Entry, kickoff
 
 COPY_BYTES = 16 * 1024
@@ -37,7 +37,19 @@ class Operation(Arguments):
     operation_id: Identifier
 
 
-SCHEMAS = {"recruit": Recruit, "members": Members, "send": Send, "operation": Operation}
+class Retire(Arguments):
+    """Permanently retire yourself and release your open claims. Publish work first. Recruits continue independently."""
+
+    reason: str | None = Field(None, max_length=2048)
+
+
+SCHEMAS = {
+    "retire": Retire,
+    "recruit": Recruit,
+    "members": Members,
+    "send": Send,
+    "operation": Operation,
+}
 
 
 def enqueue(cur, run, recipient, kind, body, sender=None):
@@ -58,31 +70,103 @@ def approve(cur, run, member, role, text):
     )
 
 
+def approve_board(cur, run, member, name, args, result):
+    # Never freeze raw search hits into a prompt. Only the controller can
+    # classify a row as a board reference; user and assistant text stays opaque.
+    if name == "search":
+        ids = [note["note_id"] for note in result["notes"]]
+        filters = args
+    else:
+        ids = [result["note_id"]]
+        filters = {"note_id": result["note_id"]}
+    approve(
+        cur,
+        run,
+        member,
+        "board",
+        json.dumps({"name": name, "ids": ids, "filters": filters}),
+    )
+
+
+def copy_prefix(cur, run, member):
+    cur.execute(
+        """SELECT SUM(OCTET_LENGTH(content)) AS size FROM approved_history
+                   WHERE run_id=%s AND member_id=%s""",
+        (run, member),
+    )
+    size = cur.fetchone()["size"]
+    if size is None or size > COPY_BYTES:
+        raise ContextUnavailable("Missing or oversized approved history")
+    cur.execute(
+        """SELECT role,content FROM approved_history
+                   WHERE run_id=%s AND member_id=%s ORDER BY seq""",
+        (run, member),
+    )
+    return list(cur.fetchall())
+
+
+def render_copy(cur, run, handoff, prefix, *, delivery=False):
+    history = []
+    compact = []
+    visible = []
+    for row in prefix:
+        if row["role"] != "board":
+            entry = Entry(row["role"], row["content"], True)
+            history.append(entry)
+            visible.append(row)
+            compact.append(entry)
+            continue
+        ref = json.loads(row["content"])
+        result = search(cur, run, ref["filters"], references=ref["ids"])["result"]
+        notes = result["notes"]
+        if not notes:
+            continue
+        ids = [n["note_id"] for n in notes]
+        # Freeze the intersection at admission. Later edits can shrink it,
+        # never reintroduce an ID omitted from the accepted handoff budget.
+        visible.append({"role": "board", "content": json.dumps(ref | {"ids": ids})})
+        if ref["name"] == "search":
+            text = json.dumps({"search": result}, ensure_ascii=False)
+        else:
+            text = json.dumps(
+                {"current_note": {"note_id": ids[0], "version": notes[0]["version"]}}
+            )
+        history.append(Entry("tool", text, True))
+        compact.append(Entry("tool", json.dumps({"refresh_by_id": ids}), True))
+
+    # Check both forms before admission. A later edit may enlarge the note
+    # beyond the budget, but can never enlarge its fixed-size reference.
+    fallback = kickoff(handoff, "copy", history=tuple(compact), max_bytes=COPY_BYTES)
+    try:
+        text = kickoff(handoff, "copy", history=tuple(history), max_bytes=COPY_BYTES)
+    except ContextUnavailable:
+        if not delivery:
+            raise
+        text = fallback
+    return text, visible
+
+
+def render_kickoff(cur, run, body):
+    data = json.loads(body)
+    text = data["prompt"]
+    if "prefix" in data:
+        handoff, _ = render_copy(
+            cur, run, data["handoff"], data["prefix"], delivery=True
+        )
+        text += handoff
+    return text
+
+
 def admit(cur, row, recruiter=None, request=None):
     run = row["run_id"]
-    # The immutable first inbox row is also the frozen handoff reference.
-    history = None
-    if request and request.context == "copy":
-        # Reject long prefixes before loading their payloads into the controller.
-        cur.execute(
-            """SELECT SUM(OCTET_LENGTH(content)) AS size FROM approved_history
-                       WHERE run_id=%s AND member_id=%s""",
-            (run, recruiter),
-        )
-        size = cur.fetchone()["size"]
-        if size is None or size > COPY_BYTES:
-            raise ContextUnavailable("Missing or oversized approved history")
-        cur.execute(
-            """SELECT role,content FROM approved_history
-                       WHERE run_id=%s AND member_id=%s ORDER BY seq""",
-            (run, recruiter),
-        )
-        history = tuple(Entry(r["role"], r["content"], True) for r in cur.fetchall())
-    handoff = (
-        kickoff(request.handoff, request.context, history=history, max_bytes=COPY_BYTES)
-        if request
-        else ""
-    )
+    prefix = []
+    handoff = ""
+    if request:
+        if request.context == "copy":
+            prefix = copy_prefix(cur, run, recruiter)
+            _, prefix = render_copy(cur, run, request.handoff, prefix)
+        else:
+            handoff = kickoff(request.handoff, "fresh", max_bytes=COPY_BYTES)
     member, operation = uuid4().hex, uuid4().hex
     cur.execute(
         "INSERT INTO members(run_id,member_id,state) VALUES (%s,%s,'provisioning')",
@@ -100,10 +184,22 @@ def admit(cur, row, recruiter=None, request=None):
         f"Workspace: /member/work at {row['revision']}.\n"
         f"Shared goal: {row['goal']}\n{handoff}"
     )
-    enqueue(cur, run, member, "kickoff", prompt, recruiter)
-    approve(cur, run, member, "user", row["goal"])
-    if handoff:
-        approve(cur, run, member, "user", handoff)
+    data = {"prompt": prompt}
+    if prefix:
+        data.update(prefix=prefix, handoff=request.handoff)
+        # Inherit typed rows, not a stringified kickoff: subsequent generations
+        # must still be able to resolve each original board reference.
+        cur.executemany(
+            "INSERT INTO approved_history(run_id,member_id,role,content) VALUES (%s,%s,%s,%s)",
+            [(run, member, item["role"], item["content"]) for item in prefix],
+        )
+    else:
+        approve(cur, run, member, "user", row["goal"])
+    if request:
+        approve(cur, run, member, "user", "Recruitment handoff: " + request.handoff)
+    enqueue(
+        cur, run, member, "kickoff", json.dumps(data, ensure_ascii=False), recruiter
+    )
     return {"member_id": member, "operation_id": operation, "state": "provisioning"}
 
 

@@ -15,10 +15,7 @@ class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-class Post(Arguments):
-    """Post a note to the shared board. A CLAIM signals your intent, not a lock."""
-
-    type: NoteType
+class NoteBody(Arguments):
     text: str = Field(min_length=1, max_length=2048)
     detail: str | None = Field(None, max_length=8192)
 
@@ -28,6 +25,23 @@ class Post(Arguments):
         if not text.strip():
             raise ValueError("Blank note")
         return text
+
+
+class Post(NoteBody):
+    """Post a note to the shared board. A CLAIM signals your intent, not a lock."""
+
+    type: NoteType
+
+
+class Delete(Arguments):
+    """Remove any visible note at its current version. Search again on conflict."""
+
+    note_id: Identifier
+    expected_version: int = Field(ge=1, le=2147483647)
+
+
+class Edit(NoteBody, Delete):
+    """Revise any visible note at its current version. Omit detail to keep it; null clears it. Search again on conflict."""
 
 
 class Search(Arguments):
@@ -64,7 +78,43 @@ def post(cur, run, member, args, now):
     return {"result": {"note_id": nid, "version": 1}}
 
 
-def search(cur, run, args):
+def revise(cur, run, member, name, args, now):
+    try:
+        change = (Edit if name == "edit" else Delete).model_validate(args)
+    except ValidationError:
+        return error("INVALID_NOTE", "Invalid note, version or replacement content")
+    key = (run, change.note_id)
+    cur.execute(
+        """SELECT version,content,detail FROM notes
+           WHERE run_id=%s AND note_id=%s AND state='visible' FOR UPDATE""",
+        key,
+    )
+    note = cur.fetchone()
+    if not note:
+        return error("NOT_FOUND", "No such note")
+    if note["version"] != change.expected_version:
+        return error("VERSION_CONFLICT", "Search again before revising this note")
+    state = "deleted"
+    if isinstance(change, Edit):
+        state = "visible"
+        note["content"] = change.text
+        if "detail" in change.model_fields_set:
+            note["detail"] = change.detail
+    version = note["version"] + 1
+    cur.execute(
+        """UPDATE notes SET state=%s,content=%s,detail=%s,version=%s
+           WHERE run_id=%s AND note_id=%s""",
+        (state, note["content"], note["detail"], version, *key),
+    )
+    cur.execute(
+        """INSERT INTO revisions(run_id,note_id,version,editor,cause,at_ms,content,detail)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (*key, version, member, name, now, note["content"], note["detail"]),
+    )
+    return {"result": {"note_id": change.note_id, "version": version}}
+
+
+def search(cur, run, args, *, references=None):
     try:
         filters = Search.model_validate(args)
         where, params = compile_filter(
@@ -72,6 +122,12 @@ def search(cur, run, args):
         )
     except ValueError:
         return error("INVALID_QUERY", "Supply valid filters and pagination")
+    if references is not None:
+        # A copy can refresh original hits, never introduce unrelated new hits.
+        if not references:
+            return {"result": {"notes": [], "next_cursor": None}}
+        where += " AND note_id IN %s"
+        params += (tuple(references),)
     if filters.cursor:
         cur.execute(
             "SELECT seq FROM notes WHERE run_id=%s AND note_id=%s",
@@ -94,15 +150,20 @@ def search(cur, run, args):
     return {"result": {"notes": page, "next_cursor": cursor}}
 
 
-def close_claims(cur, run, now):
+def close_claims(cur, run, now, owner=None):
+    # The run lock protects both statements. Snapshot only the claims being
+    # closed now, not earlier retirements or explicit deletions.
+    where = "run_id=%s AND type='CLAIM' AND state='visible'"
+    params = (run,)
+    if owner is not None:
+        where += " AND owner=%s"
+        params += (owner,)
     cur.execute(
-        """UPDATE notes SET state='closed',version=version+1
-                   WHERE run_id=%s AND type='CLAIM' AND state='visible'""",
-        (run,),
+        f"""INSERT INTO revisions(run_id,note_id,version,editor,cause,at_ms,content,detail)
+            SELECT run_id,note_id,version+1,%s,%s,%s,content,detail FROM notes
+            WHERE {where}""",
+        (owner, "retire" if owner else "stop", now, *params),
     )
     cur.execute(
-        """INSERT INTO revisions(run_id,note_id,version,cause,at_ms,content,detail)
-                   SELECT run_id,note_id,version,'stop',%s,content,detail FROM notes
-                   WHERE run_id=%s AND type='CLAIM' AND state='closed'""",
-        (now, run),
+        f"UPDATE notes SET state='closed',version=version+1 WHERE {where}", params
     )

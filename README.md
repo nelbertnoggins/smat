@@ -54,6 +54,10 @@ scripted provider needs no credentials.
 copied handoffs, private messaging and delivery receipts. Run the three-peer
 check using the fake runtime or three isolated Copilot CLI sessions.
 
+[Stage 3: mutable board and retirement](docs/board-retirement.md) adds versioned
+peer edits and deletes, self-retirement, automatic claim release and private
+workspace archives. The offline demo runs two peers through retirement.
+
 ## Run the compatibility checks
 
 From the repository root, with Python 3.12 and Node.js 24:
