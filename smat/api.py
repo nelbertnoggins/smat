@@ -1,0 +1,74 @@
+"""Only member routes. Run management and exports have no worker transport."""
+
+import re
+from typing import Literal
+
+import httpx
+from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+from .board import Arguments, Identifier
+from .controller import Fenced, Limit
+from .gateway import MAX_BODY, Completion
+
+
+class Call(Arguments):
+    request_id: Identifier
+    arguments: dict
+
+
+def bearer(header):
+    if not header or not re.fullmatch(r"Bearer [1-9][0-9]{0,18}\.[0-9a-f]{64}", header):
+        raise Fenced()
+    return header[7:]
+
+
+def member_api(controller, provider):
+    app = FastAPI(openapi_url=None)
+
+    @app.exception_handler(Fenced)
+    async def forbidden(request, exc):
+        return JSONResponse({"error": "FENCED"}, 403)
+
+    @app.exception_handler(Limit)
+    async def limit(request, exc):
+        return JSONResponse({"error": "LIMIT"}, 429)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return JSONResponse({"error": "INVALID_REQUEST"}, 422)
+
+    @app.middleware("http")
+    async def bound_body(request: Request, call_next):
+        size = request.headers.get("content-length", "")
+        if not size.isdigit() or len(size) > 8 or int(size) > MAX_BODY:
+            return JSONResponse({"error": "INVALID_SIZE"}, 413)
+        return await call_next(request)
+
+    @app.post("/runs/{run}/tools/{name}")
+    def tool(
+        run: Identifier,
+        name: Literal["post", "search"],
+        call: Call,
+        authorization: str | None = Header(None),
+    ):
+        return controller.tool(
+            run, bearer(authorization), name, call.request_id, call.arguments
+        )
+
+    @app.post("/runs/{run}/v1/chat/completions")
+    async def model(
+        run: Identifier, request: Completion, authorization: str | None = Header(None)
+    ):
+        token = bearer(authorization)
+        data = request.payload()
+        await run_in_threadpool(controller.admit_model, run, token, provider.mode)
+        try:
+            body = await provider.complete(data)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            raise HTTPException(502, "Provider failed") from None
+        return Response(body, media_type="text/event-stream")
+
+    return app
