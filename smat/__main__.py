@@ -54,7 +54,11 @@ def main():
     )
     recovery.add_argument("run_id")
     recovery.add_argument("--repo", type=Path, default=Path.cwd())
-    recovery.add_argument("--provider", required=True, choices=run_provider_choices)
+    recovery.add_argument(
+        "--provider",
+        required=True,
+        choices=[*run_provider_choices, "scripted-evaluation"],
+    )
     for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
@@ -75,7 +79,11 @@ def main():
             args.seconds = (record["deadline_ms"] - record["created_ms"]) // 1000
         if args.provider == "openai" and args.runtime != "copilot":
             cli.error("Live inference requires --runtime copilot")
-        if args.provider == "scripted-team":
+        if args.provider == "scripted-evaluation":
+            from .evaluation.script import Script
+
+            provider = Script(**record["evaluation"])
+        elif args.provider == "scripted-team":
             if args.initial != 1 or args.concurrent < 3 or args.max_calls < 13:
                 cli.error(
                     "scripted-team requires --initial 1, --concurrent and --cumulative ≥3 and --max-calls ≥13"

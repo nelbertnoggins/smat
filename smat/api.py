@@ -12,9 +12,10 @@ from starlette.concurrency import run_in_threadpool
 
 from .board import Arguments, Identifier
 from .controller import Fenced, Limit
+from .evaluation.workspace import CODING
 from .gateway import MAX_BODY, Completion, visible_text
 from .spend import usage
-from .tools import CONTRACTS
+from .tools import CONTRACTS, EVAL_TOOLS, TOOLS
 
 
 class Call(Arguments):
@@ -28,7 +29,7 @@ def bearer(header):
     return header[7:]
 
 
-def member_api(controller, provider):
+def member_api(controller, provider, *, check_examples=None):
     app = FastAPI(openapi_url=None)
 
     @app.exception_handler(Fenced)
@@ -57,7 +58,7 @@ def member_api(controller, provider):
     @app.post("/runs/{run}/tools/{name}")
     async def tool(
         run: Identifier,
-        name: Literal[*CONTRACTS],
+        name: Literal[*CONTRACTS, *CODING],
         call: Call,
         authorization: str | None = Header(None),
     ):
@@ -65,7 +66,7 @@ def member_api(controller, provider):
         key = (run, token)
         outstanding[key] += 1
         try:
-            return await run_in_threadpool(
+            reply = await run_in_threadpool(
                 controller.tool,
                 run,
                 token,
@@ -74,6 +75,11 @@ def member_api(controller, provider):
                 call.arguments,
                 busy=outstanding[key] > 1,
             )
+            if name == "check" and "result" in reply:
+                if check_examples is None:
+                    raise HTTPException(503, "No grading sandbox")
+                reply["result"] = await check_examples(reply["result"])
+            return reply
         finally:
             outstanding[key] -= 1
             if not outstanding[key]:
@@ -84,7 +90,7 @@ def member_api(controller, provider):
         run: Identifier, request: Completion, authorization: str | None = Header(None)
     ):
         token = bearer(authorization)
-        data = request.payload()
+        data = request.payload(EVAL_TOOLS if check_examples else TOOLS)
         key = await run_in_threadpool(
             controller.admit_model,
             run,

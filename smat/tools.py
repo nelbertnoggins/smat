@@ -1,6 +1,7 @@
 """One contract for the host relay, provider gateway and worker MCP server."""
 
 from .board import Delete, Edit, Post, Search
+from .evaluation.workspace import CODING
 from .peers import SCHEMAS
 from .waits import Wait, Wake
 
@@ -13,12 +14,29 @@ CONTRACTS = {
     "wake": Wake,
     **SCHEMAS,
 }
-MUTATIONS = {"post", "edit", "delete", "send", "recruit", "retire", "wait", "wake"}
-TOOLS = [
-    {
-        "name": name,
-        "description": schema.__doc__,
-        "inputSchema": schema.model_json_schema(),
-    }
-    for name, schema in CONTRACTS.items()
-]
+MUTATIONS = {
+    "push",
+    "post",
+    "edit",
+    "delete",
+    "send",
+    "recruit",
+    "retire",
+    "wait",
+    "wake",
+}
+
+
+def schemas(contracts):
+    return [
+        {
+            "name": name,
+            "description": schema.__doc__,
+            "inputSchema": schema.model_json_schema(),
+        }
+        for name, schema in contracts.items()
+    ]
+
+
+TOOLS = schemas(CONTRACTS)
+EVAL_TOOLS = schemas(CONTRACTS | CODING)
