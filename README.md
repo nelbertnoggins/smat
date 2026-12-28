@@ -43,6 +43,26 @@ GitHub Copilot CLI on a single Linux host, with dynamic member containers and
 selective reuse of Agensh’s board and message delivery components. It covers
 the eight agent operations, recovery rules, and prototype acceptance tests.
 
+## Run the compatibility checks
+
+The first implementation slice tests Copilot session recovery, handoff privacy,
+board query filters and delivery receipts. It does not yet launch a managed team.
+From the repository root, with Python 3.12 and Node.js 24:
+
+```sh
+python3 -m unittest discover -s tests -v
+node --test tests/*.test.mts
+```
+
+The [Copilot compatibility probe](probes/copilot/README.md) additionally needs
+Docker. It runs the actual CLI against a scripted local provider, without user
+credentials or paid inference.
+
+```sh
+python3 -m probes.copilot.build
+python3 -m probes.copilot.probe
+```
+
 ## Paper Resources
 
 - [Abstract](https://arxiv.org/abs/2612.34628v1)
