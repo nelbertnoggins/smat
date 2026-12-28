@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .controller import Controller, Fenced
 from .db import migrate
-from .gateway import OpenAI, Scripted
+from .gateway import OpenAI, Scripted, ScriptedTeam
 from .supervisor import DockerRuntime, FakeRuntime, supervise
 
 
@@ -18,13 +18,20 @@ def main():
     cli = argparse.ArgumentParser(prog="python -m smat", description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate")
-    run = commands.add_parser("run", help="Run one bounded foreground turn")
+    run = commands.add_parser("run", help="Run a bounded foreground team")
     run.add_argument("--goal", required=True)
     run.add_argument("--repo", type=Path, default=Path.cwd())
     run.add_argument("--runtime", choices=["fake", "copilot"], default="fake")
-    run.add_argument("--provider", choices=["scripted", "openai"], default="scripted")
+    run.add_argument(
+        "--provider",
+        choices=["scripted", "scripted-team", "openai"],
+        default="scripted",
+    )
     run.add_argument("--seconds", type=int, default=120)
     run.add_argument("--max-calls", type=int, default=8)
+    run.add_argument("--initial", type=int, default=1)
+    run.add_argument("--concurrent", type=int, default=1)
+    run.add_argument("--cumulative", type=int, default=1)
     for command in ["status", "events", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
@@ -35,11 +42,16 @@ def main():
     if args.command == "run":
         if args.provider == "openai" and args.runtime != "copilot":
             cli.error("Live inference requires --runtime copilot")
-        provider = (
-            Scripted()
-            if args.provider == "scripted"
-            else OpenAI(os.getenv("OPENAI_API_KEY"))
-        )
+        if args.provider == "scripted-team":
+            if args.initial != 1 or args.concurrent < 3 or args.max_calls < 13:
+                cli.error(
+                    "scripted-team requires --initial 1, --concurrent and --cumulative ≥3 and --max-calls ≥13"
+                )
+            provider = ScriptedTeam()
+        elif args.provider == "scripted":
+            provider = Scripted()
+        else:
+            provider = OpenAI(os.getenv("OPENAI_API_KEY"))
         repo = args.repo.resolve()
         revision = subprocess.check_output(
             ["git", "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"], text=True
@@ -54,6 +66,9 @@ def main():
             provider.mode,
             seconds=args.seconds,
             max_calls=args.max_calls,
+            initial=args.initial,
+            concurrent=args.concurrent,
+            cumulative=args.cumulative,
         )
         print("run_id:", rid, file=sys.stderr, flush=True)
         data = asyncio.run(supervise(controller, rid, runtime, provider))

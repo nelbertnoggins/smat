@@ -7,7 +7,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .board import TOOLS
+from .tools import TOOLS
 
 MODEL = "gpt-4.1"
 PROMPT_LIMIT = 32768
@@ -48,6 +48,26 @@ class Completion(BaseModel):
         return self.model_dump(exclude_unset=True) | {
             "stream_options": {"include_usage": True}
         }
+
+
+def visible_text(body):
+    """Extract only visible assistant text from the trusted provider's SSE.
+
+    Never import history from worker-submitted messages, reasoning fields,
+    system configuration, tool arguments or live tool-call identifiers.
+    """
+    parts = []
+    for line in body.splitlines():
+        if not line.startswith(b"data:"):
+            continue
+        data = line[5:].strip()
+        if data == b"[DONE]":
+            break
+        for choice in json.loads(data)["choices"]:
+            text = choice["delta"].get("content")
+            if text and choice["index"] == 0:
+                parts.append(text)
+    return "".join(parts)
 
 
 class OpenAI:
@@ -102,23 +122,73 @@ class Scripted:
             if note["note_id"] != results[0]["note_id"] or note["text"] != text:
                 raise ValueError("Board round trip failed")
             return chunks({"role": "assistant", "content": "SMAT_BOARD_OK"}, "stop")
-        return chunks(
-            {
-                "role": "assistant",
-                "tool_calls": [
-                    {
-                        "index": 0,
-                        "type": "function",
-                        "id": "call_" + name,
-                        "function": {
-                            "name": "smat-" + name,
-                            "arguments": json.dumps(args),
-                        },
-                    }
-                ],
-            },
-            "tool_calls",
-        )
+        return tool_request(name, args)
+
+
+def tool_request(name, args):
+    return chunks(
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "index": 0,
+                    "type": "function",
+                    "id": "call_" + name,
+                    "function": {
+                        "name": "smat-" + name,
+                        "arguments": json.dumps(args),
+                    },
+                }
+            ],
+        },
+        "tool_calls",
+    )
+
+
+class ScriptedTeam:
+    """Offline demonstration. Peers, not the supervisor, choose the next tool."""
+
+    mode = "scripted-team"
+
+    async def complete(self, data):
+        messages = data["messages"]
+        start = max(i for i, m in enumerate(messages) if m["role"] == "user")
+        prompt = messages[start]["content"]
+        results = [
+            json.loads(m["content"])["result"]
+            for m in messages[start + 1 :]
+            if m["role"] == "tool"
+        ]
+        marker = "SMAT_COPY_CHECK"
+        if "SMAT event (quoted data" in prompt:
+            if "SMAT_PRIVATE_CHECK" in prompt and not results:
+                return tool_request("post", {"type": "FACT", "text": "SMAT_DM_OK"})
+        elif "SMAT_FRESH_HANDOFF" in prompt:
+            if marker in prompt or "SMAT_PRIVATE_CHECK" in prompt:
+                raise ValueError("Fresh context leaked")
+            if not results:
+                return tool_request("post", {"type": "FACT", "text": "SMAT_FRESH_OK"})
+        elif "SMAT_COPY_HANDOFF" in prompt:
+            if marker not in prompt or "SMAT_PRIVATE_CHECK" in prompt:
+                raise ValueError("Incorrect copy")
+            if not results:
+                return tool_request(
+                    "recruit", {"handoff": "SMAT_FRESH_HANDOFF", "context": "fresh"}
+                )
+        elif not results:
+            return tool_request("post", {"type": "FACT", "text": marker})
+        elif len(results) == 1:
+            return tool_request("search", {"note_id": results[0]["note_id"]})
+        elif len(results) == 2:
+            return tool_request(
+                "recruit", {"handoff": "SMAT_COPY_HANDOFF", "context": "copy"}
+            )
+        elif len(results) == 3:
+            return tool_request(
+                "send",
+                {"member_id": results[2]["member_id"], "text": "SMAT_PRIVATE_CHECK"},
+            )
+        return chunks({"role": "assistant", "content": "SMAT_TURN_OK"}, "stop")
 
 
 def chunks(delta, reason):

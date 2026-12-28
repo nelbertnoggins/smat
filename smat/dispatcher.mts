@@ -1,8 +1,11 @@
-/** Trusted host adapter. One ACP session, one serialized turn for Stage 1. */
+/** Trusted host adapter. One ACP session, serialized turns with host-only completion receipts. */
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-const [container, version] = process.argv.slice(2);
+import { DeliveryReceipts } from '../third_party/agensh/delivery_receipts.ts';
+
+const [container, version, directory] = process.argv.slice(2);
+const receipts = new DeliveryReceipts(directory);
 if (!/^[a-f0-9]{64}$/.test(container)) throw Error('Expected container ID');
 const child = spawn('docker', ['exec', '-i', container, 'python', '-I', '/opt/bridge.py', 'copilot'],
   { stdio: ['pipe', 'pipe', 'ignore'] });
@@ -36,11 +39,21 @@ try {
   console.log(JSON.stringify({ sessionId }));
   // No model traffic until the controller commits the active lease.
   for await (const line of createInterface({ input: process.stdin })) {
-    const text = JSON.parse(line).goal;
+    const { text, batchId, seq, acknowledged } = JSON.parse(line);
+    if (acknowledged) {
+      await receipts.forget(batchId);
+      console.log(JSON.stringify({ forgotten: batchId }));
+      continue;
+    }
+    if (await receipts.read(batchId, [seq]) !== null) {
+      console.log(JSON.stringify({ batchId, answer: null }));
+      continue;
+    }
+    answer = '';
     const reply = await call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
     if (reply.stopReason !== 'end_turn') throw Error('Incomplete turn');
-    console.log(JSON.stringify({ answer }));
-    break;
+    await receipts.record(batchId, [seq], Date.now());
+    console.log(JSON.stringify({ batchId, answer }));
   }
 } finally {
   child.stdin.end();

@@ -43,12 +43,16 @@ GitHub Copilot CLI on a single Linux host, with dynamic member containers and
 selective reuse of Agensh’s board and message delivery components. It covers
 the eight agent operations, recovery rules, and prototype acceptance tests.
 
-## Run a single worker
+## Run a team
 
 [Stage 1 setup and checks](docs/single-worker.md) cover MySQL migrations, the
 local operator CLI, a fake runtime and a network-isolated Copilot CLI worker.
 One member can post and search notes, stop and export a result. The default
-scripted provider needs no credentials. Multi-member runs are not implemented yet.
+scripted provider needs no credentials.
+
+[Stage 2: equal peers](docs/equal-peers.md) adds dynamic recruitment, fresh or
+copied handoffs, private messaging and delivery receipts. Run the three-peer
+check using the fake runtime or three isolated Copilot CLI sessions.
 
 ## Run the compatibility checks
 

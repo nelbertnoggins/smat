@@ -40,16 +40,6 @@ class Search(Arguments):
     limit: int = Field(10, ge=1, le=20)
 
 
-TOOLS = [
-    {
-        "name": name,
-        "description": schema.__doc__,
-        "inputSchema": schema.model_json_schema(),
-    }
-    for name, schema in [("post", Post), ("search", Search)]
-]
-
-
 def error(code, message):
     return {"error": {"code": code, "message": message, "retryable": False}}
 
