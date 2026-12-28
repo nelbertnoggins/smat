@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from .board import Arguments, Identifier
 from .controller import Fenced, Limit
 from .gateway import MAX_BODY, Completion, visible_text
+from .spend import usage
 from .tools import CONTRACTS
 
 
@@ -84,13 +85,31 @@ def member_api(controller, provider):
     ):
         token = bearer(authorization)
         data = request.payload()
-        await run_in_threadpool(controller.admit_model, run, token, provider.mode)
+        key = await run_in_threadpool(
+            controller.admit_model,
+            run,
+            token,
+            provider.mode,
+            request.max_tokens,
+            data["messages"],
+        )
+        actual = None
         try:
             body = await provider.complete(data)
+            actual = usage(body) if provider.mode == "openai" else (0, 0)
             if text := visible_text(body):
                 await run_in_threadpool(controller.assistant, run, token, text)
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        except (
+            httpx.HTTPError,
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+            AttributeError,
+        ):
             raise HTTPException(502, "Provider failed") from None
+        finally:
+            await run_in_threadpool(controller.settle, run, key, actual)
         return Response(body, media_type="text/event-stream")
 
     return app

@@ -64,8 +64,8 @@ python -m smat run --runtime copilot --repo . --goal 'Check the board'
   and checks the result before emitting `SMAT_BOARD_OK`. No paid inference occurs.
   `--provider openai` explicitly opts into **paid external inference** using the
   host's `OPENAI_API_KEY`. It sends model inputs to OpenAI and is tested only with
-  a mock HTTP transport. Use only approved data. Request limits are **not** a
-  token or cost budget. No live provider is needed for any test.
+  a mock HTTP transport. Use only approved data. See [Stage 5 budget rules](runtime-hardening.md#usage-and-budget)
+  for token and modeled cost limits. No live provider is needed for any test.
 
 ## Inspect and stop
 
@@ -86,12 +86,10 @@ turn. Export includes the goal, answer, current visible notes, identifiers, mode
 call count and event timeline, not secrets, raw prompts, history or a workspace
 archive. **Treat the database and exports as private.**
 
-Hard process crashes are not reconciled yet. For an interrupted run, fence it with
-`stop`, inspect `docker ps -a --filter label=smat.run=RUN_ID` and
-`docker volume ls --filter label=smat.run=RUN_ID` and remove only confirmed
-abandoned resources. A failed cleanup remains `stopping`. There is no automatic
-restart, disk quota, shared Git service, code-editing tool,
-wait/resume or peer retirement in this slice.
+For interrupted runs use [Stage 5 recovery](runtime-hardening.md#interrupted-supervisor)
+before considering manual cleanup. Do not remove worker volumes or receipts
+while recovery is needed. The current supervisor archives active and waiting
+workspaces on stop as well as on retirement.
 
 ## Release checks
 

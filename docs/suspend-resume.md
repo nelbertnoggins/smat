@@ -79,13 +79,10 @@ python -m smat recover RUN_ID --repo . --provider scripted-wait
 `recover` is a foreground command, not a peer tool or an operator pause/resume.
 Use the same host, database, repository revision, pinned image and provider.
 Specifying `openai` explicitly re-enables **paid** inference for a prior OpenAI
-run. A MySQL advisory lock excludes another foreground supervisor. Recovery
-requires a running run with all previously launched, nonterminal members at
-`suspending`, `waiting` or `wake_pending`. Unlaunched admissions are preserved.
+run. A MySQL advisory lock excludes another foreground supervisor. Unlaunched admissions are preserved.
 The supervisor removes abandoned writers for a suspending member, verifies the
 journal, reconciles the pending checkpoint and scans overdue timers. It cannot
-extend the deadline or reset the call count. A fake runtime has no disk journal;
-only its already committed checkpoints can survive a process exit.
+extend the deadline or reset the call count. A fake runtime has no native disk journal.
 
 Verification and reload use bounded retries. Missing or ambiguous evidence is
 not a successful wait. After exhausted recovery, `CHECKPOINT_FAILED` fences the
@@ -95,10 +92,9 @@ normal shutdown removes parked volumes. Keep the database, Docker volumes and
 archives private. Inspect labels with `docker volume ls --filter label=smat.run=RUN_ID`
 and remove abandoned volumes only after confirming no recovery is needed.
 
-Crashes during unrelated active turns, launch, resume or retirement are outside
-this recovery command. Do not restart them as fresh conversations. Use the
-[interrupted-run cleanup procedure](single-worker.md#inspect-and-stop). General
-crash reconciliation, pause controls and spend accounting belong to Stage 5.
+[Stage 5](runtime-hardening.md) extends recovery to active turns, launch,
+resume and retirement. See that guide for operator pause and interrupted-run
+cleanup. Never restart an interrupted member as a fresh conversation.
 
 ## Verification
 
