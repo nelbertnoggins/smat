@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .controller import Controller, Fenced
 from .db import migrate
-from .gateway import OpenAI, Scripted, ScriptedTeam
+from .gateway import OpenAI, Scripted, ScriptedRetirement, ScriptedTeam
 from .supervisor import DockerRuntime, FakeRuntime, supervise
 
 
@@ -24,7 +24,7 @@ def main():
     run.add_argument("--runtime", choices=["fake", "copilot"], default="fake")
     run.add_argument(
         "--provider",
-        choices=["scripted", "scripted-team", "openai"],
+        choices=["scripted", "scripted-team", "scripted-retirement", "openai"],
         default="scripted",
     )
     run.add_argument("--seconds", type=int, default=120)
@@ -48,6 +48,12 @@ def main():
                     "scripted-team requires --initial 1, --concurrent and --cumulative ≥3 and --max-calls ≥13"
                 )
             provider = ScriptedTeam()
+        elif args.provider == "scripted-retirement":
+            if args.initial != 1 or args.concurrent < 2 or args.max_calls < 10:
+                cli.error(
+                    "scripted-retirement requires --initial 1, --concurrent and --cumulative ≥2 and --max-calls ≥10"
+                )
+            provider = ScriptedRetirement()
         elif args.provider == "scripted":
             provider = Scripted()
         else:

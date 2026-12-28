@@ -191,6 +191,40 @@ class DockerRuntime:
         if (await receive(self.dispatcher))["forgotten"] != delivery.batch_id:
             raise RuntimeError("Incorrect acknowledgement")
 
+    async def archive(self, lease):
+        # Stop all writers before snapshotting. Never unpack worker-controlled
+        # paths on the host or copy the private session and request journal.
+        if self.dispatcher and self.dispatcher.returncode is None:
+            self.dispatcher.terminate()
+        await asyncio.to_thread(docker, "stop", "-t", "2", self.cid)
+        await asyncio.to_thread(self._snapshot, lease)
+
+    def _snapshot(self, lease):
+        root = Path(
+            os.getenv("SMAT_ARCHIVES_DIR", Path.home() / ".local/state/smat/archives")
+        )
+        directory = root / lease.run
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target = directory / f"{lease.member}.tar"
+        with (
+            tempfile.TemporaryDirectory(dir=directory) as tmp,
+            tempfile.NamedTemporaryFile(dir=tmp, delete=False) as out,
+        ):
+            subprocess.run(
+                ["docker", "cp", self.cid + ":/member/work", "-"],
+                stdout=out,
+                timeout=45,
+                check=True,
+            )
+            os.fsync(out.fileno())
+            out.close()
+            os.replace(out.name, target)
+            fd = os.open(directory, os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
     async def remove(self):
         if self.pump:
             self.pump.cancel()
@@ -199,12 +233,14 @@ class DockerRuntime:
             self.dispatcher.terminate()
         if self.cid:
             await asyncio.to_thread(docker, "rm", "-f", self.cid)
+            self.cid = None
         for proc in (self.dispatcher, self.relay):
             if proc:
                 proc.stdin.close()
                 await asyncio.wait_for(proc.wait(), timeout=10)
         if self.volume:
-            docker("volume", "rm", self.volume)
+            await asyncio.to_thread(docker, "volume", "rm", self.volume)
+            self.volume = None
 
 
 class FakeRuntime:
@@ -262,7 +298,12 @@ class FakeRuntime:
                 "/tools/" + tool["name"].removeprefix("smat-"),
                 {"request_id": uuid4().hex, "arguments": json.loads(tool["arguments"])},
             )
+            if tool["name"] == "smat-retire" and "result" in json.loads(result):
+                return None
             messages.extend([delta, {"role": "tool", "content": result}])
+
+    async def archive(self, lease):
+        pass
 
     async def remove(self):
         pass
@@ -321,9 +362,37 @@ async def supervise(controller, run, runtime, provider):
             workers[lease] = worker
             tasks[lease] = asyncio.create_task(provision(lease, worker))
 
+        cleaning = {}
+
+        async def retire(lease, worker, turn):
+            if turn:
+                turn.cancel()
+                # The revoked transport may already have failed or returned an
+                # answer. The retirement transaction is the turn receipt.
+                await asyncio.gather(turn, return_exceptions=True)
+            for action in (lambda: worker.archive(lease), worker.remove):
+                for attempt in range(3):
+                    try:
+                        await action()
+                        break
+                    except (OSError, RuntimeError, subprocess.SubprocessError):
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(0.1 * 2**attempt)
+            controller.retired(lease)
+
+        def collect_retirements():
+            pending = controller.retiring(run)
+            for lease in list(workers):
+                if (lease.member, lease.epoch) in pending:
+                    cleaning[lease] = asyncio.create_task(
+                        retire(lease, workers.pop(lease), tasks.pop(lease, None))
+                    )
+
         start(first, runtime)
         try:
             while controller.running(run):
+                collect_retirements()
                 for lease, task in list(tasks.items()):
                     if task.done():
                         task.result()
@@ -337,28 +406,38 @@ async def supervise(controller, run, runtime, provider):
                         tasks[lease] = asyncio.create_task(
                             deliver(lease, worker, delivery)
                         )
-                if not tasks:
-                    if not workers:
+                pending = list(tasks.values()) + [
+                    t for t in cleaning.values() if not t.done()
+                ]
+                if pending:
+                    await asyncio.wait(
+                        pending, timeout=0.1, return_when=asyncio.FIRST_COMPLETED
+                    )
+                else:
+                    for task in cleaning.values():
+                        task.result()
+                    if not workers and not cleaning:
                         controller.stop(run, "worker_failed")
                         break
                     if controller.finish_if_idle(run, answer):
                         break
-                else:
-                    await asyncio.wait(
-                        tasks.values(), timeout=0.1, return_when=asyncio.FIRST_COMPLETED
-                    )
         except Fenced:
             if controller.running(run):
                 raise
         finally:
             try:
                 controller.stop(run, "worker_failed")
+                # Stop and retire share the run lock: collect any retire that
+                # committed just before the run-wide fence. Never cancel cleanup.
+                collect_retirements()
             finally:
                 for task in tasks.values():
                     task.cancel()
                 await asyncio.gather(*tasks.values(), return_exceptions=True)
                 results = await asyncio.gather(
-                    *(w.remove() for w in workers.values()), return_exceptions=True
+                    *cleaning.values(),
+                    *(w.remove() for w in workers.values()),
+                    return_exceptions=True,
                 )
                 for result in results:
                     if isinstance(result, BaseException):

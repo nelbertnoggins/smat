@@ -191,6 +191,44 @@ class ScriptedTeam:
         return chunks({"role": "assistant", "content": "SMAT_TURN_OK"}, "stop")
 
 
+class ScriptedRetirement:
+    """Two peers, ten requests. A leaves work for B, not a live dependency."""
+
+    mode = "scripted-retirement"
+
+    async def complete(self, data):
+        messages = data["messages"]
+        prompt = next(m["content"] for m in reversed(messages) if m["role"] == "user")
+        results = [
+            json.loads(m["content"])["result"] for m in messages if m["role"] == "tool"
+        ]
+        step = len(results)
+        if "SMAT_REVIEW_HANDOFF" in prompt:
+            if step == 0:
+                return tool_request("search", {"types": ["FACT", "SUGGESTION"]})
+            if step in (1, 2):
+                note = results[0]["notes"][step - 1]
+                args = {"note_id": note["note_id"], "expected_version": note["version"]}
+                if step == 1:
+                    return tool_request("edit", args | {"text": "SMAT_REVIEW_OK"})
+                return tool_request("delete", args)
+            if step == 3:
+                return tool_request("search", {"types": ["FACT", "SUGGESTION"]})
+            if [n["text"] for n in results[3]["notes"]] != ["SMAT_REVIEW_OK"]:
+                raise ValueError("Stale board result")
+        else:
+            if step < 3:
+                return tool_request(
+                    "post",
+                    {"type": ["CLAIM", "FACT", "SUGGESTION"][step], "text": "draft"},
+                )
+            if step == 3:
+                return tool_request(
+                    "recruit", {"handoff": "SMAT_REVIEW_HANDOFF", "context": "fresh"}
+                )
+        return tool_request("retire", {"reason": "done"})
+
+
 def chunks(delta, reason):
     body = ""
     for part, stop in [(delta, None), ({}, reason)]:
