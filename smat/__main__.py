@@ -1,0 +1,83 @@
+"""Local operator interface. No management routes are exposed to members."""
+
+import argparse
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from .controller import Controller, Fenced
+from .db import migrate
+from .gateway import OpenAI, Scripted
+from .supervisor import DockerRuntime, FakeRuntime, supervise
+
+
+def main():
+    cli = argparse.ArgumentParser(prog="python -m smat", description=__doc__)
+    commands = cli.add_subparsers(dest="command", required=True)
+    commands.add_parser("migrate")
+    run = commands.add_parser("run", help="Run one bounded foreground turn")
+    run.add_argument("--goal", required=True)
+    run.add_argument("--repo", type=Path, default=Path.cwd())
+    run.add_argument("--runtime", choices=["fake", "copilot"], default="fake")
+    run.add_argument("--provider", choices=["scripted", "openai"], default="scripted")
+    run.add_argument("--seconds", type=int, default=120)
+    run.add_argument("--max-calls", type=int, default=8)
+    for command in ["status", "events", "stop", "export"]:
+        commands.add_parser(command).add_argument("run_id")
+    args = cli.parse_args()
+    controller = Controller()
+    if args.command == "migrate":
+        migrate()
+        return
+    if args.command == "run":
+        if args.provider == "openai" and args.runtime != "copilot":
+            cli.error("Live inference requires --runtime copilot")
+        provider = (
+            Scripted()
+            if args.provider == "scripted"
+            else OpenAI(os.getenv("OPENAI_API_KEY"))
+        )
+        repo = args.repo.resolve()
+        revision = subprocess.check_output(
+            ["git", "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"], text=True
+        ).strip()
+        runtime = (
+            FakeRuntime() if args.runtime == "fake" else DockerRuntime(repo, revision)
+        )
+        rid = controller.create(
+            args.goal,
+            revision,
+            runtime.name,
+            provider.mode,
+            seconds=args.seconds,
+            max_calls=args.max_calls,
+        )
+        print("run_id:", rid, file=sys.stderr, flush=True)
+        data = asyncio.run(supervise(controller, rid, runtime, provider))
+    else:
+        if args.command == "stop":
+            controller.stop(args.run_id)
+        data = controller.export(args.run_id)
+    if args.command == "events":
+        data = data["events"]
+    elif args.command not in ("export", "run"):
+        data = {
+            k: v
+            for k, v in data.items()
+            if k not in ("notes", "events", "answer", "goal")
+        }
+    print(json.dumps(data, indent=2))
+    if args.command == "run" and data["stop_reason"] != "turn_complete":
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Fenced:
+        raise SystemExit("Unknown run or fenced lease") from None
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None

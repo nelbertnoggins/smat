@@ -43,13 +43,21 @@ GitHub Copilot CLI on a single Linux host, with dynamic member containers and
 selective reuse of Agensh’s board and message delivery components. It covers
 the eight agent operations, recovery rules, and prototype acceptance tests.
 
+## Run a single worker
+
+[Stage 1 setup and checks](docs/single-worker.md) cover MySQL migrations, the
+local operator CLI, a fake runtime and a network-isolated Copilot CLI worker.
+One member can post and search notes, stop and export a result. The default
+scripted provider needs no credentials. Multi-member runs are not implemented yet.
+
 ## Run the compatibility checks
 
-The first implementation slice tests Copilot session recovery, handoff privacy,
-board query filters and delivery receipts. It does not yet launch a managed team.
 From the repository root, with Python 3.12 and Node.js 24:
 
 ```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
 node --test tests/*.test.mts
 ```
