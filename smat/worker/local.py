@@ -13,6 +13,8 @@ from smat.worker.bridge import serve_mcp
 
 
 def invoke(params, config):
+    if params["name"] not in {t["name"] for t in config["tools"]}:
+        raise ValueError("Unavailable tool")
     with socket.socket(socket.AF_UNIX) as conn:
         conn.settimeout(15)
         conn.connect(os.environ["SMAT_CHANNEL"])
@@ -26,4 +28,6 @@ def invoke(params, config):
 
 
 if __name__ == "__main__":
-    serve_mcp({"tools": PROCESS_TOOLS}, invoke)
+    serve_mcp(
+        {"tools": [t for t in PROCESS_TOOLS if t["name"] in sys.argv[1:]]}, invoke
+    )

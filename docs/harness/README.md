@@ -1,6 +1,6 @@
 # SMAT: a self-managing team in one application container
 
-**Experimental: [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
+**Experimental: [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
 [Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
 
 Run the controller, supervisor, agent harnesses and tools together in **one SMAT
@@ -130,9 +130,10 @@ followed by investigation of Freehand and Pi.
   Keep the worktrees' Git metadata inside the persistent clone. Return a patch
   or an integration branch; never overwrite the original checkout implicitly.
 - **Issue or PR URL:** use `gh` to read the issue, comments, PRs and CI checks.
-  Clone the intended remote, investigate, integrate peer changes and run
-  approved tests. Show the combined diff and evidence. Push, comment or open
-  a PR only with authorization for that action and target.
+  Review a pinned tree or integrate local changes for an issue. Stage 10
+  shows the combined diff and requires separate operator approval to create a
+  branch and a draft PR. Remote comments and repository test execution are not
+  enabled.
 - **General task:** use separate scratch directories and publish agreed reports,
   research and artifacts to `/work`. Retain source links and the task board so
   another run can continue without inheriting old leases or approvals.

@@ -48,8 +48,10 @@ concurrent Copilot sessions and cold recovery with scripted inference.
 The [Stage 8 process supervisor](docs/harness/stage-8-process-supervision.md) now runs
 real Copilot peers with durable leases inside that container.
 [Stage 9 task workspaces](docs/harness/stage-9-task-workspaces.md) support cited reports,
-local Git integration and fresh teams continuing an existing task. GitHub
-workflows and the `/smat` skill are still planned.
+local Git integration and fresh teams continuing an existing task.
+[Stage 10 web and GitHub workflows](docs/harness/stage-10-github-workflows.md)
+add operator-selected sources, review-only GitHub tasks and separately approved
+branch and draft PR creation. The `/smat` skill is still planned.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/stage-1-single-worker.md) for the MySQL-backed

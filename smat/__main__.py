@@ -30,6 +30,36 @@ def main():
     run.add_argument("--goal", required=True)
     run.add_argument("--repo", type=Path)
     run.add_argument(
+        "--github",
+        metavar="URL",
+        help="Snapshot this github.com issue or PR and fetch its pinned tree; defaults to review",
+    )
+    run.add_argument(
+        "--web",
+        action="append",
+        default=[],
+        metavar="URL",
+        help="Snapshot this exact public HTTPS source (up to eight)",
+    )
+    run.add_argument(
+        "--access",
+        choices=["review", "edit"],
+        help="Repository access for this run; edit permits local commits only",
+    )
+    commands.add_parser(
+        "review",
+        help="Show a stopped GitHub run, local diff and proposed actions without network access",
+    ).add_argument("run_id")
+    approve = commands.add_parser(
+        "approve",
+        help="Authorize one reviewed GitHub action or reconcile a previous attempt",
+    )
+    approve.add_argument("run_id")
+    approve.add_argument("action", choices=["branch", "draft"])
+    approve.add_argument(
+        "--digest", required=True, help="Exact action digest from review"
+    )
+    run.add_argument(
         "--workspace",
         choices=["git", "directory", "output"],
         help="Process input type; defaults to Git or directory detection",
@@ -97,6 +127,20 @@ def main():
     controller = Controller()
     if args.command == "migrate":
         migrate()
+        return
+    if args.command in ("review", "approve"):
+        from . import publication
+        from .process_runtime import HOME, boundary
+        from .workspaces import Task
+
+        boundary()
+        record = controller.export(args.run_id)
+        task = Task.reopen(Path("/work"), HOME, record)
+        if args.command == "review":
+            data = publication.review(task, record)
+        else:
+            data = publication.apply(task, record, args.action, args.digest)
+        print(json.dumps(data, indent=2))
         return
     if args.command in ("run", "recover"):
         recovering = args.command == "recover"
@@ -172,7 +216,12 @@ def main():
         task = None
         if not process:
             if not recovering and (
-                args.continue_from or args.workspace or args.allow_output
+                args.continue_from
+                or args.workspace
+                or args.allow_output
+                or args.github
+                or args.web
+                or args.access
             ):
                 cli.error("Task options require --runtime process")
             revision = subprocess.check_output(
@@ -192,6 +241,18 @@ def main():
             boundary()
             if repo != Path("/work"):
                 cli.error("Only /work can be selected in process mode")
+            if not recovering:
+                from . import github, sources
+
+                if args.github and (
+                    args.continue_from or args.workspace not in (None, "output")
+                ):
+                    cli.error("--github selects a new task with an output mount")
+                if len(args.web) > 8:
+                    cli.error("Choose at most eight --web sources")
+                if args.github and args.access == "edit" and "/pull/" in args.github:
+                    cli.error("Pull requests are review-only")
+                web = [sources.web(url) for url in args.web]
             if recovering:
                 task = Task.reopen(repo, HOME, record)
             elif args.continue_from:
@@ -203,9 +264,24 @@ def main():
                     controller.export(args.continue_from),
                     continuing=True,
                     output=args.allow_output,
+                    access=args.access,
+                    web=web,
                 )
             else:
-                task = Task.new(repo, HOME, args.workspace or "auto", args.allow_output)
+                task = Task.new(
+                    repo,
+                    HOME,
+                    "output" if args.github else args.workspace or "auto",
+                    args.allow_output,
+                    access=args.access,
+                    web=web,
+                    remote=github.snapshot(args.github) if args.github else None,
+                )
+            print(
+                f"Task: {task.kind}, {task.access}; workspace tools: {', '.join(sorted(task.tools))}; no peer network or shell tools",
+                file=sys.stderr,
+                flush=True,
+            )
             revision = task.revision
             runtime = ProcessRuntime(repo, revision, profile, provider, task)
             runner = run_process

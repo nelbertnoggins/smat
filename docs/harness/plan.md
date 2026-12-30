@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 9 task workspaces](stage-9-task-workspaces.md); stages 10–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 10 web and GitHub workflows](stage-10-github-workflows.md); stages 11–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -162,6 +162,8 @@ independent changes, surface a conflicting change and recover after a restart
 without modifying the original checkout.
 
 ## Stage 10 — Internet and GitHub workflows
+
+[Operating guide and limits](stage-10-github-workflows.md) · [Offline GitHub scenario](../../probes/harness/github_scenario.py)
 
 Treat external content as untrusted input. Define the available tools for each
 permission profile before starting a run. Enforce permissions at execution, not
