@@ -26,10 +26,10 @@ def wait_for(cid, marker):
     raise RuntimeError("Did not reach " + marker)
 
 
-def run(*, tasks=False, github=False, launcher=False):
+def run(*, tasks=False, github=False, launcher=False, capacity=False):
     image = docker("image", "inspect", "--format", "{{.Id}}", IMAGE)
     print("Application image:", image, flush=True)
-    stage = 11 if launcher else 10 if github else 9 if tasks else 8
+    stage = 11 if launcher or capacity else 10 if github else 9 if tasks else 8
     network = f"smat-stage{stage}-" + uuid4().hex
     password = secrets.token_hex(32)
 
@@ -44,6 +44,10 @@ def run(*, tasks=False, github=False, launcher=False):
     with ExitStack() as stack:
         docker("network", "create", "--internal", network)
         stack.callback(docker, "network", "rm", network)
+        mysql = "mysql:8.4"
+        if capacity:
+            mysql = docker("image", "inspect", "--format", "{{.Id}}", mysql)
+            print("Database image:", mysql, flush=True)
         db = start(
             "--network-alias",
             "mysql",
@@ -55,7 +59,7 @@ def run(*, tasks=False, github=False, launcher=False):
             "MYSQL_USER=smat",
             "-e",
             "MYSQL_PASSWORD",
-            "mysql:8.4",
+            mysql,
             MYSQL_PASSWORD=password,
         )
         stack.callback(docker, "rm", "-fv", db)
@@ -72,6 +76,10 @@ def run(*, tasks=False, github=False, launcher=False):
             time.sleep(1)
         else:
             raise RuntimeError("MySQL not ready")
+        if capacity:
+            from .capacity_test import run as preflight
+
+            return preflight(network, password, image, db)
         if launcher:
             from .launcher_test import run as launch
 
@@ -143,4 +151,9 @@ if __name__ == "__main__":
         "--launcher", action="store_true", help="Run the Stage 11 two-chat scenario"
     )
     mode.add_argument("--tasks", action="store_true", help="Run the Stage 9 scenarios")
+    mode.add_argument(
+        "--capacity",
+        action="store_true",
+        help="Stage 11.2 offline resource and recruitment checks",
+    )
     run(**vars(parser.parse_args()))
