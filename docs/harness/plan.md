@@ -1,6 +1,9 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial). Next: [Stage 12 packaging](#stage-12--package-install-and-operate-the-application). Stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial).
+Proposed next: [Stage 11.2 general-purpose autonomous tasks](#stage-112--general-purpose-autonomous-tasks),
+then [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
+[Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -334,9 +337,28 @@ unchanged. A scripted tool demonstration alone does not establish self-managemen
 record a model-driven run and its interventions separately, with explicit opt-in
 for any paid inference.
 
+## Stage 11.2 — General-purpose autonomous tasks
+
+**Proposed:** [Trial briefs, toolchain check and scoring](stage-11-2-general-purpose-tasks.md).
+Evaluate the existing harness before deciding what to package. Start one peer
+without a repository or prescribed workflow. Test document and data analysis,
+public research, engineering trade-offs and taking an idea through alternatives
+to a design and implementation plan. Continue that plan with a changed requirement.
+
+Let peers choose their methods, including writing code. Check whether missing
+tools can be obtained and reused without operator-maintained images. Public
+HTTPS lookup does not give the current command runner internet access.
+
+**Exit:** report five fresh tasks, one continuation and a separate offline
+Go toolchain check. Distinguish verified outcomes, observed teamwork and
+limitations. A blocked task is evidence, not a mandate to add another tool.
+No new execution profile or network grant is required to complete this evaluation.
+
 ## Stage 12 — Package, install and operate the application
 
-Package the execution profiles verified in Stage 11.1. Ship a versioned
+Package the execution profiles verified in Stage 11.1. Use the
+[Stage 11.2 findings](#stage-112--general-purpose-autonomous-tasks) to document
+supported tasks, prerequisites and limitations. Ship a versioned
 application image, a user-local launcher and a Compose example.
 Keep the database in a separate service on a private network with a persistent
 volume, or connect to an existing server. Never install a database daemon inside
