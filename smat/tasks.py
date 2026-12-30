@@ -9,10 +9,11 @@ from pydantic import Field, field_validator
 
 from . import bench, operator
 from .board import Arguments, error
+from .git import OBJECT_ID
 from .sources import summary
 
 Name = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$")]
-CommitID = Annotated[str, Field(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
+CommitID = Annotated[str, Field(pattern=f"^{OBJECT_ID}$")]
 PathName = Annotated[str, Field(min_length=1, max_length=256)]
 Text = Annotated[str, Field(max_length=16384)]
 

@@ -6,7 +6,7 @@ import subprocess
 import time
 from urllib.parse import quote
 
-from .git import GIT_ENV
+from .git import GIT_ENV, OBJECT_ID
 
 ENV = GIT_ENV | {
     "PATH": "/usr/local/bin:/usr/bin:/bin",
@@ -31,7 +31,7 @@ def branch(value):
 
 
 def sha(value):
-    if not re.fullmatch("[a-f0-9]{40}", value):
+    if not isinstance(value, str) or not re.fullmatch(OBJECT_ID, value):
         raise ValueError("Unexpected GitHub SHA")
     return value
 

@@ -117,6 +117,38 @@ class Sources(unittest.TestCase):
                 "https://github.com/" + REPO + ".git", process.call_args.args[0]
             )
 
+    def test_issue_import_uses_the_upstream_object_format(self):
+        for fmt, length in (("sha1", 40), ("sha256", 64)):
+            with self.subTest(fmt=fmt), tempfile.TemporaryDirectory() as tmp:
+                home, work, origin = (Path(tmp) / k for k in ("home", "work", "origin"))
+                for path in (home, work, origin):
+                    path.mkdir()
+                gh = Fixture(origin, object_format=fmt)
+                remote = github.snapshot(ISSUE, gh.client)
+                task = Task.new(work, home, "output", remote=remote)
+                self.assertEqual(len(task.revision), length)
+                self.assertEqual(task.revision, gh.base)
+                self.assertEqual(
+                    git(task.repo, "rev-parse", "--show-object-format"), fmt
+                )
+                self.assertEqual(git(task.repo, "rev-parse", "HEAD"), gh.base)
+
+    def test_github_requires_full_object_ids(self):
+        for value in (
+            None,
+            "a" * 39,
+            "a" * 41,
+            "a" * 63,
+            "a" * 65,
+            "g" * 64,
+            "a" * 40 + "\n",
+        ):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(ValueError, "GitHub SHA"),
+            ):
+                github.sha(value)
+
     def test_pr_snapshots_are_review_only(self):
         url = ISSUE.replace("issues", "pull")
         gh = github.GitHub(REPO)

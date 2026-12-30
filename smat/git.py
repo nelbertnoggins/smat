@@ -1,5 +1,7 @@
 import subprocess
 
+OBJECT_ID = r"(?:[a-f0-9]{40}|[a-f0-9]{64})"
+
 GIT_ENV = {
     "PATH": "/usr/bin:/bin",
     "GIT_CONFIG_NOSYSTEM": "1",
