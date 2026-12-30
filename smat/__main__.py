@@ -6,8 +6,10 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+from . import operator, service
 from .controller import Controller, Fenced
 from .db import migrate
 from .direct import LOGIN, Profile, is_process
@@ -26,7 +28,27 @@ def main():
     cli = argparse.ArgumentParser(prog="python -m smat", description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate")
-    run = commands.add_parser("run", help="Run a bounded foreground team")
+    run = commands.add_parser(
+        "run",
+        aliases=["start", "continue"],
+        help="Run a foreground team or start/continue a detached task",
+    )
+    run.add_argument("--scope")
+    run.add_argument("--constraints")
+    run.add_argument("--approval", choices=["never", "manual"])
+    for cmd in ("summary", "follow", "steer"):
+        sub = commands.add_parser(cmd)
+        sub.add_argument("run_id")
+        if cmd == "steer":
+            sub.add_argument("--text", required=True)
+            sub.add_argument("--question")
+    commands.add_parser("list", help="Most recent task run IDs")
+    chat = commands.add_parser(
+        "chat", help="Start an interactive Copilot launcher with /smat"
+    )
+    chat.add_argument("--model", required=True)
+    chat.add_argument("--confirm-rate", required=True)
+
     run.add_argument("--goal", required=True)
     run.add_argument("--repo", type=Path)
     run.add_argument(
@@ -80,6 +102,7 @@ def main():
     run_provider_choices = [
         "scripted",
         "scripted-team",
+        "scripted-decision",
         "scripted-retirement",
         "scripted-wait",
         "openai",
@@ -88,7 +111,7 @@ def main():
     run.add_argument(
         "--provider",
         choices=run_provider_choices,
-        default="scripted",
+        default=None,
     )
     run.add_argument("--seconds", type=int, default=120)
     run.add_argument("--max-calls", type=int)
@@ -124,7 +147,75 @@ def main():
     for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
+    background = args.command in ("start", "continue")
+    brief = None
+    if background:
+        if args.command == "continue" and not args.continue_from:
+            cli.error("Use --continue-from RUN_ID")
+        if args.provider not in (LOGIN, "scripted", "scripted-decision"):
+            cli.error("Choose --provider scripted, scripted-decision or copilot-login")
+        if not args.goal.strip() or len(args.goal) > 8192:
+            cli.error("Specify a nonblank goal of at most 8192 characters")
+        if not all((args.scope, args.constraints, args.approval)):
+            cli.error("Specify --scope, --constraints and --approval never|manual")
+        try:
+            brief = operator.Brief(
+                scope=args.scope, constraints=args.constraints, approval=args.approval
+            )
+        except ValueError:
+            cli.error(
+                "Specify nonblank scope and constraints of at most 2048 characters each"
+            )
+        args.access = args.access or "review"
+        args.runtime = "process"
+        args.command = "run"
+        service.request("ready")
+    elif args.command == "run" and any((args.scope, args.constraints, args.approval)):
+        cli.error("Operator briefs require start or continue")
+    if args.command == "run" and not args.provider:
+        args.provider = "scripted"
     controller = Controller()
+    if args.command == "chat":
+        from .skill import chat
+
+        chat(
+            Profile(
+                os.getenv("SMAT_IMAGE_ID", ""), LOGIN, args.model, args.confirm_rate
+            )
+        )
+        return
+    if args.command == "list":
+        from .db import transaction
+
+        with transaction() as cur:
+            cur.execute(
+                "SELECT task_id,run_id,state,stop_reason,created_ms FROM task_runs JOIN runs USING(run_id) ORDER BY seq DESC LIMIT 30"
+            )
+            print(json.dumps(cur.fetchall()))
+        return
+    if args.command == "steer":
+        print(
+            json.dumps(
+                operator.steer(controller, args.run_id, args.text, args.question)
+            )
+        )
+        return
+    if args.command in ("summary", "follow"):
+        previous = None
+        while True:
+            report = operator.summary(controller.export(args.run_id))
+            if report != previous:
+                print(json.dumps(report), flush=True)
+            if args.command != "follow" or report["state"] == "stopped":
+                return
+            if not service.request("alive", args.run_id):
+                if controller.export(args.run_id)["state"] == "stopped":
+                    continue
+                raise ValueError(
+                    "No attached supervisor; inspect the run and recover explicitly"
+                )
+            previous = report
+            time.sleep(1)
     if args.command == "migrate":
         migrate()
         return
@@ -177,6 +268,12 @@ def main():
             from .evaluation.script import Script
 
             provider = Script(**record["evaluation"])
+        elif args.provider == "scripted-decision":
+            if not process:
+                cli.error("scripted-decision requires process mode")
+            from .gateway import ScriptedDecision
+
+            provider = ScriptedDecision()
         elif args.provider == "scripted-team":
             if (
                 args.initial != 1
@@ -315,9 +412,33 @@ def main():
                 concurrent=args.concurrent,
                 cumulative=args.cumulative,
                 task=task,
+                brief=brief,
             )
         )
         print("run_id:", rid, file=sys.stderr, flush=True)
+        if background:
+            try:
+                started = service.request("start", rid, profile)
+            except ValueError:
+                raise ValueError(
+                    f"Run {rid} persisted. Check status before recovering; do not resubmit."
+                ) from None
+            if not started:
+                raise ValueError(
+                    "Could not start supervisor; inspect the run ID before retrying"
+                )
+            print(
+                json.dumps(
+                    {
+                        "task_id": task.id,
+                        "run_id": rid,
+                        "provider": profile.provider,
+                        "access": task.access,
+                        "approval": brief.approval,
+                    }
+                )
+            )
+            return
         data = asyncio.run(
             runner(controller, rid, runtime, provider, recover=recovering)
         )

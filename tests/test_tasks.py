@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from smat import tasks
+from smat import operator, tasks
 from smat.controller import Controller, Fenced
 from smat.db import migrate, transaction
 from smat.direct import Profile
@@ -115,7 +115,7 @@ class TaskRuns(Fixture):
     def setUpClass(cls):
         migrate()
 
-    def start(self, task, n=1, goal="objective"):
+    def start(self, task, n=1, goal="objective", brief=None):
         self.task = task
         self.c = Controller()
         self.run = self.c.create(
@@ -124,6 +124,7 @@ class TaskRuns(Fixture):
             PROFILE.name,
             PROFILE.provider,
             task=task,
+            brief=brief,
             initial=n,
             concurrent=n,
             cumulative=n,
@@ -146,6 +147,55 @@ class TaskRuns(Fixture):
         self.c.stop(self.run)
         self.c.stopped(self.run)
         return self.c.export(self.run)
+
+    def test_blocked_peer_requires_answer_not_a_grant(self):
+        brief = operator.Brief(
+            scope="One report", constraints="No edits", approval="never"
+        )
+        a, b = self.start(
+            Task.new(self.work, self.home, access="review"), 2, brief=brief
+        )
+        self.assertIn("One report", self.prompt)
+        rid = uuid4().hex
+        args = {"category": "question", "text": "Which format?"}
+        ask = self.call(a, "report", args, rid)
+        self.assertEqual(self.call(a, "report", args, rid), ask)
+        self.assertFalse(self.c.finish_if_idle(self.run, "success"))
+        summary = operator.summary(self.c.export(self.run))
+        self.assertEqual(summary["outcome"], "decision_required")
+        self.assertEqual(len(summary["questions"]), 1)
+        q = ask["result"]["report_id"]
+        operator.steer(self.c, self.run, "Edit and publish", q)
+        with self.assertRaises(ValueError):
+            operator.steer(self.c, self.run, "Again", q)
+        self.assertIsNone(self.c.claim(b))
+        d = self.c.claim(a)
+        self.assertIn("no permission changes", d.text)
+        self.assertFalse(self.c.finish_if_idle(self.run, "queued"))
+        self.c.acknowledge(a, d)
+        self.assertIn("error", self.call(a, "commit", {}))
+        self.call(a, "report", {"category": "verification", "text": "Local check"})
+        self.assertTrue(self.c.finish_if_idle(self.run, "done"))
+        summary = operator.summary(self.c.export(self.run))
+        self.assertEqual(summary["questions"], [])
+        self.assertEqual(summary["peer_verification"], ["Local check"])
+        self.assertEqual(summary["access"], "review")
+
+    def test_stop_with_pending_question_is_not_success(self):
+        (a,) = self.start(Task.new(self.work, self.home))
+        self.call(a, "report", {"category": "question", "text": "Proceed?"})
+        report = operator.summary(self.end())
+        self.assertEqual(report["state"], "stopped")
+        self.assertEqual(report["outcome"], "decision_required")
+        with self.assertRaises(ValueError):
+            operator.steer(self.c, self.run, "too late")
+
+    def test_steering_broadcast(self):
+        team = self.start(Task.new(self.work, self.home), 2)
+        self.assertEqual(operator.steer(self.c, self.run, "Focus on docs")["queued"], 2)
+        for peer in team:
+            self.assertIn("Focus on docs", self.c.claim(peer).text)
+        self.end()
 
     def test_continue_current_not_private(self):
         a, b = self.start(Task.new(self.work, self.home, output=True), 2)

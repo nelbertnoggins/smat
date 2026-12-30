@@ -22,6 +22,12 @@ The paper proposes a team model in which every member has equal authority to:
 Its central idea is that collective intelligence emerges when organizing the
 team becomes as collective as doing the work.
 
+## Try the harness
+
+[Start with the Stage 11 CLI and `/smat` guide](docs/harness/stage-11-launcher-skill.md).
+The offline walkthrough needs Docker but no model account. A task keeps running
+when its launcher chat or terminal closes.
+
 ## Project Goals
 
 This repository is a space to experiment with:

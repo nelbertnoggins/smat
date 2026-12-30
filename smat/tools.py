@@ -16,6 +16,7 @@ CONTRACTS = {
     **SCHEMAS,
 }
 MUTATIONS = {
+    "report",
     "push",
     "publish",
     "commit",

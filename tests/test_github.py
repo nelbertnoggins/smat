@@ -297,6 +297,13 @@ class GitHubWorkflow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed during import"):
             self.start()
 
+    def test_never_policy_prevents_proposals_and_dispatch(self):
+        self.edit()
+        self.record["task"]["brief"] = {"approval": "never"}
+        self.assertFalse(publication.review(self.task, self.record)["proposals"])
+        with self.assertRaises(ValueError):
+            self.apply()
+
     def test_approvals_bound_to_revision_action_actor_and_target(self):
         self.edit()
         self.assertIn("+fixed", self.plan["diff"])

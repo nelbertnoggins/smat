@@ -1,4 +1,4 @@
-"""Stages 8–10: two-volume application replacement and private MySQL, no internet."""
+"""Stages 8–11: two-volume application replacement and private MySQL, no internet."""
 
 import argparse
 import os
@@ -26,10 +26,10 @@ def wait_for(cid, marker):
     raise RuntimeError("Did not reach " + marker)
 
 
-def run(*, tasks=False, github=False):
+def run(*, tasks=False, github=False, launcher=False):
     image = docker("image", "inspect", "--format", "{{.Id}}", IMAGE)
     print("Application image:", image, flush=True)
-    stage = 10 if github else 9 if tasks else 8
+    stage = 11 if launcher else 10 if github else 9 if tasks else 8
     network = f"smat-stage{stage}-" + uuid4().hex
     password = secrets.token_hex(32)
 
@@ -72,6 +72,10 @@ def run(*, tasks=False, github=False):
             time.sleep(1)
         else:
             raise RuntimeError("MySQL not ready")
+        if launcher:
+            from .launcher_test import run as launch
+
+            return launch(network, password)
         home, work = stack.enter_context(mounts(None, None))
         phases = (
             ("github",)
@@ -134,6 +138,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--github", action="store_true", help="Run the Stage 10 offline GitHub scenario"
+    )
+    mode.add_argument(
+        "--launcher", action="store_true", help="Run the Stage 11 two-chat scenario"
     )
     mode.add_argument("--tasks", action="store_true", help="Run the Stage 9 scenarios")
     run(**vars(parser.parse_args()))

@@ -1,6 +1,6 @@
 # SMAT: a self-managing team in one application container
 
-**Experimental: [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
+**Experimental: [Stage 11 CLI and skill](stage-11-launcher-skill.md) · [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
 [Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
 
 Run the controller, supervisor, agent harnesses and tools together in **one SMAT
@@ -15,32 +15,34 @@ limits and authorizes external actions; no central planner assigns roles. A
 report, a review and a GitHub issue are all ordinary tasks. No benchmark, Git
 repository or fixed team size is required.
 
-## Intended experience
+## Use the launcher
 
-These commands illustrate a proposed interface, not installation instructions:
+Follow the [Stage 11 setup and offline walkthrough](stage-11-launcher-skill.md)
+to build the image and configure the dedicated home, work directory and MySQL.
+Then try the decision workflow without an account:
 
 ```sh
 smat init
-smat login copilot
-smat login github
-smat run 'Investigate issue #123 in owner/repo and prepare a fix for review.'
-smat status
-smat shell
+smat up
+smat start --provider scripted-decision --goal 'Produce a report'   --scope 'Local reports' --constraints 'No network' --approval never
+smat follow RUN_ID
+smat steer RUN_ID --question REPORT_ID --text 'Use Markdown'
+smat summary RUN_ID
 ```
 
-A thin host launcher selects the home and workspace, starts or attaches to the
-application container and forwards operator commands. Inside an interactive
-Copilot session the same operation could start from a skill:
+For live work, use a network with outbound access and sign in separately
+with `smat login copilot` and, for GitHub tasks, `smat login github`. With
+explicit spend approval, launch `smat chat` with a confirmed model and rate.
+The bundled `/smat` skill can submit a review-only task, for example:
 
 ```text
-/smat Research the available Python web frameworks for this project.
-      Check current upstream documentation and write a report with sources.
+/smat Goal: summarize the README. Scope: README.md only. Constraints: cite sections, no edits. Approval: never.
 ```
 
-The skill submits the request, not the whole chat. The team keeps working if
-the launching chat disconnects. The operator can inspect agents and the board,
-pause, resume or stop a run, and continue a task later. Return the artifacts,
-checks performed, published URLs and unresolved questions.
+The skill submits a brief, not the whole chat. The team keeps working after
+disconnect. The operator can inspect peers, pause, steer, resume or stop a run,
+and continue a task from another chat. Use the CLI for editing permissions,
+web inputs and publication approvals. The skill can't grant those permissions.
 
 ## Architecture
 

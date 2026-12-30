@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 10 web and GitHub workflows](stage-10-github-workflows.md); stages 11–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 11 CLI and skill](stage-11-launcher-skill.md); stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -195,6 +195,8 @@ denied publication preserves a local result, and a lost response does not cause
 a duplicate PR. Test an issue comment that attempts to grant itself permissions.
 
 ## Stage 11 — CLI and `/smat` skill
+
+[Implemented: host launcher, detached supervision, decision workflow and offline two-chat check](stage-11-launcher-skill.md).
 
 Build a thin host `smat` launcher to select the application image and mounts,
 initialize the dedicated home, attach a terminal for login or `smat shell`, and

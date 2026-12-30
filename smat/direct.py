@@ -41,6 +41,7 @@ class Profile:
             not in {
                 "scripted",
                 "scripted-team",
+                "scripted-decision",
                 "scripted-retirement",
                 "scripted-wait",
                 "scripted-process",
