@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.1 autonomous workspace mechanics](stage-11-1-autonomous-workspaces.md) implemented; [model-driven exit test](#exit-criterion) outstanding. Stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial). Next: [Stage 12 packaging](#stage-12--package-install-and-operate-the-application). Stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -310,6 +310,9 @@ all peers should be able to:
    a genuinely blocking decision, not for routine planning or role assignments.
 
 ### Exit criterion
+
+**Met.** See the [one-peer start and separate follow-ups](stage-11-1-autonomous-workspaces.md#live-exit-trial)
+and [deterministic checks](stage-11-1-autonomous-workspaces.md#deterministic-verification).
 
 Give one starting peer a repository, an authorized issue and this instruction:
 

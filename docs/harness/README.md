@@ -18,9 +18,9 @@ repository or fixed team size is required.
 [Shared drafts and isolated commands](stage-11-1-autonomous-workspaces.md)
 let a teammate build or test uncommitted edits without touching the operator's
 checkout. [Mid-turn messages](stage-8-process-supervision.md#mid-turn-messages)
-let peers coordinate during tool use. The full [model-driven exit criterion](plan.md#exit-criterion)
-remains open.
-Use the [live testing guide](live-testing.md) to run and evaluate a trial.
+let peers coordinate during tool use. See the [Stage 11.1 live result](stage-11-1-autonomous-workspaces.md#live-exit-trial)
+for how one peer recruited a tester and they verified the combined change.
+Use the [live testing guide](live-testing.md) to run a fresh trial.
 
 ## Use the launcher
 

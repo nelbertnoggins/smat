@@ -61,7 +61,9 @@ branch and draft PR creation. The [Stage 11 launcher and skill](docs/harness/sta
 accept one task description and operator-configured defaults.
 [Stage 11.1 autonomous workspaces](docs/harness/stage-11-1-autonomous-workspaces.md)
 add shared drafts, opt-in disposable command containers and revision-linked
-verification. The model-driven issue-to-PR trial remains open.
+verification. In the [live issue-to-PR trial](docs/harness/stage-11-1-autonomous-workspaces.md#live-exit-trial),
+one starting peer recruited a tester. Both verified the final revision and the
+team prepared a local PR without operator intervention.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/stage-1-single-worker.md) for the MySQL-backed

@@ -6,8 +6,7 @@ or the integrator. Native Copilot subagents remain disabled. The controller
 checks permissions, versions and resource limits; peers choose commands,
 dependencies, branches and whether to recruit.
 
-**Status:** the shared-draft and isolated-command mechanics are implemented.
-The [model-driven exit criterion](plan.md#exit-criterion) is still open. The
+**Status:** complete for the [tested configuration](#live-exit-trial). The
 [paper](https://arxiv.org/html/2612.34628v1#A1) is the behavioral reference,
 not a specification of this runner or its permissions.
 
@@ -158,25 +157,70 @@ recovery mark outstanding jobs interrupted; client disconnect tears down the
 container, with a 345-second PID 1 fallback if the broker dies. Check receipts
 before explicitly rerunning. No automatic retries or unverified success.
 
-## Verification and remaining exit test
+## Deterministic verification
 
-Build the runner above. With the [disposable test database](../../README.md#run-the-compatibility-checks)
-configured, run `SMAT_TEST_MYSQL=1 SMAT_TEST_RUNNER=1 python -m unittest discover -s tests -p test_bench.py -v`.
-`SMAT_TEST_RUNNER=1 python -m probes.harness.process_test --launcher` exercises
-the app-to-broker relay, defaults and a stricter continuation using disposable
-resources. Both checks are offline and use no paid inference.
+Build the [application image](stage-11-launcher-skill.md#start-a-disposable-offline-example)
+and the runner above. Configure a [disposable MySQL database](../isolated/stage-1-single-worker.md#start-a-disposable-database),
+not the live application's database. From the repository root:
 
-The fixture reproduced a C test failure, verified another peer's uncommitted
-repair and checked the integrated tree. Additional tests cover stale writes,
-overlapping branches, restart, refreshed bases, denied captures, bounded
-output, timeout and cancellation. This short build fit 120 seconds; it says
-nothing about a large build or model latency.
+```sh
+SMAT_TEST_MYSQL=1 SMAT_TEST_RUNNER=1 python -m unittest discover -s tests -p test_bench.py -v
+SMAT_TEST_MYSQL=1 python -m unittest discover -s tests -p test_tasks.py -v
+SMAT_TEST_RUNNER=1 python -m probes.harness.process_test --launcher
+```
 
-Use the [live testing guide](live-testing.md) for preflight, submission and
-private evidence collection. Evaluate [mid-turn messages](stage-8-process-supervision.md#mid-turn-messages)
-by what peers do next, not just by the time of the final acknowledgements.
-Keep [follow-up trials](live-testing.md#follow-up-experiments) separate from
-[the one-starting-peer criterion](plan.md#exit-criterion): a two-peer
-continuation with a prepared upstream conflict can test resolution, but
-cannot establish spontaneous recruitment or all the required behaviors in
-one unassisted run.
+- [Workspace tests](../../tests/test_bench.py) reproduce a failing C check, test
+  another peer's uncommitted repair and verify the integrated tree. They also
+  check recovery of dirty drafts, stale writes, denied actions, loopback-only
+  jobs, cancellation and preservation of the operator's index and files.
+- [Git tests](../../tests/test_tasks.py) check that a peer can build directly on
+  another's unmerged commit, resolve a conflicting integration without losing
+  either change and recover after an interrupted update.
+- The launcher probe exercises the app-to-broker relay, defaults and a stricter
+  continuation with disposable resources. These checks use no paid inference.
+  The short C build fit 120 seconds; that says nothing about a large build or
+  model latency.
+
+## Live exit trial
+
+**Passed without operator intervention.** One peer started from a private
+Python CLI fixture with a failing overlap regression. The issue required five
+reports to agree on the effects of schedule changes and closures. The only
+operator instruction was:
+
+> Implement issue #4, verify the changes and prepare a pull request.
+
+The [trial protocol](live-testing.md) used SMAT `01ecf04`, Copilot CLI 1.0.129,
+`gpt-6.2-sol` at high effort, edit access, shared drafts by default, isolated
+offline commands and no remote publication. Limits were 900 seconds, three
+concurrent peers and five total. The team finished in 256 seconds. Inference
+cost is unknown.
+
+1. At 13 seconds the starting peer launched the baseline tests and recruited
+   a tester. The peers used separate branches. The baseline counted 120
+   occupied minutes instead of 90. The tester integrated failing CLI
+   regressions first, so passing the original suite on the implementation
+   branch alone could not establish success.
+2. After integrating the implementation, the first peer woke the tester.
+   The tester added two requested edge cases and integrated them. All six
+   [direct messages](stage-8-process-supervision.md#mid-turn-messages) were
+   confirmed without separate inbox turns. The follow-up tests show the team
+   acted on the messages, not just that the harness offered them.
+3. Both peers ran `python -m unittest discover -v` on the final integration
+   (Python 3.12.16, 19/19 each, exit 0). The team left a local `PR.md` with
+   a title, change summary, tested commit and tree, commands, results and
+   limitations. No remote branch or PR was created.
+4. After shutdown, a fresh offline runner reproduced 19/19, passed the 12
+   unmodified baseline tests and passed 235/235 independent CLI cases fixed
+   before launch. The baseline rerun is not 12 additional unique tests. The
+   patch, draft, revisions, receipts and messages remain private.
+
+**Scope of the [exit decision](plan.md#exit-criterion).** The team brought a
+failing integration to green; Git merged its branches cleanly. In a separate
+[two-peer continuation](live-testing.md#follow-up-experiments), peers resolved a
+real conflict against a locally advanced upstream, preserved both histories
+and based subsequent work on the resolution. Another team tested a shared
+draft and integrated its API and consumers together. Building directly on a
+peer's **unmerged** commit was verified deterministically, not observed live.
+These trials demonstrate available choices, not a prescribed workflow, a
+benchmark score or evidence that a team outperforms a solo peer.
