@@ -1,6 +1,10 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial). Next: [Stage 12 packaging](#stage-12--package-install-and-operate-the-application). Stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial).
+Proposed next: [Stage 11.2 software investigation](stage-11-2-software-investigation.md),
+[Stage 11.3 general-purpose tasks](stage-11-3-general-purpose-tasks.md),
+then [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
+[Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -334,10 +338,50 @@ unchanged. A scripted tool demonstration alone does not establish self-managemen
 record a model-driven run and its interventions separately, with explicit opt-in
 for any paid inference.
 
+## Stage 11.2 — Autonomous software investigation, design and implementation handoff
+
+**Proposed:** [Reference project, independent fixture and five experiments](stage-11-2-software-investigation.md).
+[Prepare both stages](stage-11-2-software-investigation.md#preparation-for-both-stages)
+by making application resource limits configurable and checking capacity offline.
+Provisional trial limits: one starter, six concurrent, twelve cumulative and
+1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
+automatically or treat team size as a success criterion.
+
+Start with a problem, not an implementation ticket. Investigate documentation
+for people and agents across independently owned projects. Compare approaches,
+design a pilot, obtain independent review, revise for a changed requirement and
+put the package to the user. Only after acceptance, give a fresh task one small
+slice to implement from the approved deliverables, without prior team context.
+
+**Exit:** report each experiment and a separate offline Go availability check.
+Distinguish a reviewable design from a demonstrated handoff: the latter needs
+an independently verified implementation without unplanned direction.
+
+## Stage 11.3 — General-purpose autonomous tasks
+
+**Proposed:** [Trial briefs, shared conditions and scoring](stage-11-3-general-purpose-tasks.md).
+Evaluate non-software work without a repository: evidence review, data analysis,
+public research, a multidisciplinary decision, delivery in multiple formats and
+revision after new evidence. Peers may use code and choose whether to recruit.
+
+**Exit:** report five fresh tasks and one continuation. Verify the actual files,
+claims and calculations independently. Record limitations and assistance rather
+than adding tools until the team passes.
+
+## Conditional Stage 11.4 — Autonomous task environments
+
+Not scheduled. In both evaluations, record tools that peers needed, how they
+obtained or replaced them, the effect on results and operator effort. If the
+records show a material recurring barrier, propose a separate evaluation of
+[task-local acquisition and reuse](stage-11-3-general-purpose-tasks.md#tool-choice-without-operator-maintenance).
+Public document lookup does not give command jobs internet access. Neither new
+grants nor a growing list of preinstalled tools are prerequisites for packaging.
+
 ## Stage 12 — Package, install and operate the application
 
-Package the execution profiles verified in Stage 11.1. Ship a versioned
-application image, a user-local launcher and a Compose example.
+Package the execution profiles verified in Stage 11.1. Use the Stage 11.2 and
+11.3 findings to document supported tasks, prerequisites and limitations.
+Ship a versioned application image, a user-local launcher and a Compose example.
 Keep the database in a separate service on a private network with a persistent
 volume, or connect to an existing server. Never install a database daemon inside
 the application image. Document mount permissions for the host UID/GID, sensitive
@@ -386,7 +430,8 @@ single-user install, not a third required backend.
 sign in, run a task, replace the application container, restore and continue the
 task, then uninstall without losing data. Verify the launcher reports missing
 mounts and incompatible images rather than creating an empty replacement home.
-Only make the shared container the default once stages 7–12 pass. Test native
+Only make the shared container the default once stages 7–12 meet their exit
+criteria. An unscheduled Stage 11.4 is not a prerequisite. Test native
 host execution separately if offered; it is not the fallback for container errors.
 
 ## Stage 13 — OpenCode first, then other harness candidates
