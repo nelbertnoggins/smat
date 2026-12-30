@@ -68,7 +68,7 @@ def main(argv):
     if cmd in ("-h", "--help"):
         print(__doc__)
         print(
-            "smat init | up | down | login copilot|github | shell | chat [--model MODEL] [--access review|edit]"
+            "smat init | runner | up | down | login copilot|github | shell | chat [--model MODEL] [--access review|edit]"
         )
         print(
             "smat start [options] 'TASK' | list | status | follow | summary | steer | pause | resume | stop | continue | ..."
@@ -167,6 +167,16 @@ def main(argv):
     )
     if not re.fullmatch("[a-f0-9]{64}", cid):
         raise SystemExit("No matching application; run smat up")
+    if cmd == "runner" and not args:
+        os.execv(
+            sys.executable,
+            [
+                sys.executable,
+                "-I",
+                str(Path(__file__).resolve().parents[1] / "smat/runner/host.py"),
+                cid,
+            ],
+        )
     if cmd == "down":
         docker("stop", "-t", "30", cid)
         docker("rm", cid)

@@ -10,13 +10,20 @@ from .workspaces import git
 
 def review(task, record):
     """Never contact GitHub. Only expose the final tree, not intermediate commits."""
-    if task.kind != "github" or record["state"] != "stopped":
-        raise ValueError("Review requires a stopped GitHub run")
+    if task.kind not in ("git", "github") or record["state"] != "stopped":
+        raise ValueError("Review requires a stopped repository run")
     run = record["run_id"]
-    source = task.snapshots[0]
+    source = (
+        task.snapshots[0]
+        if task.kind == "github"
+        else {"url": "local", "revision": task.source, "kind": "git"}
+    )
     base = source["revision"]
     tip = record["task"]["integrated"]
-    git(task.repo, "merge-base", "--is-ancestor", base, tip)
+    if git(task.repo, "merge-base", base, tip) != base:
+        raise ValueError(
+            "Integrate the refreshed issue base before preparing a proposal"
+        )
     flags = [
         "--no-ext-diff",
         "--no-textconv",
@@ -27,6 +34,16 @@ def review(task, record):
         "--",
     ]
     diff = git(task.repo, "diff", "--binary", "--full-index", *flags, raw=True)
+    workbench = record["task"].get("workbench", {})
+    jobs = workbench.get("jobs", [])
+    runs = [j for j in jobs if j["state"] == "finished" and j["matches_integration"]]
+    verification = "not run"
+    if jobs:
+        verification = (
+            "commands recorded; inspect results"
+            if runs
+            else "no completed commands on final tree"
+        )
     result = {
         "run_id": run,
         "target": source["url"],
@@ -34,21 +51,36 @@ def review(task, record):
         "integrated": tip,
         "diff": diff,
         "checks": {
-            "repository_tests": "not run",
+            "commands": jobs,
+            "tested_tree": workbench.get("integrated_tree") if runs else None,
+            "repository_tests": verification,
             "diff_check": "passed"
             if git(task.repo, "diff", "--check", *flags, conflict=True) is not None
             else "failed",
         },
         "proposals": {},
     }
-    if record["task"].get("approval") == "never":
+    result["checks"]["reports"] = [
+        r["text"] for r in record["task"]["reports"] if r["category"] == "verification"
+    ]
+    if task.access != "edit" or not diff:
         return result
-    if task.access != "edit" or source["kind"] != "issue" or not diff:
+    tree = git(task.repo, "rev-parse", tip + "^{tree}")
+    target = (
+        "task" if task.kind == "git" else f"{source['repository']}#{source['number']}"
+    )
+    title = f"fix: address {target}"
+    # Peers may prepare a more specific conventional title and body as a
+    # local report. Never silently publish arbitrary report content.
+    evidence = "No command results recorded by SMAT."
+    if jobs:
+        evidence = f"Verification on `{tree}`: {len(runs)} recorded command(s), {sum(j['exit_code'] != 0 for j in runs)} non-zero exit(s). See local report for coverage and limitations."
+    body = f"Proposed changes for {target}. {evidence}"
+    result["proposed_pr"] = {"title": title, "body": body}
+    if task.kind == "git" or record["task"].get("approval") == "never":
         return result
     if len(diff.encode()) > 1024 * 1024 or "GIT binary patch" in diff:
         raise ValueError("Review this large or binary diff manually; no publication")
-    tree = git(task.repo, "rev-parse", tip + "^{tree}")
-    title = f"fix: address {source['repository']}#{source['number']}"
     commit = git(
         task.repo,
         "commit-tree",
@@ -64,7 +96,7 @@ def review(task, record):
         "base": source["base"],
         "draft": True,
         "title": title,
-        "body": f"Proposed changes for #{source['number']}. Repository tests were not run by SMAT.\n\n<!-- smat:{run}:{commit} -->",
+        "body": f"{body}\n\n<!-- smat:{run}:{commit} -->",
     }
     for action in ("branch", "draft"):
         intent = {

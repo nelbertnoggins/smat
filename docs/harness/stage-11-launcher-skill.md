@@ -71,6 +71,9 @@ launcher never reads settings from `/work`. For the offline example:
 provider = "scripted"
 access = "review"
 approval = "never"
+layout = "shared"
+execution = "none"
+network = "offline"
 seconds = 120
 initial = 1
 concurrent = 2
@@ -90,13 +93,17 @@ The low-level foreground `run` command does not use launcher defaults.
   workers. `cumulative` counts **all** admissions, including the initial team
   and peers that later retire. Require `1 ≤ initial ≤ concurrent ≤ cumulative ≤ 100`.
   By default one peer can recruit a second, then a third once a slot frees up.
-  Set all three to 1 for solo testing. `seconds` is a wall-clock limit (1–300),
+  Set all three to 1 for solo testing. `seconds` is a wall-clock limit (1–3,600),
   not an inference budget.
 - `access = "review"` permits reading and task reports, not repository edits.
   `edit` enables [local Git work](stage-9-task-workspaces.md#git-workflow),
   not edits to the source checkout. GitHub PR snapshots are always review-only;
   if your default is `edit`, pass `--access review` for them.
-- `approval = "never"` disables publication proposals. `manual` permits only
+- [Stage 11.1](stage-11-1-autonomous-workspaces.md) adds `--layout shared|mine`,
+  `--execution none|isolated` and `--network offline|public`. Start `smat runner`
+  separately to use isolated jobs. Review permits disposable tests only when
+  execution is also granted. Shells stay offline even with public lookup.
+- `approval = "never"` disables remote publication proposals, not local drafts. `manual` permits only
   [the separate review and approval procedure](stage-10-github-workflows.md).
   Neither authorizes an automatic push or PR. Task text cannot override access,
   limits or publication policy.

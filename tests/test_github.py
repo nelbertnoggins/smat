@@ -193,7 +193,7 @@ class GitHubWorkflow(unittest.TestCase):
         self.remote = github.snapshot(ISSUE, self.client)
         self.c = Controller()
 
-    def start(self, access=None, web=(), previous=None):
+    def start(self, access=None, web=(), previous=None, refresh=False):
         if previous:
             self.task = Task.reopen(
                 self.work, self.home, previous, continuing=True, access=access
@@ -207,6 +207,8 @@ class GitHubWorkflow(unittest.TestCase):
                 access=access,
                 web=web,
             )
+        if refresh:
+            self.task = github.refresh(self.task, self.client)
         self.rid = self.c.create(
             "Handle the issue",
             self.task.revision,
@@ -291,6 +293,33 @@ class GitHubWorkflow(unittest.TestCase):
         self.assertEqual(self.task.access, "review")
         self.assertEqual(self.call("source", index=1)["error"]["code"], "NOT_FOUND")
         self.assertIn("result", self.call("source", index=0))
+
+    def test_refresh_preserves_issue_target_and_requires_new_integration(self):
+        self.edit()
+        old = self.record
+        token = self.proposals["branch"]["approval"]
+        (self.gh.origin / "upstream").write_text("advance")
+        git(self.gh.origin, "add", "upstream")
+        git(self.gh.origin, "commit", "-m", "feat: advance main")
+        self.gh.base = git(self.gh.origin, "rev-parse", "HEAD")
+        self.start("edit", previous=old, refresh=True)
+        self.assertEqual(self.task.source, self.gh.base)
+        self.assertEqual(self.task.revision, old["task"]["integrated"])
+        self.assertIn("result", self.call("integrate", commit=self.gh.base))
+        self.finish()
+        self.assertNotIn("upstream", self.plan["diff"])
+        self.assertIn("+fixed", self.plan["diff"])
+        self.assertNotEqual(token, self.proposals["branch"]["approval"])
+        with self.assertRaises(ValueError):
+            self.apply(token=token)
+        self.assertEqual(self.gh.writes, [])
+        with self.assertRaises(ValueError):
+            github.refresh(
+                Task.reopen(
+                    self.work, self.home, self.record, continuing=True, access="review"
+                ),
+                self.client,
+            )
 
     def test_ref_changed_during_import(self):
         self.remote[1]["revision"] = "b" * 40

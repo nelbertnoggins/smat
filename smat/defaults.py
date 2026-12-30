@@ -18,7 +18,10 @@ class Defaults(BaseModel):
     model: ModelID | None = None
     access: Literal["review", "edit"] = "review"
     approval: Literal["never", "manual"] = "never"
-    seconds: int = Field(120, ge=1, le=300)
+    layout: Literal["shared", "mine"] = "shared"
+    execution: Literal["none", "isolated"] = "none"
+    network: Literal["offline", "public"] = "offline"
+    seconds: int = Field(120, ge=1, le=3600)
     initial: int = Field(1, ge=1)
     concurrent: int = Field(2, ge=1)
     cumulative: int = Field(3, ge=1, le=100)

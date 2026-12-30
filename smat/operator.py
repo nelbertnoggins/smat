@@ -152,6 +152,8 @@ def summary(record):
             )
         }
     )
+    if "workbench" in task:
+        result["workbench"] = task["workbench"]
     result.update(
         outcome="decision_required"
         if questions

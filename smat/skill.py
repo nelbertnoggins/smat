@@ -116,7 +116,7 @@ def chat(settings):
         "Copilot chat and tasks may incur charges. Selected:",
         profile.model,
         f"Task access: {settings.access}; publication: {settings.approval}; "
-        f"up to {settings.cumulative} peers. Review each tool invocation.",
+        f"draft: {settings.layout}; execution: {settings.execution}; network: {settings.network}; {settings.seconds}s; up to {settings.cumulative} peers. Review each tool invocation.",
     )
     with tempfile.TemporaryDirectory() as temp, arguments(settings) as args:
         env = {

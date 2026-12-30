@@ -8,10 +8,23 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from . import board, direct, notices, operator, peers, spend, tasks, waits
+from . import (
+    bench,
+    board,
+    direct,
+    jobs,
+    notices,
+    operator,
+    peers,
+    sources,
+    spend,
+    tasks,
+    waits,
+)
 from .db import event, transaction
 from .evaluation import workspace
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
+from .git import git
 from .tools import MUTATIONS
 
 
@@ -90,11 +103,11 @@ class Controller:
         if (
             not goal.strip()
             or len(goal) > 8192
-            or not 1 <= seconds <= 300
+            or not 1 <= seconds <= (3600 if process else 300)
             or (not process and not 1 <= max_calls <= 100)
         ):
             raise ValueError(
-                "Require goal (1–8192 chars), seconds (1–300), max_calls (1–100)"
+                "Require goal (1–8192 chars), seconds (1–300, process up to 3600), max_calls (1–100)"
             )
         if task and (not process or task.revision != revision):
             raise ValueError("Task requires matching process workspace")
@@ -405,7 +418,21 @@ class Controller:
                 replay = cur.fetchone()
                 before = tasks.heads(cur, run, member)
                 mode, snapshots = tasks.inputs(cur, run)
-                permitted = name in tasks.allowed(task.kind, mode, snapshots)
+                config = bench.policy(cur, run)
+                shared = (
+                    bench.get(cur, run, "shared")
+                    if config and name == "integrate"
+                    else None
+                )
+                permitted = (
+                    name in tasks.allowed(task.kind, mode, snapshots, config)
+                    and mode == task.access
+                    and (
+                        not config
+                        or task.config
+                        == {k: config[k] for k in ("layout", "network", "runner")}
+                    )
+                )
             prepared = None
             if not permitted:
                 prepared = (
@@ -417,11 +444,37 @@ class Controller:
                 req = None
                 try:
                     req = tasks.CONTRACTS[name].model_validate(args)
-                    reply = (
-                        {}
-                        if name in ("artifacts", "source", "report")
-                        else task.prepare(member, req, **before)
-                    )
+                    if name in ("artifacts", "source", "report"):
+                        reply = {}
+                    elif name == "lookup":
+                        doc = sources.web(req.url)
+                        text = doc.pop("content")
+                        reply = {
+                            "result": {
+                                **doc,
+                                "untrusted_text": text[req.offset : req.offset + 8192],
+                                "total": len(text),
+                            }
+                        }
+                    elif name in bench.CONTRACTS:
+                        task.validate()
+                        reply = bench.prepare(task, run, member, req, **before)
+                    else:
+                        reply = task.prepare(member, req, **before)
+                        if (
+                            task.config
+                            and name in ("integrate", "base_on", "commit")
+                            and "result" in reply
+                        ):
+                            head = reply["result"][
+                                "integrated" if name == "integrate" else "commit"
+                            ]
+                            reply["_tree"] = bench.tree(task, head)
+                            if shared:
+                                reply["_includes_shared"] = (
+                                    git(task.repo, "merge-base", shared["head"], head)
+                                    == shared["head"]
+                                )
                 except (OSError, ValueError, subprocess.SubprocessError):
                     reply = board.error(
                         "INVALID_REQUEST",
@@ -429,7 +482,12 @@ class Controller:
                     )
                 prepared = req, reply, before
             result = self._tool(run, token, name, request_id, args, busy, prepared)
-            if name in MUTATIONS and name != "report" and "result" in result:
+            if name == "execute" and not replay and "result" in result:
+                jobs.start(task, run, result["result"]["job"])
+            if (
+                name in ("publish", "commit", "integrate", "base_on", "save")
+                and "result" in result
+            ):
                 try:
                     task.project(run, fd)
                 except (OSError, ValueError, subprocess.SubprocessError):
@@ -747,6 +805,12 @@ class Controller:
             if cur.fetchone():
                 return False
             cur.execute(
+                "SELECT 1 FROM command_jobs WHERE run_id=%s AND state IN ('queued','running') LIMIT 1",
+                (run,),
+            )
+            if cur.fetchone():
+                return False
+            cur.execute(
                 "SELECT 1 FROM urgent_notices WHERE run_id=%s AND request_id IS NOT NULL LIMIT 1",
                 (run,),
             )
@@ -795,6 +859,7 @@ class Controller:
                 raise Fenced()
             cur.execute("UPDATE runs SET state='pausing' WHERE run_id=%s", (run,))
             cur.execute("UPDATE members SET lease_hash=NULL WHERE run_id=%s", (run,))
+            jobs.interrupt(cur, run)
             spend.interrupt(cur, run)
             event(cur, run, None, now, "pause", "requested")
 
@@ -834,6 +899,7 @@ class Controller:
                           WHERE run_id=%s""",
                 (run,),
             )
+            jobs.interrupt(cur, run)
             spend.interrupt(cur, run)
             event(cur, run, None, self.clock(), "reconcile", "fenced")
 
@@ -906,6 +972,7 @@ class Controller:
             """UPDATE member_waits SET failure='CANCELLED',fake_history=NULL WHERE run_id=%s AND resumed_ms IS NULL AND failure IS NULL""",
             (run,),
         )
+        jobs.interrupt(cur, run)
         spend.interrupt(cur, run)
         board.close_claims(cur, run, now)
         event(cur, run, None, now, "stop", reason)
@@ -963,7 +1030,12 @@ class Controller:
                     "mode": "application-container",
                     "permissions": "smat-only",
                     "workspace_tools": sorted(
-                        tasks.allowed(task["kind"], task["access"], task["sources"])
+                        tasks.allowed(
+                            task["kind"],
+                            task["access"],
+                            task["sources"],
+                            task.get("workbench"),
+                        )
                     )
                     if task and "access" in task
                     else [],

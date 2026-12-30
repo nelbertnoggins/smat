@@ -53,7 +53,7 @@ class Launcher(unittest.TestCase):
                     "initial=4",
                     'model="--edit"',
                     "concurrent=0",
-                    "seconds=301",
+                    "seconds=3601",
                 ):
                     path.write_text(invalid)
                     with self.assertRaisesRegex(ValueError, "config.toml"):

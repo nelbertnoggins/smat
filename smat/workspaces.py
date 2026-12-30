@@ -5,67 +5,16 @@ import hashlib
 import json
 import os
 import stat
-import subprocess
 import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
-from . import sources, tasks
+from . import bench, sources, tasks
 from .board import error
 from .db import transaction
-
-GIT_ENV = {
-    "PATH": "/usr/bin:/bin",
-    "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_CONFIG_GLOBAL": "/dev/null",
-    "GIT_ALLOW_PROTOCOL": "file",
-    "GIT_TERMINAL_PROMPT": "0",
-    "GIT_LITERAL_PATHSPECS": "1",
-    **{
-        f"GIT_{role}_{key}": val
-        for role in ("AUTHOR", "COMMITTER")
-        for key, val in [("NAME", "SMAT"), ("EMAIL", "smat@localhost")]
-    },
-}
-
-
-def git(
-    root,
-    *args,
-    stdin=None,
-    index=None,
-    lock=None,
-    conflict=False,
-    raw=False,
-    timestamp=None,
-):
-    env = GIT_ENV if index is None else GIT_ENV | {"GIT_INDEX_FILE": str(index)}
-    if timestamp is not None:
-        env = env | {
-            "GIT_" + role + "_DATE": f"@{timestamp} +0000"
-            for role in ("AUTHOR", "COMMITTER")
-        }
-    result = subprocess.run(
-        ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", *args],
-        check=False,
-        env=env,
-        input=stdin,
-        capture_output=True,
-        timeout=30,
-        pass_fds=() if lock is None else (lock,),
-    )
-    if args[0] == "merge-tree" and result.returncode in (0, 1):
-        tree, *paths = result.stdout.decode().removesuffix("\0").split("\0")
-        if bool(paths) != bool(result.returncode):
-            raise ValueError("Unexpected merge result")
-        return tree, paths
-    if conflict and result.returncode == 2:
-        return None
-    if result.returncode:
-        raise ValueError(f"Git {args[0]} failed; check the workspace and Git metadata")
-    return result.stdout.decode() if raw else result.stdout.decode().rstrip("\n")
+from .git import components, git
 
 
 def identity(work, home):
@@ -95,20 +44,6 @@ def source(work, kind):
             "Mount a standalone checkout with its own .git directory, not a linked worktree"
         )
     return git(work, "rev-parse", "--verify", "HEAD^{commit}")
-
-
-def components(path):
-    parts = path.split("/") if path is not None else []
-    if any(
-        not p
-        or p in (".", "..")
-        or p.lower() == ".git"
-        or "\\" in p
-        or any(ord(c) < 32 for c in p)
-        for p in parts
-    ):
-        raise ValueError("Unsafe path")
-    return parts
 
 
 def read(root, path):
@@ -171,10 +106,23 @@ class Task:
 
     access: str = "edit"
     snapshots: tuple = ()
+    layout: str = "shared"
+    runner: str | None = None
+    network: str = "offline"
+    initial_tree: str | None = None
+
+    @property
+    def config(self):
+        if self.initial_tree:
+            return {
+                "layout": self.layout,
+                "runner": self.runner,
+                "network": self.network,
+            }
 
     @property
     def tools(self):
-        return tasks.allowed(self.kind, self.access, self.snapshots)
+        return tasks.allowed(self.kind, self.access, self.snapshots, self.config)
 
     @property
     def root(self):
@@ -189,7 +137,18 @@ class Task:
 
     @classmethod
     def new(
-        cls, work, home, kind="auto", output=False, *, access=None, web=(), remote=None
+        cls,
+        work,
+        home,
+        kind="auto",
+        output=False,
+        *,
+        access=None,
+        web=(),
+        remote=None,
+        layout="shared",
+        runner=None,
+        network="offline",
     ):
         if kind == "auto":
             kind = "git" if os.path.lexists(work / ".git") else "directory"
@@ -216,6 +175,9 @@ class Task:
             output,
             access=access or ("review" if remote else "edit"),
             snapshots=snapshots,
+            layout=layout,
+            runner=runner,
+            network=network,
         )
         task.validate()
         task.root.mkdir(mode=0o700, parents=True)
@@ -246,18 +208,41 @@ class Task:
                 )
             if git(task.repo, "rev-parse", "HEAD") != rev:
                 raise ValueError("Source changed during import")
+        task = replace(task, initial_tree=bench.initialize(task))
+        # SQL stores tree IDs, including uncommitted/captured snapshots that
+        # do not yet have branch refs. They must survive later fetches.
+        git(task.repo, "config", "gc.auto", "0")
+        git(task.repo, "config", "gc.pruneExpire", "never")
         (task.root / "identity").write_text(task.identity)
         return task
 
     @classmethod
     def reopen(
-        cls, work, home, record, *, continuing=False, output=False, access=None, web=()
+        cls,
+        work,
+        home,
+        record,
+        *,
+        continuing=False,
+        output=False,
+        access=None,
+        web=(),
+        layout="shared",
+        runner=None,
+        network="offline",
     ):
         data = record.get("task")
         if not data:
             raise ValueError("No durable task for this run")
         with transaction() as cur:
             mode, snapshots = tasks.inputs(cur, record["run_id"])
+            config = bench.policy(cur, record["run_id"])
+        if config and not continuing:
+            layout, runner, network = (
+                config["layout"],
+                config["runner"],
+                config["network"],
+            )
         if mode != data.get("access") or sources.summary(snapshots) != data.get(
             "sources"
         ):
@@ -278,6 +263,10 @@ class Task:
             record["run_id"] if continuing else data["previous_run"],
             mode,
             tuple(snapshots),
+            layout,
+            runner,
+            network,
+            config["integrated_tree"] if config else None,
         )
         task.validate()
         if (
@@ -285,18 +274,28 @@ class Task:
             or (task.root / "identity").read_text() != task.identity
         ):
             raise ValueError("Missing or mismatched task home")
+        if continuing and not config:
+            if task.kind in ("git", "github"):
+                task = replace(task, initial_tree=bench.tree(task, task.revision))
+            else:
+                raise ValueError("Start a new directory task with this image")
         if continuing and record["state"] != "stopped":
             raise ValueError("Only stopped tasks can be continued")
         return task
 
     def validate(self):
+        if self.layout not in ("shared", "mine") or self.network not in (
+            "offline",
+            "public",
+        ):
+            raise ValueError("Invalid workbench profile")
         revision = source(self.work, self.kind)
         if self.kind == "github":
             snapshot = self.snapshots[0]
             revision = snapshot["revision"]
             if snapshot["kind"] == "pull" and self.access != "review":
                 raise ValueError("Pull requests are review-only")
-        tasks.allowed(self.kind, self.access, self.snapshots)
+        tasks.allowed(self.kind, self.access, self.snapshots, self.config)
         if identity(self.work, self.home) != self.identity or revision != self.source:
             raise ValueError("Workspace or source revision changed")
         if self.output and (
@@ -494,7 +493,9 @@ class Task:
             )
         if req.expected_integration and req.expected_integration != integrated:
             return error("VERSION_CONFLICT", "Integration changed; compare again")
-        if req.commit != tip or tip == self.revision:
+        if self.kind == "github" and req.commit == self.source:
+            tip = self.source
+        elif req.commit != tip or tip == self.revision:
             return error("VERSION_CONFLICT", "Supply your latest commit")
         if git(self.repo, "merge-base", integrated, tip) == tip:
             return {"result": {"integrated": integrated}}

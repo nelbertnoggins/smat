@@ -59,6 +59,9 @@ local Git integration and fresh teams continuing an existing task.
 add operator-selected sources, review-only GitHub tasks and separately approved
 branch and draft PR creation. The [Stage 11 launcher and skill](docs/harness/stage-11-launcher-skill.md#configure-launcher-defaults)
 accept one task description and operator-configured defaults.
+[Stage 11.1 autonomous workspaces](docs/harness/stage-11-1-autonomous-workspaces.md)
+add shared drafts, opt-in disposable command containers and revision-linked
+verification. The model-driven issue-to-PR trial remains open.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/stage-1-single-worker.md) for the MySQL-backed

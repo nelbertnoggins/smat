@@ -34,6 +34,9 @@ def run(network, password):
             SMAT_BIND_ROOT=os.getenv("SMAT_BIND_ROOT", ""),
         )
 
+        runner = os.getenv("SMAT_TEST_RUNNER") == "1"
+        broker = None
+
         def cli(*args):
             return subprocess.check_output(
                 [LAUNCHER, *args], env=env, timeout=65, text=True
@@ -81,9 +84,28 @@ def run(network, password):
         cli("init")
         try:
             cli("up")
+            if runner:
+                broker = subprocess.Popen([LAUNCHER, "runner"], env=env)
+                subprocess.run(
+                    [
+                        "docker",
+                        "exec",
+                        network,
+                        "python",
+                        "-m",
+                        "probes.harness.workbench_scenario",
+                    ],
+                    timeout=55,
+                    check=True,
+                )
             config = home / "config.toml"
             config.write_text(
                 'provider = "scripted"\naccess = "edit"\napproval = "manual"\nconcurrent = 3\n'
+                + (
+                    'execution="isolated"\nlayout="mine"\nseconds=600\n'
+                    if runner
+                    else ""
+                )
             )
             if os.getuid() == 0:
                 os.chown(config, 10001, 10001)
@@ -92,6 +114,11 @@ def run(network, password):
                 task["access"] == "edit" and task["approval"] == "manual",
                 "Missing configured policy",
             )
+            if runner:
+                check(
+                    task["runner"].startswith("sha256:") and task["layout"] == "mine",
+                    "Runner defaults not loaded",
+                )
             wait_for(task["run_id"], "state", "stopped")
             record = json.loads(cli("export", task["run_id"]))
             check(
@@ -108,11 +135,18 @@ def run(network, password):
                     "review",
                     "--approval",
                     "never",
+                    "--execution",
+                    "none",
+                    "--layout",
+                    "shared",
                     "Check again",
                 )
             )
             check(
-                follow["access"] == "review" and follow["approval"] == "never",
+                follow["access"] == "review"
+                and follow["approval"] == "never"
+                and not follow["runner"]
+                and follow["layout"] == "shared",
                 "Missing CLI override",
             )
             wait_for(follow["run_id"], "state", "stopped")
@@ -162,3 +196,5 @@ def run(network, password):
             )
         finally:
             cli("down")
+            if broker:
+                broker.wait(timeout=10)

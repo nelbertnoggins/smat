@@ -222,7 +222,11 @@ class ProcessRuntime(ACPRuntime):
     async def start(self, lease, client):
         self.lease, self.client = lease, client
         async with ownership(lease) as lock:
-            cwd = self.task.member(lease.member)
+            # Never load repository-local Copilot or tool configuration.
+            cwd = self.task.root / "sessions" / lease.member
+            cwd.mkdir(parents=True, mode=0o700, exist_ok=True)
+            if cwd.is_symlink() or cwd.parent.is_symlink():
+                raise ValueError("Invalid session directory")
             clone = asyncio.create_task(
                 asyncio.to_thread(
                     self.task.checkout, lease.member, restore=bool(lease.checkpoint)
@@ -323,7 +327,7 @@ class ProcessRuntime(ACPRuntime):
             saved.session_id,
             saved.wait_id,
             root=HOME,
-            workspace=self.task.member(lease.member)
+            workspace=self.task.root / "sessions" / lease.member
             if self.task
             else ROOT / lease.run / lease.member,
         ):
