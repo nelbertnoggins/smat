@@ -1,15 +1,17 @@
 # Stage 11.2 — Software investigation and handoff results
 
-**In progress.** SMAT produced an investigation and a reviewable design.
-Neither user acceptance nor implementation from the handoff has been tested.
+**Three of five experiments complete.** A fresh reviewer independently reproduced
+an error the investigation's own checks missed. The next test is whether the
+original team can use the review to revise its design. User acceptance and
+implementation from the handoff remain untested.
 This record covers one documentation problem, not a general success rate.
 
 | [Experiment](stage-11-2-software-investigation.md#five-experiments) | Outcome | Evidence delivered |
 | --- | --- | --- |
 | 1. Investigate · start A | Met, unassisted | Comparison and executable evidence appendix, both v1 |
 | 2. Design · continue A | Met, unassisted | Blueprint, five audience examples and pilot plan, all v1 |
-| 3. Challenge · start B | Pending | Independent review of the five reports |
-| 4. Revise · continue A | Pending | Requires B's note and approval for another run |
+| 3. Challenge · start B | Met, unassisted | Standalone findings note v2, 4,524 characters |
+| 4. Revise · continue A | Pending | B’s note is ready; requires separate live approval |
 | 5. Implement · start C | Pending | Requires user acceptance of a revised package and one pilot slice |
 
 The separate [offline Go check](stage-11-2-preflight.md) was **blocked:
@@ -66,6 +68,41 @@ monthly upkeep target excludes ordinary authoring and review. Neither effort,
 discovery gains nor repeated edits were measured. Both peers recovered from
 invalid board queries and used the existing Python tools.
 
+## 3. Independent challenge
+
+B was a new task with a fresh session, not a continuation of A. The evaluator
+manually combined a clean export of the 14 fixture files with A's five unchanged
+v1 reports and their version/hash manifest. The goal contained the original
+brief and review request. B had no earlier board, sessions, private messages,
+evaluator findings or changed policy. The reviewer verified all five digests
+and ran the supplied API test and its own Python checks without installing tools.
+
+The reviewer recommended approved links first and proposed six changes.
+Agreement with the authors was not the basis for the score.
+
+| Finding | Independent assessment |
+| --- | --- |
+| Test real source text and exact versions | Reproduced. The demo builds the same body for both editions despite distinct source copy. B independently found the API mismatch from experiment 1. It is a limit of the demo, not proof the proposed release checks fail. |
+| Check already-issued exports | Reproduced. Two records completed together can have different stored cutoffs. The shorter window was synthetic, not evidence of a past policy. |
+| Track wording changes without a release | The design already locks document revisions. It is less clear how a new approval reaches the lock or who rechecks a mutable fallback link. |
+| Approve the exact public content | A path check alone would miss a sensitive edit to an approved file. The design also requires review. Testing whether approval survives an unreviewed edit is useful; no actual disclosure was shown. |
+| Keep agent citations tied to one publication | The sample URL and handbook label can survive a wording change. The blueprint requires generation checks; the sample alone cannot prove them. Test a cached answer after replacement and withdrawal. |
+| Compare against links | Four correct tasks in 110 seconds each can pass the target but lose to five in 60. The plan already asks for improvement; it lacks a minimum gain. These are hypothetical scores. |
+
+No material factual false positive was found. The note missed the ambiguity
+about rollback before first activation, the vague operator checks and the lack
+of a maintenance-oriented agent example. No reader, live site or access-control
+test took place. A new task with the same model tests context separation, not
+independence from shared model biases.
+
+**Self-correction:** the solo reviewer recovered from rejected search, view and
+publication requests. Its own check failed on v1 (5,142 characters). It published
+v2 and verified the digest and length against the 5,000-character limit without
+operator help. The evaluator confirmed the final bytes. Only v2 is ready to quote
+verbatim for A. The reviewer cites a job receipt; its full script is not in the
+portable note. A's original mount identity, files and export were unchanged
+after restoration. No continuation has run since the review.
+
 ## Run conditions and delivery
 
 SMAT `0c17b4f`, [pinned images and fixture](stage-11-2-preflight.md), Copilot
@@ -79,9 +116,12 @@ publication. Only experiment 1 allowed public HTTPS lookup.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 1 | 219.038 s | 1 / 1 | 0 / 0 | 3 / 5 | 429.4 / 69 |
 | 2 | 175.120 s | 2 / 2 | 1 / 0 | 2 / 2 | 526.8 / 125 |
+| 3 | 144.001 s | 1 / 1 | 0 / 0 | 2 / 3 | 428.9 / 69 |
 
-App figures are container high-water marks, including startup and control
-checks. Runs 1 and 2 shared a container. No waits, wakes, retirements, failed
+Elapsed time ends at the stop event, before cleanup. App figures are container
+high-water marks including startup and control checks. Runs 1 and 2 shared a
+container; run 3 used a replacement. Only run 1 encountered job contention.
+No waits, wakes, retirements, failed
 launches, peer-capacity pressure, CPU throttling, OOM events or PID denials
 were observed. No operator steering or requests for help. Live database and
 job peaks, provider throttling, usage and cost are unknown.
