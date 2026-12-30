@@ -378,6 +378,11 @@ records show a material recurring barrier, propose a separate evaluation of
 Public document lookup does not give command jobs internet access. Neither new
 grants nor a growing list of preinstalled tools are prerequisites for packaging.
 
+For the documentation case, reuse the [preserved Harbor v2 package and fixture](software-investigation-trial-results.md#retained-tooling-trial-input).
+Test whether a task can acquire the missing MkDocs toolchain and reuse it
+offline for the original comparison without an operator rebuilding the image.
+The reduced links-only implementation is not the test input.
+
 ## Stage 12 — Package, install and operate the application
 
 Package the execution profiles verified in Stage 11.1. Use the Stage 11.2 and

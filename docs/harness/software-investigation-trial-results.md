@@ -1,9 +1,9 @@
 # Stage 11.2 — Software investigation and handoff results
 
-**Four of five experiments complete.** The revised package addresses all six
-review findings and the changed policy. **Implementation handoff is not yet
-demonstrated.** The user has not accepted a slice, and the proposed renderer
-is unavailable in the offline runner.
+**Four of five experiments complete.** The user accepted the five revised
+reports and a smaller implementation slice: an approved documentation link
+index. **Implementation handoff is not yet demonstrated.** The offline input
+checks passed. Live inference for experiment 5 requires separate approval.
 This record covers one documentation problem, not a general success rate.
 
 | [Experiment](stage-11-2-software-investigation.md#five-experiments) | Outcome | Evidence delivered |
@@ -12,7 +12,7 @@ This record covers one documentation problem, not a general success rate.
 | 2. Design · continue A | Met, unassisted | Blueprint, five audience examples and pilot plan, all v1 |
 | 3. Challenge · start B | Met, unassisted | Standalone findings note v2, 4,524 characters |
 | 4. Revise · continue A | Met, unassisted | All five reports at v2, including decisions and one bounded pilot proposal |
-| 5. Implement · start C | Pending | Requires an accepted package and slice, successful preflight and separate live approval |
+| 5. Implement · start C | Pending | Accepted links baseline; fresh Git input verified offline, awaiting live approval |
 
 The separate [offline Go check](stage-11-2-preflight.md) was **blocked:
 toolchain**. The pinned runner lacked Go and could not download it. No build
@@ -147,24 +147,59 @@ cross-project edits and tests. No live reader paths, access controls, repeated
 edit counts, cost savings or usability gains were measured. The revised plan
 places recovery checks before production activation.
 
-**Decision before experiment 5.** The proposed local comparison covers one
+**Tooling constraint.** The proposed local comparison covers one
 Hosted topic, two synthetic generations and a private Long Support comparison,
 with a three-person-day ceiling. It excludes product changes and deployment.
 The existing runner has no MkDocs 1.6.1 installation or usable local distribution;
 the supplied inputs contain none. The plan expressly stops that check rather
 than counting an imitation. The renderer portion is **blocked: toolchain**,
-not a failed implementation trial. A smaller approved-links slice would test
-only that baseline, not the renderer, search or comparative benefit. Recheck
-[Git ownership and import](stage-11-2-preflight.md#fixture-readiness) before C.
+not a failed implementation trial.
+
+## 5. Implementation handoff
+
+The user accepted the v2 package and **only the approved-links baseline**.
+Generate a source-backed, edition-aware index for Harbor exports, demonstrate
+the changed expiry guidance, exclude internal and unapproved documentation and
+provide reproducible local checks. No product changes or deployment. This
+slice cannot establish rendering quality, search behaviour or an improvement
+over links. The planned scope decision is not assistance during implementation.
+
+The evaluator froze the goal and independent checks separately. C's standalone
+Git history contains only the [14-file root](stage-11-2-preflight.md#fixture-readiness)
+and local child `3e78f21ab3226f6ef9ca5aad99aca07472a64fff43e98544a3f88bb037352705`.
+The child adds five unmodified v2 reports and their manifest under `package/`.
+There is no remote, assessment, board history or prior implementation.
+
+**Manual setup:** two immediate imports from a new host bind passed, but a
+later remount showed UID 0 and Git refused it. A dedicated Docker volume kept
+UID/GID 10001:10001. Repeated read-only SMAT imports matched all 14 original
+and then all 20 handoff files, including after a delay. An operator-only
+mount substitution passed an offline import with a disposable home. This is
+not native volume support in the launcher. Git ownership checks remain enabled.
+
+### Retained tooling trial input
+
+Keep the original `experiment-4-package.zip` (SHA-256
+`26e9e3f6c0614a6fdf9af2a86f217a53e7b81fb3dd965f95497f9b3651bb289f`)
+private. The `harbor-v2-tooling-replay.zip` kit includes that exact ZIP, a
+self-contained Git bundle, checksums and restore instructions. A clean restore
+matched the child revision and every file hash.
+
+For a [task-local tooling trial](plan.md#conditional-stage-114--autonomous-task-environments),
+start from this input, **not** C's result or its reduced goal. Keep the missing
+MkDocs baseline. With separate permission, test acquisition of MkDocs 1.6.1
+and its dependencies into an isolated task cache. Then use the cache offline
+for the original `docs-pilot-plan.md` comparison. Record acquisition, reuse,
+actual rendering and benefit over links separately.
 
 ## Run conditions and delivery
 
 SMAT `0c17b4f`, [pinned images and fixture](stage-11-2-preflight.md), Copilot
 CLI 1.0.129, `gpt-6.2-sol` at high effort. Each run started one peer with
 ceilings of six concurrent and twelve cumulative, including the starter, for
-1,800 seconds. App limits: 4 CPUs, 4 GiB, 512 PID/thread slots. Read-only
-directory input, editable shared draft, isolated offline commands, no remote
-publication. Only experiment 1 allowed public HTTPS lookup.
+1,800 seconds. App limits: 4 CPUs, 4 GiB, 512 PID/thread slots. Runs 1–4 used
+read-only directory inputs, editable shared drafts, isolated offline commands
+and no remote publication. Only experiment 1 allowed public HTTPS lookup.
 
 | Run | Elapsed | Peak active / admitted | Recruits requested / denied | Jobs exited 0 / ran | App peak MiB / slots |
 | --- | ---: | ---: | ---: | ---: | ---: |

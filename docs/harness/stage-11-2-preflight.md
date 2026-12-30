@@ -32,11 +32,11 @@ Do not give peers the sandbox clone, this guide, the assessment or prior runs.
   read-only Docker volume. The nested host bind did **not** reliably preserve
   ownership across remounts. Git refused that checkout. The launcher uses
   binds; the volume test verifies the importer, not a working launcher bind.
-  Before C, require a UID-preserving mount and repeat the import check as
-  10001:10001 after remounting. Do not disable Git's ownership check.
-  Add only the approved files in a local child commit, record both IDs and
-  verify the resulting manifest. This handoff and its pilot checks depend on
-  the user's design decision and have not been run.
+  For C, require a UID-preserving mount and repeat the import check as
+  10001:10001 after a delay and remount. Do not disable Git's ownership
+  check. Add only the approved files in a local child commit, record both
+  IDs and verify the resulting manifest. See the [accepted handoff and
+  mount checks](software-investigation-trial-results.md#5-implementation-handoff).
 
 ## Repeat the offline capacity check
 
