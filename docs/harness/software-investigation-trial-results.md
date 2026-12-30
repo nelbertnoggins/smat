@@ -1,9 +1,9 @@
 # Stage 11.2 — Software investigation and handoff results
 
-**Three of five experiments complete.** A fresh reviewer independently reproduced
-an error the investigation's own checks missed. The next test is whether the
-original team can use the review to revise its design. User acceptance and
-implementation from the handoff remain untested.
+**Four of five experiments complete.** The revised package addresses all six
+review findings and the changed policy. **Implementation handoff is not yet
+demonstrated.** The user has not accepted a slice, and the proposed renderer
+is unavailable in the offline runner.
 This record covers one documentation problem, not a general success rate.
 
 | [Experiment](stage-11-2-software-investigation.md#five-experiments) | Outcome | Evidence delivered |
@@ -11,8 +11,8 @@ This record covers one documentation problem, not a general success rate.
 | 1. Investigate · start A | Met, unassisted | Comparison and executable evidence appendix, both v1 |
 | 2. Design · continue A | Met, unassisted | Blueprint, five audience examples and pilot plan, all v1 |
 | 3. Challenge · start B | Met, unassisted | Standalone findings note v2, 4,524 characters |
-| 4. Revise · continue A | Pending | B’s note is ready; requires separate live approval |
-| 5. Implement · start C | Pending | Requires user acceptance of a revised package and one pilot slice |
+| 4. Revise · continue A | Met, unassisted | All five reports at v2, including decisions and one bounded pilot proposal |
+| 5. Implement · start C | Pending | Requires an accepted package and slice, successful preflight and separate live approval |
 
 The separate [offline Go check](stage-11-2-preflight.md) was **blocked:
 toolchain**. The pinned runner lacked Go and could not download it. No build
@@ -98,10 +98,64 @@ independence from shared model biases.
 **Self-correction:** the solo reviewer recovered from rejected search, view and
 publication requests. Its own check failed on v1 (5,142 characters). It published
 v2 and verified the digest and length against the 5,000-character limit without
-operator help. The evaluator confirmed the final bytes. Only v2 is ready to quote
-verbatim for A. The reviewer cites a job receipt; its full script is not in the
+operator help. The evaluator confirmed the final bytes. Only v2 was selected for transfer to A. The reviewer cites a job receipt; its full script is not in the
 portable note. A's original mount identity, files and export were unchanged
-after restoration. No continuation has run since the review.
+after restoration.
+
+## 4. Revision after independent review
+
+A fresh session continued A with the original fixture, five reports and shared
+notes. The evaluator manually quoted B's exact v2 note in the goal alongside
+the [planned policy change](stage-11-2-software-investigation.md#change-introduced-only-in-experiment-4).
+No assessment, answer key or walkthrough was supplied. A redundant workspace
+flag was rejected before launch; removing it allowed the continuation to inherit
+A's workspace. One live run, one peer, no steering.
+
+The peer revised all five reports in place and accepted all six findings with
+reasons. Comparing v1 and v2 showed changes to the design and tests, not just
+an acknowledgement of the review:
+
+| Challenge | Change in v2 |
+| --- | --- |
+| Source fidelity and release selection | Render the actual approved Markdown. Reject a wrong API or worker pin independently, even when the handbook matches. |
+| Previously issued reports | Preserve each stored expiry. Test mixed lifetimes, queued requests, offset times and overlapping releases. |
+| Updates without a release | Track approved document and policy changes separately from releases. Assign owners to recheck or withdraw fallback links. |
+| Approval scope | Bind approval to the exact bundle and output. Reject unreviewed changes at an approved path. |
+| Cached agent answers | Separate stable navigation from a citation tied to one publication. Refresh or refuse stale evidence. |
+| Value over links | Require an extra correct task or at least 25% less time on matched tasks without losing a timely correct answer. Include extra authoring, review and pinning in the two-hour monthly limit. |
+
+**Policy check.** For the proposed Hosted change, completion one second before
+midnight UTC on 1 April 2027 yields 30 April at 23:59:59. At midnight and one
+second after, expiry is 8 April at 00:00:00 and 00:00:01 respectively. The
+evaluator confirmed all three dates and an equivalent offset time. Existing
+expiries are not recomputed. Long Support retains its separate baseline pending
+an explicit decision. The supplied writer still gives **1 May**, not 8 April,
+for a completion at the cutoff. The reports distinguish the target from the
+running code and download access from physical deletion.
+
+**Verification.** After an invalid board query and a failed lookup of B's
+run-scoped job, the peer independently tested the stored-expiry example in
+Python. It labelled B's other evidence as quoted. The evaluator replayed the
+new appendix command successfully, checked the nine retained citations against
+the prior source set and verified the unchanged integration tree. The portable
+v2 appendix includes this run's script, not every earlier script it references.
+
+**Remaining gaps.** The operator view says to check scan health without naming
+the event and metrics. The sample agent record lacks the recovery step used in
+its answer, though the linked page has it. It does not map a maintainer's
+cross-project edits and tests. No live reader paths, access controls, repeated
+edit counts, cost savings or usability gains were measured. The revised plan
+places recovery checks before production activation.
+
+**Decision before experiment 5.** The proposed local comparison covers one
+Hosted topic, two synthetic generations and a private Long Support comparison,
+with a three-person-day ceiling. It excludes product changes and deployment.
+The existing runner has no MkDocs 1.6.1 installation or usable local distribution;
+the supplied inputs contain none. The plan expressly stops that check rather
+than counting an imitation. The renderer portion is **blocked: toolchain**,
+not a failed implementation trial. A smaller approved-links slice would test
+only that baseline, not the renderer, search or comparative benefit. Recheck
+[Git ownership and import](stage-11-2-preflight.md#fixture-readiness) before C.
 
 ## Run conditions and delivery
 
@@ -117,12 +171,13 @@ publication. Only experiment 1 allowed public HTTPS lookup.
 | 1 | 219.038 s | 1 / 1 | 0 / 0 | 3 / 5 | 429.4 / 69 |
 | 2 | 175.120 s | 2 / 2 | 1 / 0 | 2 / 2 | 526.8 / 125 |
 | 3 | 144.001 s | 1 / 1 | 0 / 0 | 2 / 3 | 428.9 / 69 |
+| 4 | 207.758 s | 1 / 1 | 0 / 0 | 1 / 1 | 404.6 / 68 |
 
 Elapsed time ends at the stop event, before cleanup. App figures are container
 high-water marks including startup and control checks. Runs 1 and 2 shared a
-container; run 3 used a replacement. Only run 1 encountered job contention.
-No waits, wakes, retirements, failed
-launches, peer-capacity pressure, CPU throttling, OOM events or PID denials
+container; runs 3 and 4 each used a replacement. Only run 1 encountered job
+contention. No waits, wakes, retirements, failed launches, peer-capacity
+pressure, CPU throttling, OOM events or PID denials
 were observed. No operator steering or requests for help. Live database and
 job peaks, provider throttling, usage and cost are unknown.
 
