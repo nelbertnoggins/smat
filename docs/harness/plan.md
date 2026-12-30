@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11 CLI and skill](stage-11-launcher-skill.md); next: [Stage 11.1 autonomous workspace tools](#stage-111--autonomous-workspace-tools); stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial). Next: [Stage 12 packaging](#stage-12--package-install-and-operate-the-application). Stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -218,7 +218,9 @@ decision rather than reporting success or silently escalating permissions.
 
 ## Stage 11.1 — Autonomous workspace tools
 
-**Proposed, before packaging.** Give the team an outcome and the authority to
+**Before packaging:** [implemented mechanics and limitations](stage-11-1-autonomous-workspaces.md). Shared drafts are versioned trees with disposable job copies, not a live shared process filesystem. The following describes the design target.
+
+Give the team an outcome and the authority to
 work towards it. Peers choose the tools, division of work, order of integration
 and evidence needed to call the task complete. The controller enforces grants
 and resource limits, not a plan, a fixed team structure or a sequence of steps.
@@ -259,8 +261,8 @@ authors release their implementation. The following are **our design choices**.
 
 ### Let peers choose how to solve the task
 
-Today peers can inspect committed files, stack changes and resolve some local
-conflicts, but cannot run repository tests. **Provide general-purpose tools,
+At Stage 11 peers could inspect committed files, stack changes and resolve some local
+conflicts, but could not run repository tests. **Provide general-purpose tools,
 not one controller operation per development workflow.** Within a run's grants,
 all peers should be able to:
 
@@ -308,6 +310,9 @@ all peers should be able to:
    a genuinely blocking decision, not for routine planning or role assignments.
 
 ### Exit criterion
+
+**Met.** See the [one-peer start and separate follow-ups](stage-11-1-autonomous-workspaces.md#live-exit-trial)
+and [deterministic checks](stage-11-1-autonomous-workspaces.md#deterministic-verification).
 
 Give one starting peer a repository, an authorized issue and this instruction:
 

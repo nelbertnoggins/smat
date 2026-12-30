@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from .direct import LOGIN, ModelID
+from .direct import LOGIN, Effort, ModelID
 
 CONFIG = Path("/smat-home/config.toml")
 
@@ -16,9 +16,13 @@ class Defaults(BaseModel):
 
     provider: Literal["copilot-login", "scripted", "scripted-decision"] | None = None
     model: ModelID | None = None
+    effort: Effort | None = None
     access: Literal["review", "edit"] = "review"
     approval: Literal["never", "manual"] = "never"
-    seconds: int = Field(120, ge=1, le=300)
+    layout: Literal["shared", "mine"] = "shared"
+    execution: Literal["none", "isolated"] = "none"
+    network: Literal["offline", "public"] = "offline"
+    seconds: int = Field(120, ge=1, le=3600)
     initial: int = Field(1, ge=1)
     concurrent: int = Field(2, ge=1)
     cumulative: int = Field(3, ge=1, le=100)
@@ -27,8 +31,8 @@ class Defaults(BaseModel):
     def check(self):
         if not self.initial <= self.concurrent <= self.cumulative:
             raise ValueError("Require initial ≤ concurrent ≤ cumulative")
-        if self.model and self.provider not in (None, LOGIN):
-            raise ValueError("A model requires copilot-login")
+        if (self.model or self.effort) and self.provider not in (None, LOGIN):
+            raise ValueError("Model and effort require copilot-login")
         return self
 
     @classmethod
@@ -55,6 +59,7 @@ class Defaults(BaseModel):
             overrides["provider"] = LOGIN
         if overrides.get("provider", self.provider) != LOGIN:
             overrides.setdefault("model", None)
+            overrides.setdefault("effort", None)
         try:
             result = type(self).model_validate(self.model_dump() | overrides)
         except ValidationError as exc:

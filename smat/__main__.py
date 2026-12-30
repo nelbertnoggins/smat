@@ -13,7 +13,7 @@ from . import operator, service
 from .controller import Controller, Fenced
 from .db import migrate
 from .defaults import Defaults
-from .direct import LOGIN, Profile, is_process
+from .direct import EFFORTS, LOGIN, Profile, is_process
 from .gateway import (
     MODEL,
     OpenAI,
@@ -64,7 +64,24 @@ def main():
             help="Override repository access; edit permits local commits only",
         )
         cmd.add_argument(
-            "--seconds", type=int, help="Wall-clock deadline in seconds (1–300)"
+            "--layout",
+            choices=["shared", "mine"],
+            help="Default draft; peers may use both",
+        )
+        cmd.add_argument(
+            "--execution",
+            choices=["none", "isolated"],
+            help="Allow disposable offline command containers",
+        )
+        cmd.add_argument(
+            "--network",
+            choices=["offline", "public"],
+            help="Permit credential-free public HTTPS lookup; never connects shells",
+        )
+        cmd.add_argument(
+            "--seconds",
+            type=int,
+            help="Wall-clock deadline in seconds (1–3600 process; 1–300 otherwise)",
         )
         cmd.add_argument("--initial", type=int, help="Number of peers to start")
         cmd.add_argument(
@@ -113,13 +130,18 @@ def main():
             help="Also publish versioned reports to a non-repository /work",
         )
         cmd.add_argument(
+            "--refresh-base",
+            action="store_true",
+            help="Fetch the updated issue base on an edit continuation without merging it",
+        )
+        cmd.add_argument(
             "--continue-from",
             metavar="RUN_ID",
             help="New process run from the latest stopped run of a task",
         )
     commands.add_parser(
         "review",
-        help="Show a stopped GitHub run, local diff and proposed actions without network access",
+        help="Show a stopped repository run, local diff and proposed actions without network access",
     ).add_argument("run_id")
     approve = commands.add_parser(
         "approve",
@@ -169,6 +191,7 @@ def main():
     )
     for cmd in (run, launch, recovery, chat):
         cmd.add_argument("--model", help="Explicit Copilot subscription model")
+        cmd.add_argument("--effort", choices=EFFORTS, help="Copilot reasoning effort")
     for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
@@ -262,8 +285,8 @@ def main():
         if args.provider == LOGIN:
             if not process or not args.model:
                 cli.error("copilot-login requires process mode and an explicit model")
-        elif args.model is not None:
-            cli.error("Model overrides require copilot-login")
+        elif args.model is not None or args.effort is not None:
+            cli.error("Model and effort overrides require copilot-login")
         if not process and args.max_calls is None:
             args.max_calls = 8
         if args.provider == "openai" and args.runtime != "copilot":
@@ -327,6 +350,10 @@ def main():
                 or args.github
                 or args.web
                 or args.access
+                or args.execution
+                or args.layout
+                or args.network
+                or args.refresh_base
             ):
                 cli.error("Task options require --runtime process")
             revision = subprocess.check_output(
@@ -341,13 +368,22 @@ def main():
                 os.getenv("SMAT_IMAGE_ID", ""),
                 args.provider,
                 args.model or MODEL,
+                args.effort,
             )
             boundary()
             if repo != Path("/work"):
                 cli.error("Only /work can be selected in process mode")
             if not recovering:
-                from . import github, sources
+                from . import github, jobs, sources
 
+                grants = {
+                    "layout": args.layout or "shared",
+                    "network": args.network or "offline",
+                    "runner": jobs.identify() if args.execution == "isolated" else None,
+                }
+
+                if args.refresh_base and not args.continue_from:
+                    cli.error("--refresh-base requires --continue-from")
                 if args.github and (
                     args.continue_from or args.workspace not in (None, "output")
                 ):
@@ -359,6 +395,13 @@ def main():
                 web = [sources.web(url) for url in args.web]
             if recovering:
                 task = Task.reopen(repo, HOME, record)
+                if task.runner:
+                    from . import jobs
+
+                    if jobs.identify() != task.runner:
+                        cli.error(
+                            "Recovery requires the original isolated runner image"
+                        )
             elif args.continue_from:
                 if args.workspace:
                     cli.error("A continuation keeps the task workspace")
@@ -370,7 +413,10 @@ def main():
                     output=args.allow_output,
                     access=args.access,
                     web=web,
+                    **grants,
                 )
+                if args.refresh_base:
+                    task = github.refresh(task)
             else:
                 task = Task.new(
                     repo,
@@ -379,10 +425,11 @@ def main():
                     args.allow_output,
                     access=args.access,
                     web=web,
+                    **grants,
                     remote=github.snapshot(args.github) if args.github else None,
                 )
             print(
-                f"Task: {task.kind}, {task.access}; workspace tools: {', '.join(sorted(task.tools))}; no peer network or shell tools",
+                f"Task: {task.kind}, {task.access}, default draft: {task.layout}; execution: {task.runner or 'none'}; network: {task.network} (commands always offline); deadline: {args.seconds}s; peers: {args.initial}/{args.concurrent}/{args.cumulative if not recovering else record['limits']['cumulative_limit']}; workspace tools: {', '.join(sorted(task.tools))}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -390,7 +437,7 @@ def main():
             runtime = ProcessRuntime(repo, revision, profile, provider, task)
             runner = run_process
             print(
-                f"Direct Copilot: {profile.provider}, {profile.model}; no hard inference limits",
+                f"Direct Copilot: {profile.provider}, {profile.model}; effort: {profile.effort or 'default'}; no hard inference limits",
                 file=sys.stderr,
                 flush=True,
             )
@@ -441,8 +488,10 @@ def main():
                         "run_id": rid,
                         "provider": profile.provider,
                         "access": task.access,
+                        **task.config,
                         "approval": args.approval,
                         "model": profile.model,
+                        "effort": profile.effort,
                     }
                 )
             )

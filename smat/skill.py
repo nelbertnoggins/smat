@@ -107,7 +107,9 @@ def arguments(settings):
 
 def chat(settings):
     boundary()
-    profile = Profile(os.getenv("SMAT_IMAGE_ID", ""), LOGIN, settings.model)
+    profile = Profile(
+        os.getenv("SMAT_IMAGE_ID", ""), LOGIN, settings.model, settings.effort
+    )
     if settings.provider != LOGIN or not os.isatty(0) or not os.isatty(1):
         raise ValueError(
             "Use an interactive terminal and an explicit Copilot login model"
@@ -116,7 +118,7 @@ def chat(settings):
         "Copilot chat and tasks may incur charges. Selected:",
         profile.model,
         f"Task access: {settings.access}; publication: {settings.approval}; "
-        f"up to {settings.cumulative} peers. Review each tool invocation.",
+        f"draft: {settings.layout}; execution: {settings.execution}; network: {settings.network}; {settings.seconds}s; up to {settings.cumulative} peers. Review each tool invocation.",
     )
     with tempfile.TemporaryDirectory() as temp, arguments(settings) as args:
         env = {
@@ -127,7 +129,7 @@ def chat(settings):
             **profile.environment(),
         }
         raise SystemExit(
-            subprocess.call([*args, "--model", profile.model], cwd=APP, env=env)
+            subprocess.call([*args, *profile.model_args()], cwd=APP, env=env)
         )
 
 

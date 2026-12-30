@@ -6,7 +6,7 @@ import subprocess
 import time
 from urllib.parse import quote
 
-from .workspaces import GIT_ENV
+from .git import GIT_ENV, OBJECT_ID
 
 ENV = GIT_ENV | {
     "PATH": "/usr/local/bin:/usr/bin:/bin",
@@ -31,7 +31,7 @@ def branch(value):
 
 
 def sha(value):
-    if not re.fullmatch("[a-f0-9]{40}", value):
+    if not isinstance(value, str) or not re.fullmatch(OBJECT_ID, value):
         raise ValueError("Unexpected GitHub SHA")
     return value
 
@@ -233,3 +233,52 @@ def snapshot(url, client=GitHub):
         content=content,
         fetched_at=int(time.time()),
     )
+
+
+def refresh(task, client=GitHub):
+    """Explicit new-run issue grant. Never move integration or a PR target."""
+    from dataclasses import replace
+
+    from .git import git
+
+    if (
+        not task.previous
+        or task.kind != "github"
+        or task.access != "edit"
+        or task.snapshots[0]["kind"] != "issue"
+    ):
+        raise ValueError("Refresh only on an edit continuation of a GitHub issue")
+    old = task.snapshots[0]
+    gh, new = snapshot(old["url"], client)
+    if any(
+        new[key] != old[key]
+        for key in ("repository_id", "repository", "actor_id", "base", "kind", "ref")
+    ):
+        raise ValueError("Changed identity, repository or branch")
+    if new["revision"] != old["revision"]:
+        with task.locked():
+            gh.transfer(
+                task.repo,
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--depth=128",
+                gh.url + ".git",
+                new["ref"],
+            )
+            if git(task.repo, "rev-parse", "FETCH_HEAD") != new["revision"]:
+                raise ValueError("Base moved during fetch")
+            git(
+                task.repo,
+                "merge-base",
+                "--is-ancestor",
+                old["revision"],
+                new["revision"],
+            )
+            git(
+                task.repo,
+                "update-ref",
+                "refs/smat/bases/" + new["revision"],
+                new["revision"],
+            )
+    return replace(task, source=new["revision"], snapshots=(new, *task.snapshots[1:]))

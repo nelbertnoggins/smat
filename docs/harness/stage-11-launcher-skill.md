@@ -71,6 +71,9 @@ launcher never reads settings from `/work`. For the offline example:
 provider = "scripted"
 access = "review"
 approval = "never"
+layout = "shared"
+execution = "none"
+network = "offline"
 seconds = 120
 initial = 1
 concurrent = 2
@@ -90,13 +93,17 @@ The low-level foreground `run` command does not use launcher defaults.
   workers. `cumulative` counts **all** admissions, including the initial team
   and peers that later retire. Require `1 ≤ initial ≤ concurrent ≤ cumulative ≤ 100`.
   By default one peer can recruit a second, then a third once a slot frees up.
-  Set all three to 1 for solo testing. `seconds` is a wall-clock limit (1–300),
+  Set all three to 1 for solo testing. `seconds` is a wall-clock limit (1–3,600),
   not an inference budget.
 - `access = "review"` permits reading and task reports, not repository edits.
   `edit` enables [local Git work](stage-9-task-workspaces.md#git-workflow),
   not edits to the source checkout. GitHub PR snapshots are always review-only;
   if your default is `edit`, pass `--access review` for them.
-- `approval = "never"` disables publication proposals. `manual` permits only
+- [Stage 11.1](stage-11-1-autonomous-workspaces.md) adds `--layout shared|mine`,
+  `--execution none|isolated` and `--network offline|public`. Start `smat runner`
+  separately to use isolated jobs. Review permits disposable tests only when
+  execution is also granted. Shells stay offline even with public lookup.
+- `approval = "never"` disables remote publication proposals, not local drafts. `manual` permits only
   [the separate review and approval procedure](stage-10-github-workflows.md).
   Neither authorizes an automatic push or PR. Task text cannot override access,
   limits or publication policy.
@@ -134,7 +141,8 @@ recruitment and verification choices to the team. Do not put secrets in argument
 - `continue` starts a fresh team on the latest stopped run. To resume an
   interrupted run with its existing peers instead, restore the original image,
   mounts and database, `smat up`, then use `smat recover RUN_ID --provider ...`
-  in a dedicated foreground terminal, with the original `--model` if live.
+  in a dedicated foreground terminal. For live runs, repeat the original
+  `--model` and, if specified, `--effort`.
   `resume` in another terminal if paused. Use `summary` to inspect foreground
   work. The service never silently restarts inference. If submission disconnects
   before an ID arrives, inspect `list` and `status` before doing anything else.
@@ -158,7 +166,8 @@ using an exact enabled Copilot model ID for your account:
 
 ```toml
 provider = "copilot-login"
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
+effort = "high"  # optional; omit to use the model default
 ```
 
 ```sh
@@ -168,8 +177,12 @@ smat chat --access review
 ```
 
 You can also specify `--provider copilot-login --model MODEL` per launch
-(`--model MODEL` for `chat`). Workers check the selected and enabled model
-before prompting; no automatic fallback. Chat and every recruited worker may
+(`--model MODEL` for `chat`). `--effort LEVEL` overrides the configured
+reasoning effort. Supported levels depend on the selected model. SMAT passes
+the model and any requested effort to Copilot explicitly. Workers check ACP
+for the selected, enabled model and requested effort before prompting, including
+on session reload. A mismatch stops launch; there is no automatic fallback.
+Scripted launches ignore live defaults. Chat and every recruited worker may
 incur token charges. SMAT does not enforce a spending cap. Closing the chat
 does not end paid work.
 

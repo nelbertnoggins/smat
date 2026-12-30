@@ -1,13 +1,13 @@
 # SMAT: a self-managing team in one application container
 
-**Experimental: [Stage 11 CLI and skill](stage-11-launcher-skill.md) · [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
+**Experimental: [Stage 11.1 autonomous workspaces](stage-11-1-autonomous-workspaces.md) · [Stage 11 CLI and skill](stage-11-launcher-skill.md) · [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
 [Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
 
 Run the controller, supervisor, agent harnesses and tools together in **one SMAT
 application container**. Mount a dedicated home at `/smat-home` and a task
 directory at `/work`. Recruit a peer by starting a process, not a container.
-The team gets a consistent toolchain and internet access without requiring the
-host's home directory, installed development tools or Docker socket inside SMAT.
+Command execution is optional and uses a separate host broker and disposable
+offline containers. Neither the app nor jobs mount the Docker socket.
 
 Start with one peer and an objective. Every member can recruit, share findings,
 send a private message, wait, wake another member or retire. The user sets
@@ -15,10 +15,13 @@ limits and authorizes external actions; no central planner assigns roles. A
 report, a review and a GitHub issue are all ordinary tasks. No benchmark, Git
 repository or fixed team size is required.
 
-**Next: [Stage 11.1 — Autonomous workspace tools](plan.md#stage-111--autonomous-workspace-tools).**
-The proposal adds a shared working directory and permission-controlled command
-execution so peers can build, test and revise each other's work. Today peers
-can integrate local commits but cannot execute repository tests.
+[Shared drafts and isolated commands](stage-11-1-autonomous-workspaces.md)
+let a teammate build or test uncommitted edits without touching the operator's
+checkout. [Mid-turn messages](stage-8-process-supervision.md#mid-turn-messages)
+let peers coordinate during tool use. See the [Stage 11.1 live result](stage-11-1-autonomous-workspaces.md#live-exit-trial)
+for how one peer recruited a tester and they verified the combined change.
+Compare [all nine live trials](live-trial-results.md) or use the
+[live testing guide](live-testing.md) to run a fresh trial.
 
 ## Use the launcher
 

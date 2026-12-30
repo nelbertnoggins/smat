@@ -20,6 +20,19 @@ if (local) process.stdin.on('end', () => { closing = true; child.stdin.end(); })
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 let id = 0;
 let answer = '';
+// Retain only the quoted notice, never the rest of a tool response. A DM
+// remains queued unless Copilot completes the tool and reaches a confirmed turn or wait boundary.
+const notices = new Map<string, object>();
+function collectNotice(update: any) {
+  if (update?.sessionUpdate !== 'tool_call_update' || update.status !== 'completed' ||
+      typeof update.rawOutput?.content !== 'string') return;
+  try {
+    const { request_id, private_notice } = JSON.parse(update.rawOutput.content);
+    if (typeof request_id === 'string' && private_notice?.event_id) {
+      notices.set(request_id, { request_id, private_notice });
+    }
+  } catch { /* Truncated or non-JSON tool output: leave it in the inbox. */ }
+}
 let boundary: string | undefined;
 
 // Accept only the controller's successful wait receipt shape, never a
@@ -47,6 +60,7 @@ async function call(method: string, params: object) {
       if (msg.method === 'session/update' && 'sessionId' in params &&
           msg.params?.sessionId !== params.sessionId) throw Error('Wrong ACP session');
       const update = msg.params?.update;
+      if (local && method === 'session/prompt' && msg.method === 'session/update') collectNotice(update);
       const completed = waitResult(update);
       if (completed && method === 'session/load') boundary = completed;
       if (completed && method === 'session/prompt' && !boundary) {
@@ -86,6 +100,10 @@ try {
         offered._meta?.copilotEnablement !== 'enabled') {
       throw Error('Model unavailable, disabled or changed');
     }
+    const effort = process.env.SMAT_EXPECTED_EFFORT;
+    if (effort && settings.configOptions?.find((c: any) => c.id === 'reasoning_effort')?.currentValue !== effort) {
+      throw Error('Reasoning effort unavailable or changed');
+    }
   }
   if (!sessionId) throw Error('Missing session ID');
   console.log(JSON.stringify({ sessionId }));
@@ -102,15 +120,16 @@ try {
       continue;
     }
     answer = '';
+    notices.clear();
     boundary = undefined;
     const reply = await call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
     if (boundary && reply.stopReason === 'cancelled') {
-      console.log(JSON.stringify({ batchId, suspended: boundary }));
+      console.log(JSON.stringify({ batchId, suspended: boundary, notices: [...notices.values()] }));
       break;
     }
     if (reply.stopReason !== 'end_turn' || boundary) throw Error('Incomplete turn');
     await receipts.record(batchId, [seq], Date.now());
-    console.log(JSON.stringify({ batchId, answer }));
+    console.log(JSON.stringify({ batchId, answer, notices: [...notices.values()] }));
   }
 } catch (err) {
   if (!closing) throw err;

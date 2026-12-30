@@ -20,7 +20,9 @@ SOCKET = "/tmp/smat-service.sock"
 def request(action, run=None, profile=None):
     data = {"action": action, "run": run}
     if profile:
-        data.update(provider=profile.provider, model=profile.model)
+        data.update(
+            provider=profile.provider, model=profile.model, effort=profile.effort
+        )
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(5)
         try:
@@ -41,7 +43,9 @@ def dispatch(data, children):
         return run in children
     if action != "start" or run in children:
         return False
-    profile = Profile(os.environ["SMAT_IMAGE_ID"], data["provider"], data["model"])
+    profile = Profile(
+        os.environ["SMAT_IMAGE_ID"], data["provider"], data["model"], data.get("effort")
+    )
     args = [
         sys.executable,
         "-m",
@@ -53,6 +57,8 @@ def dispatch(data, children):
     ]
     if profile.provider == LOGIN:
         args.extend(["--model", profile.model])
+        if profile.effort:
+            args.extend(["--effort", profile.effort])
     children[run] = subprocess.Popen(
         args,
         stdin=subprocess.DEVNULL,

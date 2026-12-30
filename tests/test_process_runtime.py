@@ -55,6 +55,24 @@ class ProcessTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("shell", args)
         self.assertNotIn("task", args)
 
+    def test_live_model_and_reasoning_effort(self):
+        default = Profile(IMAGE, LOGIN, "gpt-6.2-sol")
+        high = Profile(IMAGE, LOGIN, default.model, "high")
+        self.assertEqual(default.model_args(), ["--model", default.model])
+        self.assertEqual(
+            high.model_args(), [*default.model_args(), "--reasoning-effort", "high"]
+        )
+        self.assertEqual(high.environment()["SMAT_EXPECTED_EFFORT"], "high")
+        self.assertNotEqual(high.name, default.name)
+        self.assertLessEqual(
+            len(Profile(IMAGE, LOGIN, default.model, "minimal").name), 128
+        )
+        self.assertEqual(PROFILE.model_args(), [])
+        with self.assertRaises(ValueError):
+            Profile(IMAGE, LOGIN, default.model, "bad")
+        with self.assertRaises(ValueError):
+            Profile(IMAGE, "scripted", effort="high")
+
     def test_hard_limits_rejected_before_storage(self):
         for name in ("max_calls", "max_tokens", "max_microusd"):
             with self.assertRaisesRegex(ValueError, "hard inference"):
@@ -221,7 +239,71 @@ class ProcessController(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Fenced):
             self.c.admit_model(self.run, self.a.token, "scripted")
 
-    def test_visible_only_copy_with_ordinary_urgent_delivery(self):
+    def test_direct_notices_drain_in_order_and_require_exact_turn_receipts(self):
+        self.call(self.a, "recruit", context="fresh", handoff="B")
+        b = self.activate()
+        for i in range(3):
+            self.call(b, "send", member_id=self.a.member, text=f"PRIVATE{i}")
+        key = uuid4().hex
+
+        def post():
+            return self.c.tool(
+                self.run, self.a.token, "post", key, {"type": "FACT", "text": "public"}
+            )
+
+        one = post()
+        self.assertEqual(one, post())
+        two = self.call(self.a, "members")
+        three = self.call(self.a, "members")
+        self.assertEqual(
+            [n["private_notice"]["text"] for n in (one, two, three)],
+            ["PRIVATE0", "PRIVATE1", "PRIVATE2"],
+        )
+        self.assertNotIn("private_notice", self.call(self.a, "members"))
+        bad = three | {"private_notice": three["private_notice"] | {"text": "changed"}}
+        self.c.acknowledge(
+            self.a,
+            self.delivery,
+            visible="PRIVATE ECHO",
+            confirmed=[one, one, two, bad, three | {"request_id": key}],
+        )
+        # Only the unconfirmed DM needs an ordinary turn.
+        self.c.acknowledge(self.a, self.c.claim(self.a))
+        fallback = self.c.claim(self.a)
+        self.assertIn("PRIVATE2", fallback.text)
+        self.c.acknowledge(self.a, fallback)
+        self.assertIsNone(self.c.claim(self.a))
+        self.call(self.a, "recruit", context="copy", handoff="C")
+        self.assertNotIn("PRIVATE", self.c.claim(self.activate()).text)
+        record = self.c.export(self.run)
+        self.assertEqual(
+            sum(
+                e["action"] == "delivered" and e["outcome"] == "dm"
+                for e in record["events"]
+            ),
+            3,
+        )
+        self.assertNotIn("PRIVATE", json.dumps(record))
+
+    def test_old_lease_notice_cannot_consume_a_dm_after_restart(self):
+        self.call(self.a, "recruit", context="fresh", handoff="B")
+        b = self.activate()
+        self.call(b, "send", member_id=self.a.member, text="PRIVATE")
+        offer = self.call(self.a, "members")
+        self.c.pause(self.run)
+        self.c.interrupt(self.run)
+        self.c.quiesced(self.run)
+        self.c.resume(self.run)
+        leases = [self.activate(), self.activate()]
+        new = next(lease for lease in leases if lease.member == self.a.member)
+        retry = self.c.claim(new, recover=True)
+        with self.assertRaises(Fenced):
+            self.c.acknowledge(self.a, self.delivery, confirmed=[offer])
+        self.c.acknowledge(new, retry, confirmed=[offer])
+        self.c.acknowledge(new, self.c.claim(new))
+        self.assertIn("PRIVATE", self.c.claim(new).text)
+
+    def test_visible_only_copy_with_unconfirmed_urgent_delivery(self):
         self.c.acknowledge(self.a, self.delivery, visible="VISIBLE")
         self.call(self.a, "recruit", context="copy", handoff="B")
         b = self.activate()
@@ -231,7 +313,9 @@ class ProcessController(unittest.IsolatedAsyncioTestCase):
         self.call(b, "send", member_id=self.a.member, text="PRIVATE", urgent=True)
         notice = self.c.claim(self.a)
         self.assertEqual(notice.kind, "recruitment")
-        self.assertNotIn("private_notice", self.call(self.a, "members"))
+        self.assertEqual(
+            self.call(self.a, "members")["private_notice"]["text"], "PRIVATE"
+        )
         self.c.acknowledge(self.a, notice)
         dm = self.c.claim(self.a)
         self.assertEqual(dm.kind, "dm")

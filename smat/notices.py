@@ -5,7 +5,7 @@ import json
 from .db import event
 
 
-def offer(cur, run, member, key, reply, now):
+def offer(cur, run, member, key, reply, now, *, direct=False):
     # Never mutate the stored tool receipt. An offer is NOT an acknowledgement:
     # the ordinary dispatcher can still deliver the event if this return is lost.
     cur.execute(
@@ -20,12 +20,17 @@ def offer(cur, run, member, key, reply, now):
     if not turn:
         return reply
     epoch = turn["lease_epoch"]
+    # Direct turns confirm at a turn boundary, not on the next request. Don't
+    # let an outstanding offer block the next DM during a long tool loop.
     cur.execute(
         """SELECT i.seq,i.event_id,i.sender,i.body,n.request_id,n.offered_epoch
                    FROM inbox i JOIN urgent_notices n USING(seq)
                    WHERE i.run_id=%s AND i.recipient=%s AND i.completed_ms IS NULL
-                   AND i.batch_id IS NULL ORDER BY i.seq LIMIT 1""",
-        (run, member),
+                   AND i.batch_id IS NULL
+                   AND (NOT %s OR n.request_id IS NULL OR
+                        (n.offered_epoch=%s AND n.request_id=%s))
+                   ORDER BY i.seq LIMIT 1""",
+        (run, member, direct, epoch, key),
     )
     msg = cur.fetchone()
     if not msg:
@@ -70,25 +75,31 @@ def shown(cur, run, member, messages, now):
             continue
         try:
             reply = json.loads(message["content"])
-            notice = reply["private_notice"]
-            key, eid = reply["request_id"], notice["event_id"]
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, TypeError):
             continue
-        if not isinstance(key, str) or not isinstance(eid, str):
-            continue
-        cur.execute(
-            """SELECT i.seq,i.body,i.sender FROM inbox i JOIN urgent_notices n USING(seq)
-                       JOIN members m ON i.run_id=m.run_id AND i.recipient=m.member_id
-                       WHERE i.run_id=%s AND i.recipient=%s AND i.event_id=%s AND n.request_id=%s
-                       AND n.offered_epoch=m.lease_epoch AND i.batch_id IS NULL AND i.completed_ms IS NULL""",
-            (run, member, eid, key),
-        )
-        msg = cur.fetchone()
-        if msg and (notice.get("text"), notice.get("sender")) == (
-            msg["body"],
-            msg["sender"],
-        ):
-            cur.execute(
-                "UPDATE inbox SET completed_ms=%s WHERE seq=%s", (now, msg["seq"])
-            )
-            event(cur, run, member, now, "delivered", "dm", eid)
+        confirm(cur, run, member, reply, now)
+
+
+def confirm(cur, run, member, reply, now):
+    """Consume only an exact, still-pending offer to the current lease."""
+    try:
+        notice = reply["private_notice"]
+        key, eid = reply["request_id"], notice["event_id"]
+    except (KeyError, TypeError):
+        return
+    if not isinstance(key, str) or not isinstance(eid, str):
+        return
+    cur.execute(
+        """SELECT i.seq,i.body,i.sender FROM inbox i JOIN urgent_notices n USING(seq)
+                   JOIN members m ON i.run_id=m.run_id AND i.recipient=m.member_id
+                   WHERE i.run_id=%s AND i.recipient=%s AND i.event_id=%s AND n.request_id=%s
+                   AND n.offered_epoch=m.lease_epoch AND i.batch_id IS NULL AND i.completed_ms IS NULL""",
+        (run, member, eid, key),
+    )
+    msg = cur.fetchone()
+    if msg and (notice.get("text"), notice.get("sender")) == (
+        msg["body"],
+        msg["sender"],
+    ):
+        cur.execute("UPDATE inbox SET completed_ms=%s WHERE seq=%s", (now, msg["seq"]))
+        event(cur, run, member, now, "delivered", "dm", eid)
