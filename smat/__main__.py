@@ -13,7 +13,7 @@ from . import operator, service
 from .controller import Controller, Fenced
 from .db import migrate
 from .defaults import Defaults
-from .direct import LOGIN, Profile, is_process
+from .direct import EFFORTS, LOGIN, Profile, is_process
 from .gateway import (
     MODEL,
     OpenAI,
@@ -191,6 +191,7 @@ def main():
     )
     for cmd in (run, launch, recovery, chat):
         cmd.add_argument("--model", help="Explicit Copilot subscription model")
+        cmd.add_argument("--effort", choices=EFFORTS, help="Copilot reasoning effort")
     for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
@@ -284,8 +285,8 @@ def main():
         if args.provider == LOGIN:
             if not process or not args.model:
                 cli.error("copilot-login requires process mode and an explicit model")
-        elif args.model is not None:
-            cli.error("Model overrides require copilot-login")
+        elif args.model is not None or args.effort is not None:
+            cli.error("Model and effort overrides require copilot-login")
         if not process and args.max_calls is None:
             args.max_calls = 8
         if args.provider == "openai" and args.runtime != "copilot":
@@ -367,6 +368,7 @@ def main():
                 os.getenv("SMAT_IMAGE_ID", ""),
                 args.provider,
                 args.model or MODEL,
+                args.effort,
             )
             boundary()
             if repo != Path("/work"):
@@ -435,7 +437,7 @@ def main():
             runtime = ProcessRuntime(repo, revision, profile, provider, task)
             runner = run_process
             print(
-                f"Direct Copilot: {profile.provider}, {profile.model}; no hard inference limits",
+                f"Direct Copilot: {profile.provider}, {profile.model}; effort: {profile.effort or 'default'}; no hard inference limits",
                 file=sys.stderr,
                 flush=True,
             )
@@ -489,6 +491,7 @@ def main():
                         **task.config,
                         "approval": args.approval,
                         "model": profile.model,
+                        "effort": profile.effort,
                     }
                 )
             )

@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal, get_args
 
 from pydantic import Field, TypeAdapter, ValidationError
 
@@ -13,6 +13,8 @@ PREFIX = f"process:copilot:{VERSION}:smat-only:"
 LOGIN = "copilot-login"
 ModelID = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")]
 MODEL_ID = TypeAdapter(ModelID)
+Effort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+EFFORTS = get_args(Effort)
 
 
 def is_process(runtime):
@@ -24,12 +26,17 @@ class Profile:
     image: str
     provider: str
     model: str = MODEL
+    effort: Effort | None = None
 
     def __post_init__(self):
         if not re.fullmatch(r"sha256:[a-f0-9]{64}", self.image):
             raise ValueError(
                 "Supply the immutable application image ID in SMAT_IMAGE_ID"
             )
+        if self.effort is not None and (
+            self.provider != LOGIN or self.effort not in EFFORTS
+        ):
+            raise ValueError("Expected a supported Copilot reasoning effort")
         if self.provider == LOGIN:
             try:
                 MODEL_ID.validate_python(self.model)
@@ -54,15 +61,27 @@ class Profile:
         return (
             PREFIX
             + ("login" if self.provider == LOGIN else "offline")
+            + (":" + self.effort if self.effort else "")
             + "@"
             + self.image
         )
+
+    def model_args(self):
+        if self.provider != LOGIN:
+            return []
+        args = ["--model", self.model]
+        if self.effort:
+            args.extend(["--reasoning-effort", self.effort])
+        return args
 
     def environment(self, port=None):
         if self.provider == LOGIN:
             if port is not None:
                 raise ValueError("Unexpected model endpoint")
-            return {"COPILOT_MODEL": self.model}
+            env = {"COPILOT_MODEL": self.model}
+            if self.effort:
+                env["SMAT_EXPECTED_EFFORT"] = self.effort
+            return env
         if not port:
             raise ValueError("Missing scripted fixture")
         return {

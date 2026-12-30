@@ -55,6 +55,24 @@ class ProcessTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("shell", args)
         self.assertNotIn("task", args)
 
+    def test_live_model_and_reasoning_effort(self):
+        default = Profile(IMAGE, LOGIN, "gpt-6.2-sol")
+        high = Profile(IMAGE, LOGIN, default.model, "high")
+        self.assertEqual(default.model_args(), ["--model", default.model])
+        self.assertEqual(
+            high.model_args(), [*default.model_args(), "--reasoning-effort", "high"]
+        )
+        self.assertEqual(high.environment()["SMAT_EXPECTED_EFFORT"], "high")
+        self.assertNotEqual(high.name, default.name)
+        self.assertLessEqual(
+            len(Profile(IMAGE, LOGIN, default.model, "minimal").name), 128
+        )
+        self.assertEqual(PROFILE.model_args(), [])
+        with self.assertRaises(ValueError):
+            Profile(IMAGE, LOGIN, default.model, "bad")
+        with self.assertRaises(ValueError):
+            Profile(IMAGE, "scripted", effort="high")
+
     def test_hard_limits_rejected_before_storage(self):
         for name in ("max_calls", "max_tokens", "max_microusd"):
             with self.assertRaisesRegex(ValueError, "hard inference"):

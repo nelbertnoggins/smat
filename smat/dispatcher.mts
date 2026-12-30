@@ -86,6 +86,10 @@ try {
         offered._meta?.copilotEnablement !== 'enabled') {
       throw Error('Model unavailable, disabled or changed');
     }
+    const effort = process.env.SMAT_EXPECTED_EFFORT;
+    if (effort && settings.configOptions?.find((c: any) => c.id === 'reasoning_effort')?.currentValue !== effort) {
+      throw Error('Reasoning effort unavailable or changed');
+    }
   }
   if (!sessionId) throw Error('Missing session ID');
   console.log(JSON.stringify({ sessionId }));

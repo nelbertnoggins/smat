@@ -98,11 +98,12 @@ pinned for the run. Keep the same database, home, `/work` and revision.
 
 ## Provider and delivery limits
 
-An experimental **untested live route** exists for `--provider copilot-login`.
+Use `--provider copilot-login` for the [live route](live-testing.md).
 It requires a separately authenticated dedicated home and an explicit live
-`--model` on both start and recovery. Verify the account, offered model, token
+`--model` on both start and recovery. If you select `--effort`, repeat it on
+recovery too. Verify the account, offered model, token
 pricing and permission to spend before use. The dispatcher checks ACP's selected
-model and enablement before prompting; absent or incompatible data
+model, enablement and any requested effort before prompting; missing or incompatible data
 blocks launch. No automatic model or gateway fallback. The native CLI owns login;
 SMAT cannot attest the billing account, guarantee no provider-side changes or
 meter this route. Don't use it if you require those guarantees.

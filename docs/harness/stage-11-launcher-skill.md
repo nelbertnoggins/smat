@@ -141,7 +141,8 @@ recruitment and verification choices to the team. Do not put secrets in argument
 - `continue` starts a fresh team on the latest stopped run. To resume an
   interrupted run with its existing peers instead, restore the original image,
   mounts and database, `smat up`, then use `smat recover RUN_ID --provider ...`
-  in a dedicated foreground terminal, with the original `--model` if live.
+  in a dedicated foreground terminal. For live runs, repeat the original
+  `--model` and, if specified, `--effort`.
   `resume` in another terminal if paused. Use `summary` to inspect foreground
   work. The service never silently restarts inference. If submission disconnects
   before an ID arrives, inspect `list` and `status` before doing anything else.
@@ -165,7 +166,8 @@ using an exact enabled Copilot model ID for your account:
 
 ```toml
 provider = "copilot-login"
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
+effort = "high"  # optional; omit to use the model default
 ```
 
 ```sh
@@ -175,8 +177,12 @@ smat chat --access review
 ```
 
 You can also specify `--provider copilot-login --model MODEL` per launch
-(`--model MODEL` for `chat`). Workers check the selected and enabled model
-before prompting; no automatic fallback. Chat and every recruited worker may
+(`--model MODEL` for `chat`). `--effort LEVEL` overrides the configured
+reasoning effort. Supported levels depend on the selected model. SMAT passes
+the model and any requested effort to Copilot explicitly. Workers check ACP
+for the selected, enabled model and requested effort before prompting, including
+on session reload. A mismatch stops launch; there is no automatic fallback.
+Scripted launches ignore live defaults. Chat and every recruited worker may
 incur token charges. SMAT does not enforce a spending cap. Closing the chat
 does not end paid work.
 

@@ -59,6 +59,55 @@ class Launcher(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "config.toml"):
                         Defaults.load()
 
+    def test_effort_defaults_override_and_scripted_isolation(self):
+        settings = Defaults(provider=LOGIN, model="gpt-6.2-sol", effort="high")
+        for command in ("chat", "start", "continue"):
+            self.assertEqual(
+                settings.resolve(argparse.Namespace(command=command)).effort, "high"
+            )
+            self.assertEqual(
+                settings.resolve(
+                    argparse.Namespace(command=command, effort="low")
+                ).effort,
+                "low",
+            )
+        self.assertIn(
+            "--effort=high",
+            skill.command({"name": "submit", "arguments": BRIEF}, settings),
+        )
+        offline = settings.resolve(
+            argparse.Namespace(command="start", provider="scripted")
+        )
+        self.assertIsNone(offline.effort)
+        self.assertIsNone(offline.model)
+        with self.assertRaises(ValueError):
+            Defaults(provider="scripted", effort="high")
+        with self.assertRaises(ValueError):
+            Defaults(provider=LOGIN, effort="invalid")
+
+    def test_service_pins_model_and_effort_for_recovery(self):
+        run = "a" * 32
+        with (
+            patch.dict(os.environ, SMAT_IMAGE_ID="sha256:" + "a" * 64),
+            patch("smat.service.subprocess.Popen") as start,
+        ):
+            self.assertTrue(
+                service.dispatch(
+                    dict(
+                        action="start",
+                        run=run,
+                        provider=LOGIN,
+                        model="gpt-6.2-sol",
+                        effort="high",
+                    ),
+                    {},
+                )
+            )
+            self.assertEqual(
+                start.call_args.args[0][-4:],
+                ["--model", "gpt-6.2-sol", "--effort", "high"],
+            )
+
     def test_host_mounts(self):
         mounts = runpy.run_path(str(Path(__file__).resolve().parents[1] / "bin/smat"))[
             "mounts"

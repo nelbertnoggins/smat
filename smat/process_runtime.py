@@ -251,7 +251,9 @@ class ProcessRuntime(ACPRuntime):
             env = {
                 "PATH": "/usr/local/bin:/usr/bin:/bin",
                 "HOME": str(HOME),
-                "SMAT_COPILOT_ARGS": json.dumps(arguments(channel, self.tools)),
+                "SMAT_COPILOT_ARGS": json.dumps(
+                    [*self.profile.model_args(), *arguments(channel, self.tools)]
+                ),
                 **self.profile.environment(port),
             }
             if self.profile.provider == LOGIN:

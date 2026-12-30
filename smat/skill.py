@@ -107,7 +107,9 @@ def arguments(settings):
 
 def chat(settings):
     boundary()
-    profile = Profile(os.getenv("SMAT_IMAGE_ID", ""), LOGIN, settings.model)
+    profile = Profile(
+        os.getenv("SMAT_IMAGE_ID", ""), LOGIN, settings.model, settings.effort
+    )
     if settings.provider != LOGIN or not os.isatty(0) or not os.isatty(1):
         raise ValueError(
             "Use an interactive terminal and an explicit Copilot login model"
@@ -127,7 +129,7 @@ def chat(settings):
             **profile.environment(),
         }
         raise SystemExit(
-            subprocess.call([*args, "--model", profile.model], cwd=APP, env=env)
+            subprocess.call([*args, *profile.model_args()], cwd=APP, env=env)
         )
 
 

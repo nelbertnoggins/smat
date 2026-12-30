@@ -32,6 +32,7 @@ launches in the same home**. Use `--access review` to override edit access.
 ```toml
 provider = "copilot-login"
 model = "MODEL_ID"
+# effort = "high"  # optional; use a level the selected model supports
 access = "edit"
 layout = "shared"
 execution = "isolated"
@@ -87,7 +88,8 @@ Use the same `issue` and `url` as above. Start a new task, not a continuation.
 smat start --github "$url" "Implement issue #$issue, verify the changes and prepare a pull request."
 ```
 
-Record the run ID and effective settings. Do not suggest roles, tests,
+Record the run ID and effective settings, including `effort` from the launch
+response (`null` means no explicit request). Do not suggest roles, tests,
 recruitment or a branching strategy. Observe with `smat follow RUN_ID` or
 `smat summary RUN_ID`. Ctrl-C only detaches. `smat stop RUN_ID` ends work.
 If submission disconnects, check `smat list` before retrying. Log any operator
@@ -130,7 +132,7 @@ printf 'Private evidence: %s\n' "$out"
 
 ```text
 UTC / run ID / issue URL / snapshot SHA and issue version:
-SMAT revision / app and runner image IDs / provider and model:
+SMAT revision / app and runner image IDs / provider, model and effort:
 Goal / effective grants / deadline / initial, concurrent and cumulative limits:
 Elapsed / peer count and peak / usage and cost (or unknown):
 Initial failure / commands / final commit and tested tree / exit codes:
