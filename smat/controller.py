@@ -3,11 +3,12 @@
 import hashlib
 import json
 import secrets
+import subprocess
 import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from . import board, direct, notices, peers, spend, waits
+from . import board, direct, notices, peers, spend, tasks, waits
 from .db import event, transaction
 from .evaluation import workspace
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
@@ -54,6 +55,8 @@ def lock(cur, run):
 class Controller:
     def __init__(self, clock=lambda: time.time_ns() // 1_000_000):
         self.clock = clock
+        self.task = None
+        self.task_run = None
 
     def create(
         self,
@@ -71,6 +74,7 @@ class Controller:
         concurrent=1,
         cumulative=1,
         evaluation=None,
+        task=None,
     ):
         process = direct.is_process(runtime)
         if process:
@@ -91,8 +95,10 @@ class Controller:
             raise ValueError(
                 "Require goal (1–8192 chars), seconds (1–300), max_calls (1–100)"
             )
+        if task and (not process or task.revision != revision):
+            raise ValueError("Task requires matching process workspace")
         now = self.clock()
-        run = uuid4().hex
+        run = task.id if task and not task.previous else uuid4().hex
         with transaction() as cur:
             cur.execute(
                 """INSERT INTO runs(run_id,goal,revision,runtime,provider,model,prompt_limit,output_limit,state,created_ms,deadline_ms,max_calls,model_calls)
@@ -124,11 +130,15 @@ class Controller:
                 "revision": revision,
                 "runtime": runtime,
             }
+            if task:
+                tasks.attach(cur, run, task)
             if evaluation:
                 workspace.configure(cur, row, **evaluation)
             for _ in range(initial):
                 admission = peers.admit(cur, row)
                 event(cur, run, admission["member_id"], now, "create", "provisioning")
+        if task:
+            self.task, self.task_run = task, run
         return run
 
     def launch(self, run, *, first=False, optional=False):
@@ -377,6 +387,62 @@ class Controller:
         return row, member["member_id"], now
 
     def tool(self, run, token, name, request_id, args, *, busy=False):
+        if name not in tasks.CONTRACTS or not self.task or run != self.task_run:
+            return self._tool(run, token, name, request_id, args, busy)
+        # Never hold SQL locks during filesystem work. Prepare immutable data,
+        # re-authorize and commit tips with the mutation receipt, then materialize.
+        task = self.task
+        with task.locked() as fd:
+            with transaction() as cur:
+                _, member, _ = self.authorize(cur, run, token)
+                cur.execute(
+                    "SELECT 1 FROM receipts WHERE run_id=%s AND member_id=%s AND request_id=%s",
+                    (run, member, request_id),
+                )
+                replay = cur.fetchone()
+                before = tasks.heads(cur, run, member)
+            prepared = None
+            if before and not replay:
+                req = None
+                try:
+                    req = tasks.CONTRACTS[name].model_validate(args)
+                    reply = (
+                        {}
+                        if name == "artifacts"
+                        else task.prepare(member, req, **before)
+                    )
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    reply = board.error(
+                        "INVALID_REQUEST",
+                        "Check workspace, relative paths, UTF-8 size and tool arguments",
+                    )
+                prepared = req, reply, before
+            result = self._tool(run, token, name, request_id, args, busy, prepared)
+            if name in MUTATIONS and "result" in result:
+                try:
+                    task.project(run, fd)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    with transaction() as cur:
+                        lock(cur, run)
+                        event(
+                            cur,
+                            run,
+                            member,
+                            self.clock(),
+                            "workspace",
+                            "pending",
+                            request_id,
+                        )
+                    return {
+                        **board.error(
+                            "PROJECTION_PENDING",
+                            "Committed; local files need repair. Do not publish a second version.",
+                        ),
+                        "request_id": request_id,
+                    }
+            return result
+
+    def _tool(self, run, token, name, request_id, args, busy, prepared=None):
         with transaction() as cur:
             row, member, now = self.authorize(cur, run, token)
             key = (run, member, request_id)
@@ -399,6 +465,12 @@ class Controller:
                 if config and name in workspace.POLICIES[config["variant"]][1]:
                     reply = board.error(
                         "DISABLED", "Not permitted by this evaluation policy"
+                    )
+                elif name in tasks.CONTRACTS:
+                    reply = (
+                        tasks.apply(cur, run, member, self.task, prepared)
+                        if prepared
+                        else board.error("UNAVAILABLE", "Requires a process task")
                     )
                 elif name in workspace.CODING:
                     reply = workspace.publish(cur, run, member, config, name, args)
@@ -435,6 +507,16 @@ class Controller:
                     )
                 if name in ("post", "edit", "search") and "result" in reply:
                     peers.approve_board(cur, run, member, name, args, reply["result"])
+                if direct.is_process(row["runtime"]) and "result" in reply:
+                    if name == "search":
+                        tasks.subscribe(
+                            cur,
+                            run,
+                            member,
+                            [n["note_id"] for n in reply["result"]["notes"]],
+                        )
+                    elif name in ("edit", "delete"):
+                        tasks.notify(cur, run, member, name, reply["result"])
             event(
                 cur,
                 run,
@@ -852,6 +934,8 @@ class Controller:
             members = row["members"] = list(cur.fetchall())
             process = direct.is_process(row["runtime"])
             if process:
+                if task := tasks.describe(cur, run, members):
+                    row["task"] = task
                 row["deployment"] = {
                     "mode": "application-container",
                     "permissions": "smat-only",

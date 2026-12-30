@@ -7,7 +7,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .tools import EVAL_TOOLS, TOOLS
+from .tools import EVAL_TOOLS, PROCESS_TOOLS, TOOLS
 
 MODEL = "gpt-4.1"
 PROMPT_LIMIT = 32768
@@ -30,7 +30,7 @@ class Completion(BaseModel):
     model: Literal[MODEL]
     messages: list[Message] = Field(min_length=1, max_length=128)
     max_tokens: int = Field(gt=0, le=OUTPUT_LIMIT)
-    tools: list[dict] = Field(max_length=len(EVAL_TOOLS))
+    tools: list[dict] = Field(max_length=max(len(EVAL_TOOLS), len(PROCESS_TOOLS)))
     stream: Literal[True]
     stream_options: dict = Field(default_factory=dict)
 

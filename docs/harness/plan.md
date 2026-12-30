@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 8 process supervision](process-supervision.md); stages 9–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 9 task workspaces](task-workspaces.md); stages 10–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -140,6 +140,8 @@ Verify one restored identity per member, no orphaned children and no duplicate
 committed mutations. Re-run the isolated regression suite.
 
 ## Stage 9 — Workspaces, artifacts and task continuation
+
+[Operating guide and exit checks](task-workspaces.md) · [Task probe](../../probes/harness/task_scenario.py)
 
 Support `/work` as an ordinary directory, a mounted repository or the output
 location for a remote task. Validate the mount and record its identity before

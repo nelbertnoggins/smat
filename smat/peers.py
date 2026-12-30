@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from pydantic import Field, ValidationError
 
+from . import tasks
 from .board import Arguments, Identifier, error, search
 from .evaluation.workspace import POLICIES, policy
 from .handoff import ContextUnavailable, Entry, kickoff
@@ -187,6 +188,8 @@ def admit(cur, row, recruiter=None, request=None):
         if config
         else "Coordinate on the shared board. Claim work, share findings and verify results. Recruit or message peers as needed. "
     )
+    if row.get("runtime", "").startswith("process:"):
+        guidance += tasks.guidance(cur, run)
     location = (
         "your assigned working directory"
         if row.get("runtime", "").startswith("process:")

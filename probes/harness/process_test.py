@@ -1,5 +1,6 @@
-"""Stage 8: two-volume application replacement and private MySQL, no internet."""
+"""Stages 8 and 9: two-volume application replacement and private MySQL, no internet."""
 
+import argparse
 import os
 import secrets
 import subprocess
@@ -25,10 +26,10 @@ def wait_for(cid, marker):
     raise RuntimeError("Did not reach " + marker)
 
 
-def run():
+def run(*, tasks=False):
     image = docker("image", "inspect", "--format", "{{.Id}}", IMAGE)
     print("Application image:", image, flush=True)
-    network = "smat-stage8-" + uuid4().hex
+    network = ("smat-stage9-" if tasks else "smat-stage8-") + uuid4().hex
     password = secrets.token_hex(32)
 
     def start(*args, **env):
@@ -70,9 +71,17 @@ def run():
             time.sleep(1)
         else:
             raise RuntimeError("MySQL not ready")
-        args = options(*stack.enter_context(mounts(None, None)))
-        args.remove("--network=none")
-        for phase in ("prepare", "replace", "finish"):
+        home, work = stack.enter_context(mounts(None, None))
+        phases = (
+            ("report", "continue", "integrate", "recover")
+            if tasks
+            else ("prepare", "replace", "finish")
+        )
+        for phase in phases:
+            if phase == "integrate":
+                work += ",readonly"
+            args = options(home, work)
+            args.remove("--network=none")
             cid = start(
                 *args,
                 "-e",
@@ -86,12 +95,14 @@ def run():
                 image,
                 "-u",
                 "-m",
-                "probes.harness.process_scenario",
+                "probes.harness.task_scenario"
+                if tasks
+                else "probes.harness.process_scenario",
                 phase,
                 SMAT_DB_PASSWORD=password,
             )
             try:
-                if phase == "prepare":
+                if phase in ("prepare", "integrate"):
                     wait_for(cid, "READY restart")
                     docker("kill", cid)
                     expected = "137"
@@ -112,4 +123,8 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--tasks", action="store_true", help="Run the Stage 9 scenarios"
+    )
+    run(tasks=parser.parse_args().tasks)

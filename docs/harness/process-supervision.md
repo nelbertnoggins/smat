@@ -59,11 +59,10 @@ writable `/tmp`, non-root UID:GID 10001:10001 and the resource/mount settings in
 [the test launcher](../../probes/harness/process_test.py). Don't use host
 networking or mount host credentials, a Docker socket or an SSH agent.
 
-For now `/work` must be a trusted local Git repository with a committed HEAD.
-Keep it read-only if possible. Each peer gets a separate shallow clone under
-`/smat-home/tasks/RUN_ID/MEMBER_ID`, retained in place even after retirement.
-The controller ignores uncommitted source edits. This is **not yet** Stage 9's
-shared task clone, integration, non-Git workspace or continuation support.
+Stage 8 originally required a committed checkout and used per-run clones.
+With [Stage 9 task workspaces](task-workspaces.md), use the current image and
+migration 008. Mount an ordinary directory, an output destination or a standalone
+Git checkout. Workspaces live under `/smat-home/tasks/TASK_ID/members/`.
 
 Example in-container commands, with a fresh disposable home:
 

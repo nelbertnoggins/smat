@@ -3,6 +3,7 @@
 from .board import Delete, Edit, Post, Search
 from .evaluation.workspace import CODING
 from .peers import SCHEMAS
+from .tasks import CONTRACTS as WORKSPACE
 from .waits import Wait, Wake
 
 CONTRACTS = {
@@ -16,6 +17,9 @@ CONTRACTS = {
 }
 MUTATIONS = {
     "push",
+    "publish",
+    "commit",
+    "integrate",
     "post",
     "edit",
     "delete",
@@ -40,3 +44,5 @@ def schemas(contracts):
 
 TOOLS = schemas(CONTRACTS)
 EVAL_TOOLS = schemas(CONTRACTS | CODING)
+
+PROCESS_TOOLS = schemas(CONTRACTS | WORKSPACE)

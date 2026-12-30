@@ -554,6 +554,8 @@ async def _supervise(controller, run, runtime, provider, recover, shutdown):
         or runtime.revision != record["revision"]
     ):
         raise ValueError("Run configuration mismatch")
+    if direct:
+        await asyncio.to_thread(runtime.bind, controller, record)
     primary = record["members"][0]["member_id"]
     check_examples = None
     if record["evaluation"]:
@@ -806,5 +808,7 @@ async def _supervise(controller, run, runtime, provider, recover, shutdown):
                 controller.stop(run, "worker_failed")
                 await drain()
                 await reconcile()
+                if direct:
+                    await asyncio.to_thread(runtime.task.repair, run)
                 controller.stopped(run)
     return controller.export(run)

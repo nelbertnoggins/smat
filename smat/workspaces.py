@@ -1,0 +1,444 @@
+"""Persistent process workspaces. SQL chooses tips; Git and report files project them."""
+
+import fcntl
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import tempfile
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import uuid4
+
+from . import tasks
+from .board import error
+from .db import transaction
+
+GIT_ENV = {
+    "PATH": "/usr/bin:/bin",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_ALLOW_PROTOCOL": "file",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_LITERAL_PATHSPECS": "1",
+    **{
+        f"GIT_{role}_{key}": val
+        for role in ("AUTHOR", "COMMITTER")
+        for key, val in [("NAME", "SMAT"), ("EMAIL", "smat@localhost")]
+    },
+}
+
+
+def git(root, *args, stdin=None, index=None, lock=None, conflict=False, raw=False):
+    env = GIT_ENV if index is None else GIT_ENV | {"GIT_INDEX_FILE": str(index)}
+    result = subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", *args],
+        check=False,
+        env=env,
+        input=stdin,
+        capture_output=True,
+        timeout=30,
+        pass_fds=() if lock is None else (lock,),
+    )
+    if conflict and result.returncode == 1:
+        return None
+    if result.returncode:
+        raise ValueError(f"Git {args[0]} failed; check the workspace and Git metadata")
+    return result.stdout.decode() if raw else result.stdout.decode().rstrip("\n")
+
+
+def identity(work, home):
+    if (
+        not work.is_dir()
+        or not home.is_dir()
+        or work.samefile(home)
+        or work.resolve().is_relative_to(home.resolve())
+        or home.resolve().is_relative_to(work.resolve())
+    ):
+        raise ValueError("Mount a separate task directory and SMAT home")
+    parts = []
+    for path in (work, home):
+        s = path.stat()
+        parts.append((s.st_dev, s.st_ino))
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def source(work, kind):
+    if kind != "git":
+        if os.path.lexists(work / ".git"):
+            raise ValueError("Workspace is now a Git checkout")
+        return kind
+    meta = work / ".git"
+    if not meta.is_dir() or meta.is_symlink():
+        raise ValueError(
+            "Mount a standalone checkout with its own .git directory, not a linked worktree"
+        )
+    return git(work, "rev-parse", "--verify", "HEAD^{commit}")
+
+
+def components(path):
+    parts = path.split("/") if path is not None else []
+    if any(
+        not p
+        or p in (".", "..")
+        or p.lower() == ".git"
+        or "\\" in p
+        or any(ord(c) < 32 for c in p)
+        for p in parts
+    ):
+        raise ValueError("Unsafe path")
+    return parts
+
+
+def read(root, path):
+    # Open each component relative to a pinned parent; never traverse symlinks,
+    # special files, other mounts or the source repository's private metadata.
+    fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        device = os.fstat(fd).st_dev
+        for part in components(path):
+            child = os.open(
+                part, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd
+            )
+            os.close(fd)
+            fd = child
+            if os.fstat(fd).st_dev != device:
+                raise ValueError("Nested mount")
+        info = os.fstat(fd)
+        if stat.S_ISDIR(info.st_mode):
+            entries = sorted(e for e in os.listdir(fd) if e.lower() != ".git")
+            return {"entries": entries[:128], "truncated": len(entries) > 128}
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 32768:
+            raise ValueError("Expected small text file")
+        return {"text": os.read(fd, 32768).decode()}
+    finally:
+        os.close(fd)
+
+
+def install(dest, content):
+    """Publish complete bytes or leave the occupant untouched, including symlinks."""
+    if not os.path.lexists(dest):
+        with tempfile.NamedTemporaryFile(dir=dest.parent) as tmp:
+            tmp.write(content)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            try:
+                os.link(tmp.name, dest)
+            except FileExistsError:
+                pass
+    if (
+        not stat.S_ISREG(dest.lstat().st_mode)
+        or dest.stat().st_size != len(content)
+        or dest.read_bytes() != content
+    ):
+        raise ValueError(
+            f"Output conflict: {dest.name}; move the existing file and retry"
+        )
+
+
+@dataclass(frozen=True)
+class Task:
+    work: Path
+    home: Path
+    id: str
+    kind: str
+    identity: str
+    source: str
+    revision: str
+    output: bool
+    previous: str | None = None
+
+    @property
+    def root(self):
+        return self.home / "tasks" / self.id
+
+    @property
+    def repo(self):
+        return self.root / "repository.git"
+
+    def member(self, member):
+        return self.root / "members" / member
+
+    @classmethod
+    def new(cls, work, home, kind="auto", output=False):
+        if kind == "auto":
+            kind = "git" if os.path.lexists(work / ".git") else "directory"
+        if kind not in ("directory", "output", "git") or (
+            kind != "git" and os.path.lexists(work / ".git")
+        ):
+            raise ValueError("Use a separate ordinary directory for inputs or outputs")
+        rev = source(work, kind)
+        task = cls(
+            work, home, uuid4().hex, kind, identity(work, home), rev, rev, output
+        )
+        task.validate()
+        task.root.mkdir(mode=0o700, parents=True)
+        (task.root / "members").mkdir()
+        (task.root / "reports").mkdir()
+        if kind == "git":
+            # Fetch only HEAD into a clean bare clone, without user remotes,
+            # index, credentials, config, hooks, alternates or hard links.
+            git(
+                task.root,
+                "init",
+                "--bare",
+                "--object-format=" + ("sha256" if len(rev) == 64 else "sha1"),
+                "-b",
+                "integration",
+                task.repo,
+            )
+            git(
+                task.repo,
+                "fetch",
+                "--depth=1",
+                "--no-tags",
+                work,
+                "HEAD:refs/heads/integration",
+            )
+            if git(task.repo, "rev-parse", "HEAD") != rev:
+                raise ValueError("Source changed during import")
+        (task.root / "identity").write_text(task.identity)
+        return task
+
+    @classmethod
+    def reopen(cls, work, home, record, *, continuing=False, output=False):
+        data = record.get("task")
+        if not data:
+            raise ValueError("No durable task for this run")
+        task = cls(
+            work,
+            home,
+            data["task_id"],
+            data["kind"],
+            data["identity_hash"],
+            data["source_revision"],
+            data["integrated"] if continuing else record["revision"],
+            output if continuing else data["allow_output"],
+            record["run_id"] if continuing else data["previous_run"],
+        )
+        task.validate()
+        if (
+            not (task.root / "identity").is_file()
+            or (task.root / "identity").read_text() != task.identity
+        ):
+            raise ValueError("Missing or mismatched task home")
+        if continuing and record["state"] != "stopped":
+            raise ValueError("Only stopped tasks can be continued")
+        return task
+
+    def validate(self):
+        if (
+            identity(self.work, self.home) != self.identity
+            or source(self.work, self.kind) != self.source
+        ):
+            raise ValueError("Workspace or source revision changed")
+        if self.output and (
+            self.kind == "git"
+            or not os.access(self.work, os.W_OK)
+            or os.statvfs(self.work).f_flag & os.ST_RDONLY
+        ):
+            raise ValueError("Output requires a writable non-Git mount")
+
+    @contextmanager
+    def locked(self):
+        with (self.root / "workspace.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield lock.fileno()
+
+    def checkout(self, member, *, restore=False):
+        path = self.member(member)
+        with self.locked() as lock:
+            self.validate()
+            if not path.exists() and not restore:
+                if self.kind == "git":
+                    git(
+                        self.repo,
+                        "worktree",
+                        "add",
+                        "-b",
+                        "peer/" + member,
+                        path,
+                        self.revision,
+                        lock=lock,
+                    )
+                else:
+                    path.mkdir(mode=0o700)
+            self.check(member)
+
+    def check(self, member):
+        path = self.member(member)
+        if not path.is_dir() or path.is_symlink():
+            raise ValueError("Missing member workspace")
+        if self.kind == "git" and (
+            not (path / ".git").is_file()
+            or git(path, "branch", "--show-current") != "peer/" + member
+            or Path(
+                git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+            )
+            != self.repo
+        ):
+            raise ValueError("Mismatched worktree")
+
+    def repair(self, run):
+        with self.locked() as lock:
+            self.project(run, lock)
+
+    def project(self, run, lock):
+        self.validate()
+        # Repair only the latest run. A historical run must never undo a
+        # continuation's branch or re-enable an old publication grant.
+        with transaction() as cur:
+            cur.execute(
+                "SELECT * FROM task_runs WHERE task_id=%s ORDER BY seq DESC LIMIT 1",
+                (self.id,),
+            )
+            t = cur.fetchone()
+            if not t or t["run_id"] != run:
+                raise ValueError("Not the latest task run")
+            cur.execute(
+                "SELECT member_id,tip FROM task_branches WHERE run_id=%s", (run,)
+            )
+            branches = cur.fetchall()
+            cur.execute(
+                "SELECT name,version,content FROM artifacts WHERE run_id=%s", (run,)
+            )
+            reports = cur.fetchall()
+        if self.kind == "git":
+            tip = t["integrated"]
+            old = git(self.repo, "rev-parse", "refs/heads/integration")
+            if old != tip:
+                git(self.repo, "merge-base", "--is-ancestor", old, tip)
+                git(
+                    self.repo,
+                    "update-ref",
+                    "refs/heads/integration",
+                    tip,
+                    old,
+                    lock=lock,
+                )
+            for row in branches:
+                member, new = row["member_id"], row["tip"]
+                self.check(member)
+                path = self.member(member)
+                old = git(path, "rev-parse", "HEAD")
+                if old != new:
+                    git(path, "merge-base", "--is-ancestor", old, new)
+                    # Refuse to overwrite unsaved work. If interrupted between
+                    # index refresh and ref update the index already matches new.
+                    if git(path, "write-tree") != git(
+                        path, "rev-parse", new + "^{tree}"
+                    ):
+                        git(path, "read-tree", "-u", "-m", old, new, lock=lock)
+                    git(path, "update-ref", "HEAD", new, old, lock=lock)
+        for row in reports:
+            file = tasks.filename(self.id, row["name"], row["version"])
+            content = row["content"].encode()
+            install(self.root / "reports" / file, content)
+            if t["allow_output"]:
+                install(self.work / file, content)
+
+    def prepare(self, member, req, tip, integrated):
+        """Prepare immutable objects only. No refs move before SQL commits."""
+        self.validate()
+        if isinstance(req, tasks.Files):
+            if self.kind == "output":
+                return error("UNAVAILABLE", "Output-only task")
+            if self.kind == "directory":
+                return {"result": read(self.work, req.path)}
+            head = integrated if req.integration else tip
+            key = head + ":" + ("/".join(components(req.path)))
+            kind = git(self.repo, "cat-file", "-t", key)
+            if kind == "tree":
+                entries = git(self.repo, "ls-tree", "--name-only", "-z", key).split(
+                    "\0"
+                )[:-1]
+                return {
+                    "result": {
+                        "head": head,
+                        "entries": entries[:128],
+                        "truncated": len(entries) > 128,
+                    }
+                }
+            if kind != "blob" or int(git(self.repo, "cat-file", "-s", key)) > 32768:
+                raise ValueError("Not a small file")
+            # cat-file never follows a symlink out of the Git tree.
+            return {
+                "result": {
+                    "head": head,
+                    "text": git(self.repo, "cat-file", "blob", key, raw=True),
+                }
+            }
+        if isinstance(req, tasks.Publish):
+            if self.output and os.path.lexists(
+                self.work / tasks.filename(self.id, req.name, req.expected_version + 1)
+            ):
+                return error("OUTPUT_CONFLICT", "Output path already exists")
+            return {"result": {}}
+        if self.kind != "git":
+            return error("UNAVAILABLE", "Requires a repository task")
+        if isinstance(req, tasks.Commit):
+            if req.expected_head != tip:
+                return error("VERSION_CONFLICT", "Read the current branch first")
+            self.check(member)
+            if git(self.member(member), "status", "--porcelain", "--ignored"):
+                return error("DIRTY", "Member workspace has outstanding local changes")
+            with tempfile.TemporaryDirectory() as tmp:
+                index = Path(tmp) / "index"
+                git(self.repo, "read-tree", tip, index=index)
+                if len({change.path for change in req.files}) != len(req.files):
+                    raise ValueError("Duplicate paths")
+                for change in req.files:
+                    path = "/".join(components(change.path))
+                    current = git(self.repo, "ls-tree", "-z", tip, "--", path)
+                    mode = current[:6] if current else "100644"
+                    if mode not in ("100644", "100755"):
+                        raise ValueError("Not a regular file")
+                    oid = git(
+                        self.repo,
+                        "hash-object",
+                        "-w",
+                        "--stdin",
+                        stdin=change.text.encode(),
+                    )
+                    git(
+                        self.repo,
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        mode,
+                        oid,
+                        path,
+                        index=index,
+                    )
+                tree = git(self.repo, "write-tree", index=index)
+            if tree == git(self.repo, "rev-parse", tip + "^{tree}"):
+                return error("NO_CHANGES", "Nothing to commit")
+            commit = git(
+                self.repo, "commit-tree", tree, "-p", tip, stdin=req.message.encode()
+            )
+            return {"result": {"commit": commit}}
+        if req.commit != tip or tip == self.revision:
+            return error("VERSION_CONFLICT", "Supply your latest commit")
+        if git(self.repo, "merge-base", integrated, tip) == tip:
+            return {"result": {"integrated": integrated}}
+        tree = git(
+            self.repo, "merge-tree", "--write-tree", integrated, tip, conflict=True
+        )
+        if tree is None:
+            return error(
+                "MERGE_CONFLICT",
+                "Both versions retained. Compare files against integration and coordinate a resolution.",
+            )
+        merged = git(
+            self.repo,
+            "commit-tree",
+            tree,
+            "-p",
+            integrated,
+            "-p",
+            tip,
+            stdin=f"Integrate peer {member}".encode(),
+        )
+        return {"result": {"integrated": merged}}

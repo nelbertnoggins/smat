@@ -30,6 +30,21 @@ def main():
     run.add_argument("--goal", required=True)
     run.add_argument("--repo", type=Path)
     run.add_argument(
+        "--workspace",
+        choices=["git", "directory", "output"],
+        help="Process input type; defaults to Git or directory detection",
+    )
+    run.add_argument(
+        "--allow-output",
+        action="store_true",
+        help="Also publish versioned reports to a non-repository /work",
+    )
+    run.add_argument(
+        "--continue-from",
+        metavar="RUN_ID",
+        help="New process run from the latest stopped run of a task",
+    )
+    run.add_argument(
         "--runtime", choices=["fake", "copilot", "process"], default="fake"
     )
     run_provider_choices = [
@@ -154,12 +169,19 @@ def main():
         else:
             provider = OpenAI(os.getenv("OPENAI_API_KEY"))
         repo = (args.repo or (Path("/work") if process else Path.cwd())).resolve()
-        revision = subprocess.check_output(
-            ["git", "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"], text=True
-        ).strip()
+        task = None
+        if not process:
+            if not recovering and (
+                args.continue_from or args.workspace or args.allow_output
+            ):
+                cli.error("Task options require --runtime process")
+            revision = subprocess.check_output(
+                ["git", "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"], text=True
+            ).strip()
         runner = supervise
         if process:
-            from .process_runtime import ProcessRuntime, run_process
+            from .process_runtime import HOME, ProcessRuntime, boundary, run_process
+            from .workspaces import Task
 
             profile = Profile(
                 os.getenv("SMAT_IMAGE_ID", ""),
@@ -167,7 +189,25 @@ def main():
                 args.model or MODEL,
                 args.confirm_rate or "",
             )
-            runtime = ProcessRuntime(repo, revision, profile, provider)
+            boundary()
+            if repo != Path("/work"):
+                cli.error("Only /work can be selected in process mode")
+            if recovering:
+                task = Task.reopen(repo, HOME, record)
+            elif args.continue_from:
+                if args.workspace:
+                    cli.error("A continuation keeps the task workspace")
+                task = Task.reopen(
+                    repo,
+                    HOME,
+                    controller.export(args.continue_from),
+                    continuing=True,
+                    output=args.allow_output,
+                )
+            else:
+                task = Task.new(repo, HOME, args.workspace or "auto", args.allow_output)
+            revision = task.revision
+            runtime = ProcessRuntime(repo, revision, profile, provider, task)
             runner = run_process
             print(
                 f"Direct Copilot: {profile.provider}, {profile.model}, {profile.rate or 'offline fixture'}; no hard inference limits",
@@ -198,6 +238,7 @@ def main():
                 initial=args.initial,
                 concurrent=args.concurrent,
                 cumulative=args.cumulative,
+                task=task,
             )
         )
         print("run_id:", rid, file=sys.stderr, flush=True)
@@ -206,6 +247,14 @@ def main():
         )
     else:
         if args.command in ("pause", "resume", "stop"):
+            if args.command == "resume" and (
+                record := controller.export(args.run_id)
+            ).get("task"):
+                from .process_runtime import HOME, boundary
+                from .workspaces import Task
+
+                boundary()
+                Task.reopen(Path("/work"), HOME, record)
             getattr(controller, args.command)(args.run_id)
         data = controller.export(args.run_id)
     if args.command == "events":
@@ -216,6 +265,8 @@ def main():
             for k, v in data.items()
             if k not in ("notes", "events", "answer", "goal", "attempts")
         }
+        if "task" in data:
+            data["task"].pop("objective", None)
     print(json.dumps(data, indent=2))
     if (
         args.command in ("run", "recover")
