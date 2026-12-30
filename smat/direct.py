@@ -2,13 +2,17 @@
 
 import re
 from dataclasses import dataclass
+from typing import Annotated
+
+from pydantic import Field, TypeAdapter, ValidationError
 
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
 
 VERSION = "1.0.129"
 PREFIX = f"process:copilot:{VERSION}:smat-only:"
 LOGIN = "copilot-login"
-LIVE_MODELS = ("gpt-6-luna", "mai-code-2-flash")
+ModelID = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")]
+MODEL_ID = TypeAdapter(ModelID)
 
 
 def is_process(runtime):
@@ -20,7 +24,6 @@ class Profile:
     image: str
     provider: str
     model: str = MODEL
-    rate: str = ""
 
     def __post_init__(self):
         if not re.fullmatch(r"sha256:[a-f0-9]{64}", self.image):
@@ -28,29 +31,32 @@ class Profile:
                 "Supply the immutable application image ID in SMAT_IMAGE_ID"
             )
         if self.provider == LOGIN:
-            if self.model not in LIVE_MODELS or not re.fullmatch(
-                r"[0-9]{1,4}(?:\.[0-9]{1,4})?x", self.rate
-            ):
+            try:
+                MODEL_ID.validate_python(self.model)
+            except ValidationError:
+                raise ValueError("Invalid Copilot model ID") from None
+            if self.model.lower() in ("auto", MODEL):
                 raise ValueError(
-                    "Select an explicit supported model and confirm its Copilot rate (e.g. 0.5x)"
+                    "Select an explicit live Copilot model, not auto or the fixture model"
                 )
-        elif (
-            self.model != MODEL
-            or self.rate
-            or self.provider
-            not in {
-                "scripted",
-                "scripted-team",
-                "scripted-retirement",
-                "scripted-wait",
-                "scripted-process",
-            }
-        ):
+        elif self.model != MODEL or self.provider not in {
+            "scripted",
+            "scripted-team",
+            "scripted-decision",
+            "scripted-retirement",
+            "scripted-wait",
+            "scripted-process",
+        }:
             raise ValueError("Unsupported direct provider or model")
 
     @property
     def name(self):
-        return PREFIX + (self.rate or "offline") + "@" + self.image
+        return (
+            PREFIX
+            + ("login" if self.provider == LOGIN else "offline")
+            + "@"
+            + self.image
+        )
 
     def environment(self, port=None):
         if self.provider == LOGIN:

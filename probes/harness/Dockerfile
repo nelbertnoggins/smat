@@ -13,6 +13,8 @@ WORKDIR /opt/smat
 COPY smat smat
 COPY third_party third_party
 COPY probes probes
+COPY SKILL.md .github/skills/smat/SKILL.md
+RUN printf '%s\n' '#!/bin/sh' 'cd /opt/smat || exit 1' 'exec python -m smat "$@"' > /usr/local/bin/smat && chmod 755 /usr/local/bin/smat
 ENV HOME=/smat-home PYTHONDONTWRITEBYTECODE=1 GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1
 USER 10001:10001
 ENTRYPOINT ["python", "-u", "-m", "probes.harness.scenario"]

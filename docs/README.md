@@ -2,7 +2,8 @@
 
 | If you want to… | Start here |
 | --- | --- |
-| Understand the proposed single-container design | [General-purpose harness](harness/README.md) · [Agensh 1.6 findings](harness/agensh-1.6.md) |
+| Start a team and use `/smat` | [Stage 11 launcher and skill](harness/stage-11-launcher-skill.md) |
+| Understand the single-container design | [General-purpose harness](harness/README.md) · [Agensh 1.6 findings](harness/agensh-1.6.md) |
 | Inspect web sources, issues or pull requests and review publication | [Stage 10 GitHub workflows](harness/stage-10-github-workflows.md) |
 | Test the disposable application container | [Stage 7 results and limits](harness/stage-7-container-probe.md) · [Run the probe](../probes/harness/README.md) |
 | Review milestones, trade-offs and acceptance checks for the shared application container | [Harness plan, stages 7–13](harness/plan.md) |

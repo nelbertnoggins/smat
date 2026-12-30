@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Thin host launcher. Requires Python 3.10+, Docker and an existing MySQL companion."""
+
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LABEL = "org.smat.launcher=11"
+
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args], text=True).strip()
+
+
+def mounts():
+    home = Path(os.environ.get("SMAT_HOME", Path.home() / ".smat")).expanduser()
+    work = Path(os.environ.get("SMAT_WORK", Path.cwd())).expanduser()
+    if home.is_symlink() or work.is_symlink():
+        raise SystemExit("Select directories, not symlinks")
+    home, work = home.resolve(), work.resolve(strict=True)
+    if (
+        not work.is_dir()
+        or home == work
+        or work in home.parents
+        or home in work.parents
+        or Path.home() in (home, work)
+        or Path.home().is_relative_to(work)
+    ):
+        raise SystemExit("Use separate dedicated home and task directories")
+    home.mkdir(mode=0o700, exist_ok=True)
+    if not home.is_dir() or home.stat().st_mode & 0o077:
+        raise SystemExit("Dedicated home must be private (0700)")
+    daemon_home, daemon_work = home, work
+    if base := os.getenv("SMAT_BIND_ROOT"):
+        # A nested Docker CLI may see a different path than its host daemon.
+        local, remote = base.split("=", 1)
+        root = Path(local).resolve(strict=True)
+        daemon_home = Path(remote) / home.relative_to(root)
+        daemon_work = Path(remote) / work.relative_to(root)
+    if any(
+        not p.is_absolute() or any(c in str(p) for c in ',"\n')
+        for p in (daemon_home, daemon_work)
+    ):
+        raise SystemExit("Unsafe Docker bind path")
+    return [
+        "--init",
+        "--read-only",
+        "--user=10001:10001",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--cpus=2",
+        "--memory=2g",
+        "--pids-limit=256",
+        "--tmpfs=/tmp:rw,size=256m,mode=1777",
+        "--mount",
+        f"type=bind,src={daemon_home},dst=/smat-home,bind-recursive=disabled",
+        "--mount",
+        f"type=bind,src={daemon_work},dst=/work,bind-recursive=disabled"
+        + ("" if os.getenv("SMAT_WORK_RW") == "1" else ",readonly"),
+    ]
+
+
+def main(argv):
+    cmd, *args = argv or ["--help"]
+    if cmd in ("-h", "--help"):
+        print(__doc__)
+        print(
+            "smat init | up | down | login copilot|github | shell | chat [--model MODEL] [--access review|edit]"
+        )
+        print(
+            "smat start [options] 'TASK' | list | status | follow | summary | steer | pause | resume | stop | continue | ..."
+        )
+        print(
+            "Defaults: $SMAT_HOME/config.toml. Use smat start --help after up. See docs/harness/stage-11-launcher-skill.md"
+        )
+        return
+    name = os.getenv("SMAT_APP", "smat-app")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]+", name):
+        raise SystemExit("Invalid SMAT_APP")
+    if cmd == "init" and args == ["--adopt-dedicated-home"]:
+        pass
+    elif cmd in ("init", "up", "down", "shell") and args:
+        raise SystemExit("Unexpected arguments")
+    if cmd in ("init", "up"):
+        if os.getenv("SMAT_NETWORK") in ("host", "bridge", "none") or ":" in os.getenv(
+            "SMAT_NETWORK", ""
+        ):
+            raise SystemExit("Use a dedicated Docker network")
+        image = docker(
+            "image",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            os.getenv("SMAT_IMAGE", "smat-harness-probe:1.0.129"),
+        )
+        options = [*mounts(), "--entrypoint", "python"]
+        if cmd == "init":
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "--network=none",
+                    *options,
+                    image,
+                    "-m",
+                    "smat.service",
+                    "init",
+                    *args,
+                ],
+                check=True,
+            )
+            return
+        for key in ("SMAT_DB_PASSWORD", "SMAT_DB_HOST", "SMAT_NETWORK"):
+            if not os.getenv(key):
+                raise SystemExit("Set " + key + " for the MySQL companion")
+        keys = [
+            "SMAT_DB_PASSWORD",
+            "SMAT_DB_HOST",
+            "SMAT_DB_PORT",
+            "SMAT_DB_NAME",
+            "SMAT_DB_USER",
+        ]
+        cid = docker(
+            "run",
+            "-d",
+            "--name",
+            name,
+            "--label",
+            LABEL,
+            "--network",
+            os.environ["SMAT_NETWORK"],
+            *options,
+            *(arg for k in keys if k in os.environ for arg in ("-e", k)),
+            "-e",
+            "SMAT_IMAGE_ID=" + image,
+            image,
+            "-u",
+            "-m",
+            "smat.service",
+        )
+        for _ in range(40):
+            if docker("inspect", "-f", "{{.State.Running}}", cid) != "true":
+                break
+            if not subprocess.call(
+                ["docker", "exec", cid, "test", "-S", "/tmp/smat-service.sock"]
+            ):
+                print(name, image)
+                return
+            time.sleep(0.25)
+        raise SystemExit(
+            "Startup failed. Inspect docker logs "
+            + name
+            + " and use smat down before retrying."
+        )
+    cid = docker(
+        "ps",
+        "-aq",
+        "--no-trunc",
+        "--filter",
+        "label=" + LABEL,
+        "--filter",
+        f"name=^/{re.escape(name)}$",
+    )
+    if not re.fullmatch("[a-f0-9]{64}", cid):
+        raise SystemExit("No matching application; run smat up")
+    if cmd == "down":
+        docker("stop", "-t", "30", cid)
+        docker("rm", cid)
+        return
+    tty = cmd in ("shell", "chat", "login")
+    if tty and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise SystemExit("Use a private interactive terminal")
+    if cmd == "login":
+        if args not in (["github"], ["copilot"]):
+            raise SystemExit("Choose copilot or github")
+        command = ["python", "-m", "probes.harness.access", *args]
+    elif cmd == "shell":
+        command = ["/bin/bash"]
+    else:
+        command = ["smat", cmd, *args]
+    os.execvp("docker", ["docker", "exec", *(["-it"] if tty else []), cid, *command])
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(str(exc)) from None

@@ -35,6 +35,7 @@ def build(archive=None):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(path, dest)
                 dest.chmod(0o644)
+        shutil.copy(ROOT / "skills/smat/SKILL.md", directory / "SKILL.md")
         package_archive(directory / "copilot.tgz", archive)
         subprocess.run(["docker", "build", "-t", IMAGE, tmp], check=True)
 

@@ -306,3 +306,42 @@ class ScriptedWait:
                 return tool_request("post", {"type": "FACT", "text": "SMAT_RESUME_OK"})
             return tool_request("retire", {})
         return chunks({"role": "assistant", "content": "SMAT_EVENT_OK"}, "stop")
+
+
+class ScriptedDecision:
+    """Offline example for the detached operator workflow. No real task solving."""
+
+    mode = "scripted-decision"
+
+    async def complete(self, data):
+        messages = data["messages"]
+        last = messages[-1]
+        if last["role"] == "user":
+            if "Operator guidance within existing scope" in last["content"]:
+                return tool_request(
+                    "report",
+                    {
+                        "category": "verification",
+                        "text": "Decision received; scripted example only.",
+                    },
+                )
+            return tool_request(
+                "report",
+                {
+                    "category": "question",
+                    "text": "Which format should the example report use?",
+                },
+            )
+        if "Operator guidance within existing scope" in json.dumps(
+            messages
+        ) and "report_id" in str(last):
+            return tool_request(
+                "publish",
+                {
+                    "name": "example.md",
+                    "text": "Offline example.",
+                    "expected_version": 0,
+                    "sources": [],
+                },
+            )
+        return chunks({"role": "assistant", "content": "End of example turn."}, "stop")

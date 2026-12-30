@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 10 web and GitHub workflows](stage-10-github-workflows.md); stages 11–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 11 CLI and skill](stage-11-launcher-skill.md); next: [Stage 11.1 autonomous workspace tools](#stage-111--autonomous-workspace-tools); stages 12–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -63,7 +63,7 @@ first release.
   or unexpected route change on resume rather than silently changing providers.
 - **Low-cost Copilot checks.** For explicitly authorized paid inference, use
   `gpt-6-luna` or `mai-code-2-flash`. Verify the exact model is offered to the
-  signed-in account and confirm its current rate before starting. Pin the
+  signed-in account and verify token pricing before starting. Pin the
   selected model for the run. If unavailable, stop rather than using `auto`
   or silently switching. Do not select `gpt-4.1` for live checks.
 - **Test each route.** Record observed token/cost data and enforceable limits
@@ -196,6 +196,8 @@ a duplicate PR. Test an issue comment that attempts to grant itself permissions.
 
 ## Stage 11 — CLI and `/smat` skill
 
+[Implemented: host launcher, detached supervision, decision workflow and offline two-chat check](stage-11-launcher-skill.md).
+
 Build a thin host `smat` launcher to select the application image and mounts,
 initialize the dedicated home, attach a terminal for login or `smat shell`, and
 forward commands to the running application. Have `smat login copilot` and
@@ -204,8 +206,9 @@ credentials. Keep the application alive independently of an attached terminal.
 
 Provide an in-container CLI for starting, following, steering, pausing, resuming,
 stopping and continuing work. Install the `/smat` skill inside the environment.
-The skill passes the explicit goal, scope, constraints and approval policy to
-the CLI. Do not forward the launcher's entire conversation. Keep the supervisor
+The skill passes a single task description to the CLI. The operator sets
+permissions and limits with dedicated-home defaults or explicit launch flags.
+Do not forward the launcher's entire conversation. Keep the supervisor
 independent of that chat. Report artifacts, verification, unresolved questions
 and any published URLs.
 
@@ -213,9 +216,123 @@ and any published URLs.
 task from the CLI and continue from a new chat. A blocked task requests a user
 decision rather than reporting success or silently escalating permissions.
 
+## Stage 11.1 — Autonomous workspace tools
+
+**Proposed, before packaging.** Give the team an outcome and the authority to
+work towards it. Peers choose the tools, division of work, order of integration
+and evidence needed to call the task complete. The controller enforces grants
+and resource limits, not a plan, a fixed team structure or a sequence of steps.
+
+### What the paper establishes
+
+[Appendix A.1–A.2](https://arxiv.org/html/2612.34628v1#A1.SS1) describes a shared
+board and direct messages, equal recruitment authority, and disabled native
+Copilot subagents. ProgramBench used an isolated **workspace per member**;
+SWE-sweep and Terminal-Bench 4.1 used **one shared workspace per team**.
+Terminal-Bench started with one member, not a permanently solo worker. Starting
+sizes and cumulative caps varied by benchmark.
+
+The [paper](https://arxiv.org/abs/2612.34628v1) explicitly describes disabling
+internet access on ProgramBench. Preventing answer lookup is a plausible
+reason, not an established general requirement. Neither a workspace layout nor
+hardware specifications tell us which commands, credentials, network routes or
+OS permissions were available. Treat those details as unknown, not evidence of
+unrestricted access or a particular sandbox. Revisit these assumptions if the
+authors release their implementation. The following are **our design choices**.
+
+### Give peers a shared place to work
+
+- For everyday collaborative tasks, target one task-owned working directory
+  where peers can see and test each other's **uncommitted** changes. Sharing the
+  board or an integration branch alone is not equivalent. Keep the operator's
+  checkout, index and unrelated files untouched. Keep sessions and inboxes private.
+- Let peers use the board and messages to coordinate edits. Detect conflicting
+  writes, preserve drafts and surface diffs rather than silently overwriting work.
+  Claims signal intent, not exclusive ownership. A peer leaving must not discard
+  another peer's changes or terminate a shared build it no longer owns.
+- Keep [per-peer worktrees](stage-9-task-workspaces.md#git-workflow) available
+  when parallel changes, dependencies or independent checks benefit from them.
+  Peers choose the task base, integration tip or a teammate's commit, exchange
+  changes, and resolve conflicts. Do not prescribe a branch per role or always
+  start from `main`. Record workspace locations, revisions and outstanding edits
+  so recovery never resets a dirty tree to the last recorded commit.
+
+### Let peers choose how to solve the task
+
+Today peers can inspect committed files, stack changes and resolve some local
+conflicts, but cannot run repository tests. **Provide general-purpose tools,
+not one controller operation per development workflow.** Within a run's grants,
+all peers should be able to:
+
+- Explore the tree, search across files, inspect diffs, patch ranges, create,
+  rename and remove task files. Support non-Git tasks and generated artifacts.
+- Run ordinary commands, scripts, compilers, linters and test runners with a
+  selectable working directory, bounded output, exit status and cancellation.
+  Support task-local dependencies and background jobs where authorized. Let a
+  peer reproduce a failure, change its approach and rerun checks without asking
+  the operator to approve each command.
+- Use Git to inspect history, compare revisions, branch, merge and resolve
+  conflicts. Reconcile native changes with the controller's durable Git state
+  before integration or recovery. Allow fetching an updated authorized base
+  without implicitly changing a pinned review target or reusing an old approval.
+- Consult documentation, issues, PRs and CI through permitted network routes.
+  Return a local patch, report or proposed PR with actual verification evidence.
+  Distinguish a test run from a proposed test; invalidate earlier results when
+  the tested tree changes. Keep recruitment through `recruit`, not native
+  subagents or a hidden hierarchy of harnesses.
+
+### Authorize capabilities once, enforce them at execution
+
+1. Extend [launcher defaults](stage-11-launcher-skill.md#configure-launcher-defaults)
+   with independently selectable workspace, execution and network permissions.
+   Show the effective grants and limits before launch. An explicit `--access
+   review` must prevent edits to the reviewed tree even through a shell. Testing
+   a disposable copy requires execution permission; `edit` alone does not grant
+   execution, network access or publication. Keep offline evaluation with fixed
+   inputs and no external lookup separately reproducible, not mandatory for
+   ordinary work.
+2. **Prove the execution boundary before enabling commands.** A shell in the
+   current signed-in, same-UID application can bypass tool restrictions. Test
+   a task-scoped execution environment with only granted files, disposable
+   scratch space and tools. Keep controller state, sessions, database and login
+   credentials, host mounts and Docker control outside it. Check subprocesses,
+   build hooks and dependency installers against the same rules. If the single
+   container cannot enforce a requested profile, use an explicitly selected
+   isolated runner or refuse execution. Never fall back to the operator shell.
+3. Track job ownership, resource use, timeouts and cleanup across pause, stop,
+   retirement and restart. Reconcile interrupted commands before retrying. Test
+   whether the current 120-second default and 300-second ceiling allow a real
+   build and repair cycle; support configurable longer runs before claiming
+   unattended completion. Keep [Stage 10](stage-10-github-workflows.md) approval
+   checks outside the execution environment. Ask only for missing authority or
+   a genuinely blocking decision, not for routine planning or role assignments.
+
+### Exit criterion
+
+Give one starting peer a repository, an authorized issue and this instruction:
+
+> Implement issue #123, verify the changes and prepare a pull request.
+
+Use a realistic fixture with a reproducible failing test and overlapping work.
+Do **not** supply a plan, preassign a tester, script the agents' decisions or
+require a particular team size. Demonstrate that the team organizes the work,
+implements the fix, runs and interprets real tests, resolves integration problems
+and verifies the final tree without operator direction. Return a reviewable diff,
+proposed PR title and body, tested revision, commands, results and any remaining
+limitations. Preparing the PR must not publish it.
+
+Test the mechanics separately with deterministic fixtures: a peer tests another's
+uncommitted edit, peers integrate dependent branches and resolve a conflict,
+a restart preserves work, and denied commands or network access cannot expand
+grants. Confirm offline evaluation stays offline and the operator checkout is
+unchanged. A scripted tool demonstration alone does not establish self-management;
+record a model-driven run and its interventions separately, with explicit opt-in
+for any paid inference.
+
 ## Stage 12 — Package, install and operate the application
 
-Ship a versioned application image, a user-local launcher and a Compose example.
+Package the execution profiles verified in Stage 11.1. Ship a versioned
+application image, a user-local launcher and a Compose example.
 Keep the database in a separate service on a private network with a persistent
 volume, or connect to an existing server. Never install a database daemon inside
 the application image. Document mount permissions for the host UID/GID, sensitive

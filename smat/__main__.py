@@ -6,10 +6,13 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+from . import operator, service
 from .controller import Controller, Fenced
 from .db import migrate
+from .defaults import Defaults
 from .direct import LOGIN, Profile, is_process
 from .gateway import (
     MODEL,
@@ -26,26 +29,94 @@ def main():
     cli = argparse.ArgumentParser(prog="python -m smat", description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate")
-    run = commands.add_parser("run", help="Run a bounded foreground team")
-    run.add_argument("--goal", required=True)
+    run = commands.add_parser(
+        "run", help="Run a foreground team without launcher defaults"
+    )
+    launch = commands.add_parser(
+        "start",
+        aliases=["continue"],
+        help="Start or continue a detached task",
+        description="Describe the task in one argument. Flags override /smat-home/config.toml for this launch.",
+    )
+    launch.add_argument("--provider", choices=["scripted", "scripted-decision", LOGIN])
+    launch.set_defaults(repo=None, max_calls=None, max_tokens=None, max_microusd=None)
+    run.set_defaults(approval=None)
+    for cmd in ("summary", "follow", "steer"):
+        sub = commands.add_parser(cmd)
+        sub.add_argument("run_id")
+        if cmd == "steer":
+            sub.add_argument("--text", required=True)
+            sub.add_argument("--question")
+    commands.add_parser("list", help="Most recent task run IDs")
+    chat = commands.add_parser(
+        "chat", help="Start an interactive Copilot launcher with /smat"
+    )
+    for cmd in (launch, chat):
+        cmd.add_argument(
+            "--approval",
+            choices=["never", "manual"],
+            help="Allow separate manual publication proposals (default: never)",
+        )
+    for cmd in (run, launch, chat):
+        cmd.add_argument(
+            "--access",
+            choices=["review", "edit"],
+            help="Override repository access; edit permits local commits only",
+        )
+        cmd.add_argument(
+            "--seconds", type=int, help="Wall-clock deadline in seconds (1–300)"
+        )
+        cmd.add_argument("--initial", type=int, help="Number of peers to start")
+        cmd.add_argument(
+            "--concurrent",
+            type=int,
+            help="Maximum simultaneous workers, including initial peers",
+        )
+        cmd.add_argument(
+            "--cumulative",
+            type=int,
+            help="Maximum total peers admitted, including retired peers",
+        )
+
+    run.set_defaults(
+        initial=1, concurrent=1, cumulative=1, seconds=120, provider="scripted"
+    )
     run.add_argument("--repo", type=Path)
-    run.add_argument(
-        "--github",
-        metavar="URL",
-        help="Snapshot this github.com issue or PR and fetch its pinned tree; defaults to review",
-    )
-    run.add_argument(
-        "--web",
-        action="append",
-        default=[],
-        metavar="URL",
-        help="Snapshot this exact public HTTPS source (up to eight)",
-    )
-    run.add_argument(
-        "--access",
-        choices=["review", "edit"],
-        help="Repository access for this run; edit permits local commits only",
-    )
+    for cmd in (run, launch):
+        cmd.add_argument(
+            "description",
+            metavar="TASK",
+            nargs="?",
+            help="Describe the outcome and any instructions in one string",
+        )
+        cmd.add_argument("--goal", help=argparse.SUPPRESS)
+        cmd.add_argument(
+            "--github",
+            metavar="URL",
+            help="Snapshot this github.com issue or PR and fetch its pinned tree; defaults to review",
+        )
+        cmd.add_argument(
+            "--web",
+            action="append",
+            default=[],
+            metavar="URL",
+            help="Snapshot this exact public HTTPS source (up to eight)",
+        )
+        cmd.add_argument(
+            "--workspace",
+            choices=["git", "directory", "output"],
+            help="Process input type; defaults to Git or directory detection",
+        )
+        cmd.add_argument(
+            "--allow-output",
+            action="store_true",
+            help="Also publish versioned reports to a non-repository /work",
+        )
+        cmd.add_argument(
+            "--continue-from",
+            metavar="RUN_ID",
+            help="New process run from the latest stopped run of a task",
+        )
     commands.add_parser(
         "review",
         help="Show a stopped GitHub run, local diff and proposed actions without network access",
@@ -60,26 +131,12 @@ def main():
         "--digest", required=True, help="Exact action digest from review"
     )
     run.add_argument(
-        "--workspace",
-        choices=["git", "directory", "output"],
-        help="Process input type; defaults to Git or directory detection",
-    )
-    run.add_argument(
-        "--allow-output",
-        action="store_true",
-        help="Also publish versioned reports to a non-repository /work",
-    )
-    run.add_argument(
-        "--continue-from",
-        metavar="RUN_ID",
-        help="New process run from the latest stopped run of a task",
-    )
-    run.add_argument(
         "--runtime", choices=["fake", "copilot", "process"], default="fake"
     )
     run_provider_choices = [
         "scripted",
         "scripted-team",
+        "scripted-decision",
         "scripted-retirement",
         "scripted-wait",
         "openai",
@@ -88,9 +145,7 @@ def main():
     run.add_argument(
         "--provider",
         choices=run_provider_choices,
-        default="scripted",
     )
-    run.add_argument("--seconds", type=int, default=120)
     run.add_argument("--max-calls", type=int)
     run.add_argument(
         "--max-tokens",
@@ -102,9 +157,6 @@ def main():
         type=int,
         help="Total modeled cost in millionths of a US dollar",
     )
-    run.add_argument("--initial", type=int, default=1)
-    run.add_argument("--concurrent", type=int, default=1)
-    run.add_argument("--cumulative", type=int, default=1)
     recovery = commands.add_parser(
         "recover", help="Reconcile an interrupted foreground run"
     )
@@ -115,16 +167,65 @@ def main():
         required=True,
         choices=[*run_provider_choices, "scripted-evaluation"],
     )
-    for cmd in (run, recovery):
+    for cmd in (run, launch, recovery, chat):
         cmd.add_argument("--model", help="Explicit Copilot subscription model")
-        cmd.add_argument(
-            "--confirm-rate",
-            help="Opt in to paid inference at this exact Copilot multiplier",
-        )
     for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
+    background = args.command in ("start", "continue")
+    if background or args.command == "run":
+        if (args.goal is None) == (args.description is None):
+            cli.error("Supply one task description")
+        if args.description is not None:
+            args.goal = args.description
+        if not args.goal.strip() or len(args.goal) > 8192:
+            cli.error("Specify a nonblank task of at most 8192 characters")
+    if background or args.command == "chat":
+        settings = Defaults.load().resolve(args)
+        if args.command == "chat":
+            from .skill import chat
+
+            chat(settings)
+            return
+        if args.command == "continue" and not args.continue_from:
+            cli.error("Use --continue-from RUN_ID")
+        vars(args).update(settings.model_dump())
+        args.runtime = "process"
+        args.command = "run"
+        service.request("ready")
     controller = Controller()
+    if args.command == "list":
+        from .db import transaction
+
+        with transaction() as cur:
+            cur.execute(
+                "SELECT task_id,run_id,state,stop_reason,created_ms FROM task_runs JOIN runs USING(run_id) ORDER BY seq DESC LIMIT 30"
+            )
+            print(json.dumps(cur.fetchall()))
+        return
+    if args.command == "steer":
+        print(
+            json.dumps(
+                operator.steer(controller, args.run_id, args.text, args.question)
+            )
+        )
+        return
+    if args.command in ("summary", "follow"):
+        previous = None
+        while True:
+            report = operator.summary(controller.export(args.run_id))
+            if report != previous:
+                print(json.dumps(report), flush=True)
+            if args.command != "follow" or report["state"] == "stopped":
+                return
+            if not service.request("alive", args.run_id):
+                if controller.export(args.run_id)["state"] == "stopped":
+                    continue
+                raise ValueError(
+                    "No attached supervisor; inspect the run and recover explicitly"
+                )
+            previous = report
+            time.sleep(1)
     if args.command == "migrate":
         migrate()
         return
@@ -159,12 +260,10 @@ def main():
             args.seconds = (record["deadline_ms"] - record["created_ms"]) // 1000
         process = args.runtime == "process"
         if args.provider == LOGIN:
-            if not process or not args.model or not args.confirm_rate:
-                cli.error(
-                    "copilot-login requires process mode, --model and --confirm-rate"
-                )
-        elif args.model or args.confirm_rate:
-            cli.error("Model and rate overrides require copilot-login")
+            if not process or not args.model:
+                cli.error("copilot-login requires process mode and an explicit model")
+        elif args.model is not None:
+            cli.error("Model overrides require copilot-login")
         if not process and args.max_calls is None:
             args.max_calls = 8
         if args.provider == "openai" and args.runtime != "copilot":
@@ -177,6 +276,12 @@ def main():
             from .evaluation.script import Script
 
             provider = Script(**record["evaluation"])
+        elif args.provider == "scripted-decision":
+            if not process:
+                cli.error("scripted-decision requires process mode")
+            from .gateway import ScriptedDecision
+
+            provider = ScriptedDecision()
         elif args.provider == "scripted-team":
             if (
                 args.initial != 1
@@ -236,7 +341,6 @@ def main():
                 os.getenv("SMAT_IMAGE_ID", ""),
                 args.provider,
                 args.model or MODEL,
-                args.confirm_rate or "",
             )
             boundary()
             if repo != Path("/work"):
@@ -286,7 +390,7 @@ def main():
             runtime = ProcessRuntime(repo, revision, profile, provider, task)
             runner = run_process
             print(
-                f"Direct Copilot: {profile.provider}, {profile.model}, {profile.rate or 'offline fixture'}; no hard inference limits",
+                f"Direct Copilot: {profile.provider}, {profile.model}; no hard inference limits",
                 file=sys.stderr,
                 flush=True,
             )
@@ -315,9 +419,34 @@ def main():
                 concurrent=args.concurrent,
                 cumulative=args.cumulative,
                 task=task,
+                approval=args.approval,
             )
         )
         print("run_id:", rid, file=sys.stderr, flush=True)
+        if background:
+            try:
+                started = service.request("start", rid, profile)
+            except ValueError:
+                raise ValueError(
+                    f"Run {rid} persisted. Check status before recovering; do not resubmit."
+                ) from None
+            if not started:
+                raise ValueError(
+                    "Could not start supervisor; inspect the run ID before retrying"
+                )
+            print(
+                json.dumps(
+                    {
+                        "task_id": task.id,
+                        "run_id": rid,
+                        "provider": profile.provider,
+                        "access": task.access,
+                        "approval": args.approval,
+                        "model": profile.model,
+                    }
+                )
+            )
+            return
         data = asyncio.run(
             runner(controller, rid, runtime, provider, recover=recovering)
         )

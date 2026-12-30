@@ -1,6 +1,6 @@
 # SMAT: a self-managing team in one application container
 
-**Experimental: [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
+**Experimental: [Stage 11 CLI and skill](stage-11-launcher-skill.md) · [Stage 10 web and GitHub workflows](stage-10-github-workflows.md) · [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
 [Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
 
 Run the controller, supervisor, agent harnesses and tools together in **one SMAT
@@ -15,32 +15,40 @@ limits and authorizes external actions; no central planner assigns roles. A
 report, a review and a GitHub issue are all ordinary tasks. No benchmark, Git
 repository or fixed team size is required.
 
-## Intended experience
+**Next: [Stage 11.1 — Autonomous workspace tools](plan.md#stage-111--autonomous-workspace-tools).**
+The proposal adds a shared working directory and permission-controlled command
+execution so peers can build, test and revise each other's work. Today peers
+can integrate local commits but cannot execute repository tests.
 
-These commands illustrate a proposed interface, not installation instructions:
+## Use the launcher
+
+Follow the [Stage 11 setup and offline walkthrough](stage-11-launcher-skill.md)
+to build the image and configure the dedicated home, work directory and MySQL.
+Then try the decision workflow without an account:
 
 ```sh
 smat init
-smat login copilot
-smat login github
-smat run 'Investigate issue #123 in owner/repo and prepare a fix for review.'
-smat status
-smat shell
+smat up
+smat start --provider scripted-decision 'Produce a local report without network access.'
+smat follow RUN_ID
+smat steer RUN_ID --question REPORT_ID --text 'Use Markdown'
+smat summary RUN_ID
 ```
 
-A thin host launcher selects the home and workspace, starts or attaches to the
-application container and forwards operator commands. Inside an interactive
-Copilot session the same operation could start from a skill:
+For live work, use a network with outbound access and sign in separately
+with `smat login copilot` and, for GitHub tasks, `smat login github`. With
+explicit spend approval, [configure the provider, model and defaults](stage-11-launcher-skill.md#configure-launcher-defaults)
+in `$SMAT_HOME/config.toml`. Then run `smat start 'Review the README.'` or use
+`smat chat --access review` and the bundled skill:
 
 ```text
-/smat Research the available Python web frameworks for this project.
-      Check current upstream documentation and write a report with sources.
+/smat Summarize the README and cite sections.
 ```
 
-The skill submits the request, not the whole chat. The team keeps working if
-the launching chat disconnects. The operator can inspect agents and the board,
-pause, resume or stop a run, and continue a task later. Return the artifacts,
-checks performed, published URLs and unresolved questions.
+The skill submits a task description, not the whole chat. The team keeps working after
+disconnect. The operator can inspect peers, pause, steer, resume or stop a run,
+and continue a task from another chat. The operator sets access and limits, not the model. Use the CLI for web inputs
+and publication approvals.
 
 ## Architecture
 

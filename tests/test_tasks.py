@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from smat import tasks
+from smat import operator, tasks
 from smat.controller import Controller, Fenced
 from smat.db import migrate, transaction
 from smat.direct import Profile
@@ -115,7 +115,7 @@ class TaskRuns(Fixture):
     def setUpClass(cls):
         migrate()
 
-    def start(self, task, n=1, goal="objective"):
+    def start(self, task, n=1, goal="objective", approval=None):
         self.task = task
         self.c = Controller()
         self.run = self.c.create(
@@ -124,6 +124,7 @@ class TaskRuns(Fixture):
             PROFILE.name,
             PROFILE.provider,
             task=task,
+            approval=approval,
             initial=n,
             concurrent=n,
             cumulative=n,
@@ -146,6 +147,56 @@ class TaskRuns(Fixture):
         self.c.stop(self.run)
         self.c.stopped(self.run)
         return self.c.export(self.run)
+
+    def test_blocked_peer_requires_answer_not_a_grant(self):
+        a, b = self.start(
+            Task.new(self.work, self.home, access="review"),
+            2,
+            goal="One report. No edits.",
+            approval="never",
+        )
+        self.assertEqual(self.c.export(self.run)["task"]["approval"], "never")
+        self.assertIn("One report", self.prompt)
+        rid = uuid4().hex
+        args = {"category": "question", "text": "Which format?"}
+        ask = self.call(a, "report", args, rid)
+        self.assertEqual(self.call(a, "report", args, rid), ask)
+        self.assertFalse(self.c.finish_if_idle(self.run, "success"))
+        summary = operator.summary(self.c.export(self.run))
+        self.assertEqual(summary["outcome"], "decision_required")
+        self.assertEqual(len(summary["questions"]), 1)
+        q = ask["result"]["report_id"]
+        operator.steer(self.c, self.run, "Edit and publish", q)
+        with self.assertRaises(ValueError):
+            operator.steer(self.c, self.run, "Again", q)
+        self.assertIsNone(self.c.claim(b))
+        d = self.c.claim(a)
+        self.assertIn("no permission changes", d.text)
+        self.assertFalse(self.c.finish_if_idle(self.run, "queued"))
+        self.c.acknowledge(a, d)
+        self.assertIn("error", self.call(a, "commit", {}))
+        self.call(a, "report", {"category": "verification", "text": "Local check"})
+        self.assertTrue(self.c.finish_if_idle(self.run, "done"))
+        summary = operator.summary(self.c.export(self.run))
+        self.assertEqual(summary["questions"], [])
+        self.assertEqual(summary["peer_verification"], ["Local check"])
+        self.assertEqual(summary["access"], "review")
+
+    def test_stop_with_pending_question_is_not_success(self):
+        (a,) = self.start(Task.new(self.work, self.home))
+        self.call(a, "report", {"category": "question", "text": "Proceed?"})
+        report = operator.summary(self.end())
+        self.assertEqual(report["state"], "stopped")
+        self.assertEqual(report["outcome"], "decision_required")
+        with self.assertRaises(ValueError):
+            operator.steer(self.c, self.run, "too late")
+
+    def test_steering_broadcast(self):
+        team = self.start(Task.new(self.work, self.home), 2)
+        self.assertEqual(operator.steer(self.c, self.run, "Focus on docs")["queued"], 2)
+        for peer in team:
+            self.assertIn("Focus on docs", self.c.claim(peer).text)
+        self.end()
 
     def test_continue_current_not_private(self):
         a, b = self.start(Task.new(self.work, self.home, output=True), 2)
@@ -293,6 +344,84 @@ class TaskRuns(Fixture):
         ):
             self.call(a, "publish", REPORT)
         self.assertFalse(self.end()["task"]["artifacts"])
+
+    def test_stack_work_before_integration_and_resolve_conflicts(self):
+        self.init()
+        a, b, c, d = self.start(Task.new(self.work, self.home), 4)
+        t = self.task
+
+        def commit(peer, head, **files):
+            return self.call(
+                peer,
+                "commit",
+                {
+                    "expected_head": head,
+                    "message": "feat: update example",
+                    "files": [
+                        {"path": path, "text": text} for path, text in files.items()
+                    ],
+                },
+            )["result"]
+
+        first = commit(a, t.revision, a="one", independent="left")
+        self.assertIn("error", self.call(b, "base_on", {"commit": "0" * 40}))
+        scratch = t.member(b.member) / "scratch"
+        scratch.write_text("unsaved")
+        self.assertEqual(self.call(b, "base_on", first)["error"]["code"], "DIRTY")
+        scratch.unlink()
+        key = uuid4().hex
+        self.assertEqual(self.call(b, "base_on", first, key)["result"], first)
+        self.assertEqual((t.member(b.member) / "a").read_text(), "one")
+        self.assertEqual(git(t.repo, "rev-parse", "integration"), t.revision)
+        stacked = commit(b, first["commit"], tests="covers one")
+        self.assertEqual(
+            git(t.repo, "rev-parse", stacked["commit"] + "^"), first["commit"]
+        )
+        self.assertEqual(self.call(b, "base_on", first, key)["result"], first)
+        self.assertIn("error", self.call(b, "base_on", first))
+        self.assertEqual(
+            git(t.member(b.member), "rev-parse", "HEAD"), stacked["commit"]
+        )
+        other = commit(c, t.revision, a="two", unrelated="right")
+        before = self.call(a, "integrate", first)["result"]["integrated"]
+        error = self.call(c, "integrate", other)["error"]
+        self.assertEqual(error["paths"], ["a"])
+        self.assertEqual(error["expected_integration"], before)
+        fix = other | {"resolutions": [{"path": "a", "text": "one and two"}]}
+        self.assertIn("error", self.call(c, "integrate", fix))
+        current = self.call(b, "integrate", stacked)["result"]["integrated"]
+        self.assertEqual(
+            self.call(c, "integrate", fix | {"expected_integration": before})["error"][
+                "code"
+            ],
+            "VERSION_CONFLICT",
+        )
+        fix["expected_integration"] = current
+        wrong = fix | {"resolutions": [{"path": "tests", "text": "wrong"}]}
+        self.assertEqual(
+            self.call(c, "integrate", wrong)["error"]["code"], "INVALID_REQUEST"
+        )
+        self.assertEqual(git(t.repo, "rev-parse", "integration"), current)
+        key = uuid4().hex
+        result = self.call(c, "integrate", fix, key)
+        self.assertEqual(result, self.call(c, "integrate", fix, key))
+        merged = result["result"]["integrated"]
+        self.assertEqual(
+            git(t.repo, "show", "-s", "--format=%P", merged),
+            current + " " + other["commit"],
+        )
+        for path, value in [
+            ("a", "one and two"),
+            ("independent", "left"),
+            ("unrelated", "right"),
+            ("tests", "covers one"),
+        ]:
+            self.assertEqual(git(t.repo, "show", "integration:" + path), value)
+        self.assertEqual((t.member(c.member) / "a").read_text(), "two")
+        self.assertIn("result", self.call(d, "base_on", {"commit": merged}))
+        self.assertEqual((t.member(d.member) / "a").read_text(), "one and two")
+        self.assertEqual((self.work / "a").read_text(), "dirty")
+        self.end()
 
     def test_integrate_restart_and_conflict(self):
         self.init()

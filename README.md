@@ -22,6 +22,12 @@ The paper proposes a team model in which every member has equal authority to:
 Its central idea is that collective intelligence emerges when organizing the
 team becomes as collective as doing the work.
 
+## Try the harness
+
+[Start with the Stage 11 CLI and `/smat` guide](docs/harness/stage-11-launcher-skill.md).
+The offline walkthrough needs Docker but no model account. A task keeps running
+when its launcher chat or terminal closes.
+
 ## Project Goals
 
 This repository is a space to experiment with:
@@ -51,7 +57,8 @@ real Copilot peers with durable leases inside that container.
 local Git integration and fresh teams continuing an existing task.
 [Stage 10 web and GitHub workflows](docs/harness/stage-10-github-workflows.md)
 add operator-selected sources, review-only GitHub tasks and separately approved
-branch and draft PR creation. The `/smat` skill is still planned.
+branch and draft PR creation. The [Stage 11 launcher and skill](docs/harness/stage-11-launcher-skill.md#configure-launcher-defaults)
+accept one task description and operator-configured defaults.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/stage-1-single-worker.md) for the MySQL-backed
