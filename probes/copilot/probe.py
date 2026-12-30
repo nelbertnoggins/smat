@@ -47,7 +47,10 @@ class Acp:
         self.process.stdin.write((json.dumps(message) + "\n").encode())
         await self.process.stdin.drain()
 
-    async def call(self, method, params, *, cancel_at_marker=False):
+    async def request(self, msg):
+        raise RuntimeError(f"Unexpected ACP request: {msg['method']}")
+
+    async def call(self, method, params, *, cancel_at_marker=None):
         self.seq += 1
         self.updates.clear()
         async with asyncio.timeout(30):
@@ -55,19 +58,21 @@ class Acp:
             while line := await self.process.stdout.readline():
                 msg = json.loads(line)
                 if "method" in msg:
-                    check("id" not in msg, f"Unexpected ACP request: {msg['method']}")
+                    if "id" in msg:
+                        await self.request(msg)
+                        continue
                     if msg["method"] == "session/update":
                         update = msg["params"]["update"]
                         self.updates.append(update)
                         if (
                             cancel_at_marker
-                            and update.get("toolCallId") == "call_marker"
+                            and update.get("toolCallId") == cancel_at_marker
                             and update.get("status") == "completed"
                         ):
                             await self.send(
                                 "session/cancel", {"sessionId": params["sessionId"]}
                             )
-                            cancel_at_marker = False
+                            cancel_at_marker = None
                     continue
                 check(msg["id"] == self.seq, "Mismatched ACP response")
                 check("result" in msg, f"{method}: {msg.get('error')}")
@@ -79,7 +84,7 @@ class Acp:
         result = await self.call(
             "session/prompt",
             {"sessionId": self.sid, "prompt": [{"type": "text", "text": text}]},
-            cancel_at_marker=suspend,
+            cancel_at_marker="call_marker" if suspend else None,
         )
         check(
             result["stopReason"] == ("cancelled" if suspend else "end_turn"),

@@ -1,6 +1,6 @@
 # SMAT: a self-managing team in one application container
 
-**Recommended deployment, not yet implemented.** [Implementation plan](plan.md) ·
+**Recommended deployment; [Stage 7 proof of concept](container-probe.md), not a production runtime.** [Implementation plan](plan.md) ·
 [Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
 
 Run the controller, supervisor, agent harnesses and tools together in **one SMAT

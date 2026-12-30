@@ -3,6 +3,7 @@
 | If you want to… | Start here |
 | --- | --- |
 | Understand the proposed single-container design | [General-purpose harness](harness/README.md) · [Agensh 1.6 findings](harness/agensh-1.6.md) |
+| Test the disposable application container | [Stage 7 results and limits](harness/container-probe.md) · [Run the probe](../probes/harness/README.md) |
 | Review milestones, trade-offs and acceptance checks for the shared application container | [Harness plan, stages 7–13](harness/plan.md) |
 | Compare planned harness and model provider choices | [Provider profiles](harness/plan.md#provider-choice-applies-to-every-harness) · [OpenCode and other candidates](harness/plan.md#stage-13--opencode-first-then-other-harness-candidates) |
 | Assess replacing MySQL | [PostgreSQL port and acceptance checks](harness/plan.md#postgresql-as-a-replacement-for-mysql) |

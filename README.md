@@ -43,7 +43,9 @@ The [new plan](docs/harness/plan.md) puts the team in one application container
 with persistent `/smat-home` and `/work` mounts. Give the team an objective,
 from researching a question to resolving a GitHub issue, without prescribing
 its size or roles.
-The shared container and `/smat` skill are proposed, not yet implemented.
+The [Stage 7 container probe](docs/harness/container-probe.md) demonstrates
+concurrent Copilot sessions and cold recovery with scripted inference.
+The process supervisor and `/smat` skill are not yet available.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/single-worker.md) for the MySQL-backed
