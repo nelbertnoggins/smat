@@ -36,43 +36,21 @@ This repository is a space to experiment with:
 The platform is in an early experimental stage. Its architecture and APIs will
 evolve as the project develops.
 
-## Platform Plan
+## Documentation and status
 
-The [SMAT platform plan](docs/platform-plan.md) describes a new runtime for
-GitHub Copilot CLI on a single Linux host, with dynamic member containers and
-selective reuse of Agensh’s board and message delivery components. It covers
-the eight agent operations, recovery rules, and prototype acceptance tests.
+**Next: [General-purpose, self-managing harness](docs/harness/README.md).**
+The [new plan](docs/harness/plan.md) puts the team in one application container
+with persistent `/smat-home` and `/work` mounts. Give the team an objective,
+from researching a question to resolving a GitHub issue, without prescribing
+its size or roles.
+The shared container and `/smat` skill are proposed, not yet implemented.
 
-## Run a team
-
-[Stage 1 setup and checks](docs/single-worker.md) cover MySQL migrations, the
-local operator CLI, a fake runtime and a network-isolated Copilot CLI worker.
-One member can post and search notes, stop and export a result. The default
-scripted provider needs no credentials.
-
-[Stage 2: equal peers](docs/equal-peers.md) adds dynamic recruitment, fresh or
-copied handoffs, private messaging and delivery receipts. Run the three-peer
-check using the fake runtime or three isolated Copilot CLI sessions.
-
-[Stage 3: mutable board and retirement](docs/board-retirement.md) adds versioned
-peer edits and deletes, self-retirement, automatic claim release and private
-workspace archives. The offline demo runs two peers through retirement.
-
-[Stage 4: suspend and resume](docs/suspend-resume.md) adds timed waits, peer
-wakes, private session checkpoints and restart recovery at a wait boundary.
-The offline demo restores a waiting peer in a replacement container and
-checks delivery of its queued private message.
-
-[Stage 5: runtime hardening](docs/runtime-hardening.md) adds operator pause and
-resume, recovery after controller crashes, run-wide token and cost reservations,
-urgent private notices and per-member operational views. Run
-`python -m smat migrate` before using the new controls.
-
-[Stage 6: evaluation](docs/evaluation.md) compares independent attempts, fixed
-peers, dynamic peers with an append-only board and full SMAT on two small coding
-tasks. `python -m smat.evaluation /tmp/smat-matrix` runs the offline matrix with
-real Copilot CLI workers after migration. The [recorded results](docs/evaluation-results.md)
-exercise coordination and artifact grading, not live model quality.
+**Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
+Follow the [setup guide](docs/isolated/single-worker.md) for the MySQL-backed
+controller, fake runtime or network-isolated Copilot workers. The default
+[scripted provider](docs/isolated/llm-providers.md) needs no credentials.
+[Evaluation](docs/isolated/evaluation.md) is an optional test of coordination
+and artifact delivery, not the goal of the harness.
 
 ## Run the compatibility checks
 
@@ -106,3 +84,60 @@ python3 -m probes.copilot.probe
 
 This repository is maintained by `nelbertnoggins` as a personal experiment.
 Issues and pull requests are disabled.
+
+## Development
+
+This project is being developed with assistance from [Freehand](https://github.com/microsoft/FreeHand)
+using its [GitHub Copilot adapter](https://github.com/microsoft/FreeHand/blob/main/docs/copilot.md).
+Freehand is a development tool, not a SMAT runtime dependency. Running Freehand
+as a [SMAT worker](docs/harness/plan.md#freehand-investigation) is a separate proposal.
+
+## Citations
+
+### SMAT
+
+The [SMAT paper](https://arxiv.org/abs/2612.34628v1) defines the self-managing
+team model and the peer operations that guide this project.
+
+```bibtex
+@misc{zhang2026selfmanagingagentteamsachieve,
+      title={Self-Managing Agent Teams Achieve Collective Intelligence},
+      author={Xinglang Zhang and Hang Li and Donglin Bai and Yiqiu Guo and Xueting Han and Jing Bai},
+      year={2026},
+      eprint={2612.34628},
+      archivePrefix={arXiv},
+      primaryClass={cs.AI},
+      url={https://arxiv.org/abs/2612.34628},
+}
+```
+
+### Agensh
+
+This project adapts [board search and delivery receipts](third_party/agensh/README.md)
+from [Microsoft Agensh](https://github.com/microsoft/Agensh#citation).
+
+```bibtex
+@article{zhan2026agensh,
+  title   = {Agensh: Scaling Organizational Intelligence to 1,024 Agents},
+  author  = {Zhan, Zhihao and Song, Ting and Dong, Li and Huang, Shaohan and Lian, Jianxun and Xia, Yan and Wei, Furu},
+  journal = {arXiv preprint arXiv:2609.26781},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2609.26781}
+}
+```
+
+### Freehand
+
+[Freehand: The Bitter Lesson Comes to Agent Harnesses](https://arxiv.org/abs/2612.02442v2)
+describes the agent harness used during development.
+
+```bibtex
+@article{zeng2026freehand,
+  title  = {Freehand: The Bitter Lesson Comes to Agent Harnesses},
+  author = {Zeng, Zezi and Zhao, Yuke and Tian, Muzhao and Yang, Yifan and Dai, Qi and Liu, Bei and Qiu, Kai
+            and Luo, Zhaoxin and Li, Ji and Fu, Rao and Castro, Carlos and Fu, Shengyu and Zhuang, Bohan
+            and Zhu, Jihua and Luo, Chong},
+  journal = {arXiv preprint arXiv:2612.02442},
+  year   = {2026}
+}
+```

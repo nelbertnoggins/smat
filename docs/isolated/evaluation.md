@@ -45,7 +45,7 @@ hidden tests. There is no model effort setting for this adapter.
 
 ## What is held constant
 
-The [fixtures](../smat/evaluation/tasks.py) produce deterministic Git commits:
+The [fixtures](../../smat/evaluation/tasks.py) produce deterministic Git commits:
 `parallel` has independent integer range and word-count functions;
 `sequential` requires a balance transition and an undoable command ledger.
 Each run starts at the same commit for its task, with the same goal, public
@@ -66,7 +66,7 @@ Host load, startup latency, retries, scheduling and polling counts can vary.
 The policy is durable, not just prompt text. The append-only retirement exception
 is evaluation-specific. Ordinary runs do not advertise coding tools or change
 retirement behavior. Initial size and access policy are experimental variables.
-The [script](../smat/evaluation/script.py) deliberately follows different paths
+The [script](../../smat/evaluation/script.py) deliberately follows different paths
 for these variables; its scores are positive controls, not independent samples
 of model quality. For example, each independent script attempts the entire task.
 

@@ -36,7 +36,7 @@ transactions and export without a container, model, or checkout. Expect
 ## Run the pinned Copilot CLI offline
 
 Install Node.js 24 on the host (native TypeScript support), Docker and `tar`.
-The worker build reuses the [probe's verified CLI package](../probes/copilot/README.md)
+The worker build reuses the [probe's verified CLI package](../../probes/copilot/README.md)
 and installs Git. Building needs network access. Runs use the local image by ID;
 rebuild when changing the worker. Keep both images local.
 

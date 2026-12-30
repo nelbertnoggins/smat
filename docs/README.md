@@ -1,0 +1,15 @@
+# SMAT documentation
+
+| If you want to… | Start here |
+| --- | --- |
+| Understand the proposed single-container design | [General-purpose harness](harness/README.md) · [Agensh 1.6 findings](harness/agensh-1.6.md) |
+| Review milestones, trade-offs and acceptance checks for the shared application container | [Harness plan, stages 7–13](harness/plan.md) |
+| Compare planned harness and model provider choices | [Provider profiles](harness/plan.md#provider-choice-applies-to-every-harness) · [OpenCode and other candidates](harness/plan.md#stage-13--opencode-first-then-other-harness-candidates) |
+| Assess replacing MySQL | [PostgreSQL port and acceptance checks](harness/plan.md#postgresql-as-a-replacement-for-mysql) |
+| Run the existing controller, Copilot workers or offline checks | [Isolated investigation and implementation, stages 0–6](isolated/README.md) |
+| Check which providers actually work today | [Isolated runtime providers](isolated/llm-providers.md) |
+
+Both tracks use the same idea: peers organize the work; the controller records
+and enforces their decisions. The new plan changes how a member runs and what
+it can access. It does not replace the working implementation or make the
+proposed skill available today.
