@@ -45,7 +45,9 @@ from researching a question to resolving a GitHub issue, without prescribing
 its size or roles.
 The [Stage 7 container probe](docs/harness/container-probe.md) demonstrates
 concurrent Copilot sessions and cold recovery with scripted inference.
-The process supervisor and `/smat` skill are not yet available.
+The [Stage 8 process supervisor](docs/harness/process-supervision.md) now runs
+real Copilot peers with durable leases inside that container. The `/smat` skill
+and general-purpose task workspaces are still planned.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/single-worker.md) for the MySQL-backed

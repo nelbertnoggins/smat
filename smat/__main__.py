@@ -10,7 +10,15 @@ from pathlib import Path
 
 from .controller import Controller, Fenced
 from .db import migrate
-from .gateway import OpenAI, Scripted, ScriptedRetirement, ScriptedTeam, ScriptedWait
+from .direct import LOGIN, Profile, is_process
+from .gateway import (
+    MODEL,
+    OpenAI,
+    Scripted,
+    ScriptedRetirement,
+    ScriptedTeam,
+    ScriptedWait,
+)
 from .supervisor import DockerRuntime, FakeRuntime, supervise
 
 
@@ -20,14 +28,17 @@ def main():
     commands.add_parser("migrate")
     run = commands.add_parser("run", help="Run a bounded foreground team")
     run.add_argument("--goal", required=True)
-    run.add_argument("--repo", type=Path, default=Path.cwd())
-    run.add_argument("--runtime", choices=["fake", "copilot"], default="fake")
+    run.add_argument("--repo", type=Path)
+    run.add_argument(
+        "--runtime", choices=["fake", "copilot", "process"], default="fake"
+    )
     run_provider_choices = [
         "scripted",
         "scripted-team",
         "scripted-retirement",
         "scripted-wait",
         "openai",
+        LOGIN,
     ]
     run.add_argument(
         "--provider",
@@ -35,7 +46,7 @@ def main():
         default="scripted",
     )
     run.add_argument("--seconds", type=int, default=120)
-    run.add_argument("--max-calls", type=int, default=8)
+    run.add_argument("--max-calls", type=int)
     run.add_argument(
         "--max-tokens",
         type=int,
@@ -53,12 +64,18 @@ def main():
         "recover", help="Reconcile an interrupted foreground run"
     )
     recovery.add_argument("run_id")
-    recovery.add_argument("--repo", type=Path, default=Path.cwd())
+    recovery.add_argument("--repo", type=Path)
     recovery.add_argument(
         "--provider",
         required=True,
         choices=[*run_provider_choices, "scripted-evaluation"],
     )
+    for cmd in (run, recovery):
+        cmd.add_argument("--model", help="Explicit Copilot subscription model")
+        cmd.add_argument(
+            "--confirm-rate",
+            help="Opt in to paid inference at this exact Copilot multiplier",
+        )
     for command in ["status", "events", "pause", "resume", "stop", "export"]:
         commands.add_parser(command).add_argument("run_id")
     args = cli.parse_args()
@@ -72,25 +89,51 @@ def main():
             record = controller.export(args.run_id)
             if args.provider != record["provider"]:
                 cli.error("Provider does not match original run")
-            args.runtime = "fake" if record["runtime"] == "fake" else "copilot"
+            args.runtime = (
+                "process"
+                if is_process(record["runtime"])
+                else ("fake" if record["runtime"] == "fake" else "copilot")
+            )
             args.initial = record["limits"]["initial_count"]
             args.concurrent = record["limits"]["concurrent_limit"]
             args.max_calls = record["max_calls"]
             args.seconds = (record["deadline_ms"] - record["created_ms"]) // 1000
+        process = args.runtime == "process"
+        if args.provider == LOGIN:
+            if not process or not args.model or not args.confirm_rate:
+                cli.error(
+                    "copilot-login requires process mode, --model and --confirm-rate"
+                )
+        elif args.model or args.confirm_rate:
+            cli.error("Model and rate overrides require copilot-login")
+        if not process and args.max_calls is None:
+            args.max_calls = 8
         if args.provider == "openai" and args.runtime != "copilot":
             cli.error("Live inference requires --runtime copilot")
-        if args.provider == "scripted-evaluation":
+        if args.provider == LOGIN:
+            from .direct import CopilotLogin
+
+            provider = CopilotLogin()
+        elif args.provider == "scripted-evaluation":
             from .evaluation.script import Script
 
             provider = Script(**record["evaluation"])
         elif args.provider == "scripted-team":
-            if args.initial != 1 or args.concurrent < 3 or args.max_calls < 13:
+            if (
+                args.initial != 1
+                or args.concurrent < 3
+                or (not process and args.max_calls < 13)
+            ):
                 cli.error(
                     "scripted-team requires --initial 1, --concurrent and --cumulative ≥3 and --max-calls ≥13"
                 )
             provider = ScriptedTeam()
         elif args.provider == "scripted-retirement":
-            if args.initial != 1 or args.concurrent < 2 or args.max_calls < 10:
+            if (
+                args.initial != 1
+                or args.concurrent < 2
+                or (not process and args.max_calls < 10)
+            ):
                 cli.error(
                     "scripted-retirement requires --initial 1, --concurrent and --cumulative ≥2 and --max-calls ≥10"
                 )
@@ -99,7 +142,7 @@ def main():
             if (
                 args.initial != 1
                 or args.concurrent < 2
-                or args.max_calls < 10
+                or (not process and args.max_calls < 10)
                 or args.seconds < 45
             ):
                 cli.error(
@@ -110,13 +153,33 @@ def main():
             provider = Scripted()
         else:
             provider = OpenAI(os.getenv("OPENAI_API_KEY"))
-        repo = args.repo.resolve()
+        repo = (args.repo or (Path("/work") if process else Path.cwd())).resolve()
         revision = subprocess.check_output(
             ["git", "-C", repo, "rev-parse", "--verify", "HEAD^{commit}"], text=True
         ).strip()
-        runtime = (
-            FakeRuntime() if args.runtime == "fake" else DockerRuntime(repo, revision)
-        )
+        runner = supervise
+        if process:
+            from .process_runtime import ProcessRuntime, run_process
+
+            profile = Profile(
+                os.getenv("SMAT_IMAGE_ID", ""),
+                args.provider,
+                args.model or MODEL,
+                args.confirm_rate or "",
+            )
+            runtime = ProcessRuntime(repo, revision, profile, provider)
+            runner = run_process
+            print(
+                f"Direct Copilot: {profile.provider}, {profile.model}, {profile.rate or 'offline fixture'}; no hard inference limits",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            runtime = (
+                FakeRuntime()
+                if args.runtime == "fake"
+                else DockerRuntime(repo, revision)
+            )
         if recovering and record["revision"] != revision:
             cli.error("Repository revision does not match original run")
         rid = (
@@ -129,6 +192,7 @@ def main():
                 provider.mode,
                 seconds=args.seconds,
                 max_calls=args.max_calls,
+                model=args.model or MODEL,
                 max_tokens=args.max_tokens,
                 max_microusd=args.max_microusd,
                 initial=args.initial,
@@ -138,7 +202,7 @@ def main():
         )
         print("run_id:", rid, file=sys.stderr, flush=True)
         data = asyncio.run(
-            supervise(controller, rid, runtime, provider, recover=recovering)
+            runner(controller, rid, runtime, provider, recover=recovering)
         )
     else:
         if args.command in ("pause", "resume", "stop"):
@@ -153,7 +217,11 @@ def main():
             if k not in ("notes", "events", "answer", "goal", "attempts")
         }
     print(json.dumps(data, indent=2))
-    if args.command in ("run", "recover") and data["stop_reason"] != "turn_complete":
+    if (
+        args.command in ("run", "recover")
+        and data["state"] != "paused"
+        and data["stop_reason"] != "turn_complete"
+    ):
         raise SystemExit(1)
 
 

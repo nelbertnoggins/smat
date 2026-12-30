@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 7 probe results](container-probe.md); stages 8–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 8 process supervision](process-supervision.md); stages 9–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -108,6 +108,8 @@ wait/resume. Keep workloads requiring a verified pre-request inference fence on
 the isolated path.
 
 ## Stage 8 — Supervise member processes inside the container
+
+[Operating guide and fault-test results](process-supervision.md) · [Run the scenario](../../probes/harness/process_test.py)
 
 Separate process launch, prompt delivery, checkpoint, restore and teardown from
 [per-agent Docker operations](../../smat/supervisor.py). Adapt the [ACP dispatcher](../../smat/dispatcher.mts)

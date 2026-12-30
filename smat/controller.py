@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from . import board, notices, peers, spend, waits
+from . import board, direct, notices, peers, spend, waits
 from .db import event, transaction
 from .evaluation import workspace
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
@@ -63,7 +63,8 @@ class Controller:
         provider,
         *,
         seconds=120,
-        max_calls=8,
+        max_calls=None,
+        model=MODEL,
         max_tokens=None,
         max_microusd=None,
         initial=1,
@@ -71,13 +72,21 @@ class Controller:
         cumulative=1,
         evaluation=None,
     ):
+        process = direct.is_process(runtime)
+        if process:
+            if any(n is not None for n in (max_calls, max_tokens, max_microusd)):
+                raise ValueError("Direct Copilot cannot enforce hard inference limits")
+            if evaluation:
+                raise ValueError("Evaluation requires isolated workers")
+        elif max_calls is None:
+            max_calls = 8
         if not 1 <= initial <= concurrent <= cumulative <= 100:
             raise ValueError("Require 1 ≤ initial ≤ concurrent ≤ cumulative ≤ 100")
         if (
             not goal.strip()
             or len(goal) > 8192
             or not 1 <= seconds <= 300
-            or not 1 <= max_calls <= 100
+            or (not process and not 1 <= max_calls <= 100)
         ):
             raise ValueError(
                 "Require goal (1–8192 chars), seconds (1–300), max_calls (1–100)"
@@ -86,28 +95,35 @@ class Controller:
         run = uuid4().hex
         with transaction() as cur:
             cur.execute(
-                """INSERT INTO runs(run_id,goal,revision,runtime,provider,model,prompt_limit,output_limit,state,created_ms,deadline_ms,max_calls)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'running',%s,%s,%s)""",
+                """INSERT INTO runs(run_id,goal,revision,runtime,provider,model,prompt_limit,output_limit,state,created_ms,deadline_ms,max_calls,model_calls)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'running',%s,%s,%s,%s)""",
                 (
                     run,
                     goal,
                     revision,
                     runtime,
                     provider,
-                    MODEL,
-                    PROMPT_LIMIT,
-                    OUTPUT_LIMIT,
+                    model,
+                    None if process else PROMPT_LIMIT,
+                    None if process else OUTPUT_LIMIT,
                     now,
                     now + seconds * 1000,
                     max_calls,
+                    None if process else 0,
                 ),
             )
             cur.execute(
                 "INSERT INTO team_limits(run_id,initial_count,concurrent_limit,cumulative_limit) VALUES (%s,%s,%s,%s)",
                 (run, initial, concurrent, cumulative),
             )
-            spend.configure(cur, run, provider, max_calls, max_tokens, max_microusd)
-            row = {"run_id": run, "goal": goal, "revision": revision}
+            if not process:
+                spend.configure(cur, run, provider, max_calls, max_tokens, max_microusd)
+            row = {
+                "run_id": run,
+                "goal": goal,
+                "revision": revision,
+                "runtime": runtime,
+            }
             if evaluation:
                 workspace.configure(cur, row, **evaluation)
             for _ in range(initial):
@@ -536,14 +552,18 @@ class Controller:
         # Never inherit a private message, wake reason or text influenced by one.
         with transaction() as cur:
             _, member, _ = self.authorize(cur, run, token)
-            cur.execute(
-                """SELECT 1 FROM inbox WHERE run_id=%s AND kind IN ('dm','wake')
+            self._approve_visible(cur, run, member, text)
+
+    @staticmethod
+    def _approve_visible(cur, run, member, text):
+        cur.execute(
+            """SELECT 1 FROM inbox WHERE run_id=%s AND kind IN ('dm','wake')
                            AND (sender=%s OR (recipient=%s AND (batch_id IS NOT NULL OR seq IN
                            (SELECT seq FROM urgent_notices WHERE request_id IS NOT NULL)))) LIMIT 1""",
-                (run, member, member),
-            )
-            if not cur.fetchone():
-                peers.approve(cur, run, member, "assistant", text)
+            (run, member, member),
+        )
+        if not cur.fetchone():
+            peers.approve(cur, run, member, "assistant", text)
 
     def _recipient(self, cur, lease):
         _, member, now = self.authorize(cur, lease.run, lease.token)
@@ -587,7 +607,7 @@ class Controller:
                 )
             return Delivery(batch, msg["seq"], msg["kind"], text)
 
-    def acknowledge(self, lease, delivery):
+    def acknowledge(self, lease, delivery, *, visible=None):
         with transaction() as cur:
             member, now = self._recipient(cur, lease)
             cur.execute(
@@ -599,6 +619,8 @@ class Controller:
             if not msg:
                 raise Fenced()
             if msg["completed_ms"] is None:
+                if visible:
+                    self._approve_visible(cur, lease.run, member, visible)
                 cur.execute(
                     "UPDATE inbox SET completed_ms=%s WHERE seq=%s", (now, delivery.seq)
                 )
@@ -640,7 +662,7 @@ class Controller:
             raise ValueError("Invalid output bound")
         with transaction() as cur:
             row, member, now = self.authorize(cur, run, token)
-            if row["provider"] != provider:
+            if direct.is_process(row["runtime"]) or row["provider"] != provider:
                 raise Fenced()
             key, reason = spend.reserve(cur, row, member, now, output)
             event(cur, run, member, now, "model", "accepted" if key else "limit", key)
@@ -828,6 +850,14 @@ class Controller:
                 (run,),
             )
             members = row["members"] = list(cur.fetchall())
+            process = direct.is_process(row["runtime"])
+            if process:
+                row["deployment"] = {
+                    "mode": "application-container",
+                    "permissions": "smat-only",
+                    "usage": "unknown",
+                    "hard_inference_limits": False,
+                }
             row["attempts"] = spend.attempts(cur, run)
             row["budget"] = spend.summary(cur, run, row["attempts"])
             cur.execute(
@@ -845,7 +875,7 @@ class Controller:
                 attempts = [
                     t for t in row["attempts"] if t["member_id"] == m["member_id"]
                 ]
-                m["model_calls"] = len(attempts)
+                m["model_calls"] = None if process else len(attempts)
                 m["health"] = (
                     "failed"
                     if m["state"] == "failed"

@@ -1,4 +1,4 @@
-/** Trusted host adapter. One ACP session, serialized turns with host-only completion receipts. */
+/** One ACP session and serialized turns per lease, in either deployment. */
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
@@ -6,9 +6,17 @@ import { DeliveryReceipts } from '../third_party/agensh/delivery_receipts.ts';
 
 const [container, version, directory, restoreId, waitId] = process.argv.slice(2);
 const receipts = new DeliveryReceipts(directory);
-if (!/^[a-f0-9]{64}$/.test(container)) throw Error('Expected container ID');
-const child = spawn('docker', ['exec', '-i', container, 'python', '-I', '/opt/bridge.py', 'copilot'],
+const local = container === 'process';
+const cwd = local ? process.cwd() : '/member/work';
+if (!local && !/^[a-f0-9]{64}$/.test(container)) throw Error('Expected container ID');
+const command = local ? JSON.parse(process.env.SMAT_COPILOT_ARGS!) :
+  ['exec', '-i', container, 'python', '-I', '/opt/bridge.py', 'copilot'];
+delete process.env.SMAT_COPILOT_ARGS;
+const child = spawn(local ? 'copilot' : 'docker', command,
   { stdio: ['pipe', 'pipe', 'ignore'] });
+// EOF can arrive during session/prompt, before the next input iteration.
+let closing = false;
+if (local) process.stdin.on('end', () => { closing = true; child.stdin.end(); });
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 let id = 0;
 let answer = '';
@@ -30,7 +38,14 @@ async function call(method: string, params: object) {
     const line = await lines.next();
     if (line.done) throw Error(`ACP exited during ${method}`);
     const msg = JSON.parse(line.value);
+    if (msg.method === 'session/request_permission' && msg.id !== undefined) {
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id,
+        result: { outcome: { outcome: 'cancelled' } } }) + '\n');
+      continue;
+    }
     if (msg.method && msg.id === undefined) {
+      if (msg.method === 'session/update' && 'sessionId' in params &&
+          msg.params?.sessionId !== params.sessionId) throw Error('Wrong ACP session');
       const update = msg.params?.update;
       const completed = waitResult(update);
       if (completed && method === 'session/load') boundary = completed;
@@ -53,14 +68,25 @@ async function call(method: string, params: object) {
 try {
   const hello = await call('initialize', { protocolVersion: 1, clientCapabilities: {} });
   if (hello.agentInfo.version !== version) throw Error('Wrong Copilot version');
-  const args = { cwd: '/member/work', mcpServers: [] };
+  const args = { cwd, mcpServers: [] };
+  let settings;
   let sessionId = restoreId;
   if (restoreId) {
     if (!hello.agentCapabilities?.loadSession) throw Error('Cannot restore session');
-    await call('session/load', { ...args, sessionId });
+    settings = await call('session/load', { ...args, sessionId });
     if (waitId && boundary !== waitId) throw Error('Missing wait receipt on reload');
   } else {
-    sessionId = (await call('session/new', args)).sessionId;
+    settings = await call('session/new', args);
+    sessionId = settings.sessionId;
+  }
+  if (local) {
+    const model = process.env.COPILOT_MODEL;
+    const offered = settings.models?.availableModels?.find((m: any) => m.modelId === model);
+    if (!offered || settings.models.currentModelId !== model ||
+        offered._meta?.copilotEnablement !== 'enabled' ||
+        (process.env.SMAT_RATE && offered._meta?.copilotUsage !== process.env.SMAT_RATE)) {
+      throw Error('Model unavailable, changed or unexpected rate');
+    }
   }
   if (!sessionId) throw Error('Missing session ID');
   console.log(JSON.stringify({ sessionId }));
@@ -87,6 +113,8 @@ try {
     await receipts.record(batchId, [seq], Date.now());
     console.log(JSON.stringify({ batchId, answer }));
   }
+} catch (err) {
+  if (!closing) throw err;
 } finally {
   child.stdin.end();
 }
