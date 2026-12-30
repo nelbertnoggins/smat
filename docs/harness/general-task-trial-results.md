@@ -1,9 +1,10 @@
 # Stage 11.3 — General-purpose task results
 
-**In progress: three of six assessed.** Solo peers completed the evidence
-review and data investigation. A three-peer team produced a useful fleet
-budget but missed restrictions on business use. All three runs required
-operator retrieval. These cases do not measure general accuracy.
+**In progress: four of six assessed.** Solo peers completed the evidence
+review, data investigation and opening-hours decision. A three-peer team
+produced a useful fleet budget but missed restrictions on business use.
+All four runs required operator retrieval. These cases do not measure general
+accuracy.
 See the [trial protocol](stage-11-3-general-purpose-tasks.md) and
 [offline controls and frozen inputs](stage-11-3-preflight.md).
 
@@ -12,7 +13,7 @@ See the [trial protocol](stage-11-3-general-purpose-tasks.md) and
 | 1. Evidence review | Met, unassisted | Markdown buyer briefing v1 |
 | 2. Data investigation | Met, unassisted | Corrected site CSV v1 and Markdown reconciliation v1 |
 | 3. Public research | Partial, unassisted | Markdown fleet decision note v1 |
-| 4. Multidisciplinary decision | Not run | — |
+| 4. Multidisciplinary decision | Met, unassisted | Markdown decision paper v1 |
 | 5. Multiple deliverables | Not run | — |
 | 6. Changed evidence | Not run | Depends on usable trial 5 output |
 
@@ -116,9 +117,40 @@ board queries were rejected. No waits, wakes, retirements, steering or tool
 installation were observed. The operator copied v1 from the task home via
 Docker and verified its bytes against the catalog and both CLI hashes.
 
+## 4. Multidisciplinary decision
+
+**Decision quality.** The peer recommended the only affordable extension.
+It included setup and closing time for two paid staff, power, a single
+external check and the accessible shuttle required on the alternative night.
+It explained why the night with the most interest was not necessarily best
+for people unable to attend during the day. It also identified carers who
+might miss out and conditions for keeping current hours instead.
+
+The evaluator recomputed all 20 figures in the four option rows. Costs,
+budget balances, room limits and both attendance scenarios matched. The
+paper applied take-up rates to weekly interest before limiting admissions
+per session. It treated sign-ups as unverified, not a forecast of new visits,
+and flagged possible switches from daytime. It proposed tracking bookings,
+attendance and unmet demand before renewing the offer.
+
+**Delivery.** The publication and input remit had the same filename. The
+paper retained the remit as a subsection. Neither the read-only source nor
+the integration snapshot changed. The operator retrieved v1 via Docker and
+verified it against the catalog, shared draft and both CLI hashes. Putting
+the original remit in a separate folder avoided overwriting either file
+when packaging the paper with its sources. All five links to four files
+resolved after extraction.
+
+**Team and tools.** One peer used Python to check the shared draft's table
+and links, then ran two commands to distinguish the draft from the original
+by hash and heading. All succeeded. The peer recovered from a rejected board
+query, a missing artifact before publication and an invalid publish request.
+No recruitment, waits, wakes, retirements, questions, steering, missing tools
+or command contention were observed.
+
 ## Run conditions
 
-Trials 1–3 used SMAT `f4d7bb6`, `c6c9cc4` and `1289cd3` respectively
+Trials 1–4 used SMAT `f4d7bb6`, `c6c9cc4`, `1289cd3` and `e03ecbf` respectively
 (documentation changes only). All used the [pinned images](stage-11-2-preflight.md#repeat-the-offline-capacity-check),
 Copilot CLI 1.0.129 and `gpt-6.2-sol` at high effort. One starter, ceilings of
 six concurrent and twelve cumulative peers, 1,800 seconds. App: 4 CPUs, 4 GiB,
@@ -131,6 +163,7 @@ Only trial 3 allowed public HTTPS document lookup.
 | 1 | 55.531 | 1 / 1 | 0 / 0 | 1 / 1 | 390.3 / 63 |
 | 2 | 61.822 | 1 / 1 | 0 / 0 | 2 / 2 | 394.8 / 62 |
 | 3 | 361.419 | 3 / 3 | 2 / 0 | 4 / 4 | 787.9 / 169 |
+| 4 | 113.634 | 1 / 1 | 0 / 0 | 3 / 3 | 408.1 / 63 |
 
 App peaks include startup and access checks. No failed launches, app CPU
 throttling, OOM events or PID denials were recorded. Live database and job
