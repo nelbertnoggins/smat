@@ -108,6 +108,38 @@ class Launcher(unittest.TestCase):
                 ["--model", "gpt-6.2-sol", "--effort", "high"],
             )
 
+    def test_application_resources_are_independent(self):
+        launcher = runpy.run_path(str(Path(__file__).resolve().parents[1] / "bin/smat"))
+        resources = launcher["resources"]
+        defaults = ["--cpus=2", "--memory=2g", "--pids-limit=256"]
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(resources(), defaults)
+            for i, (key, value, expected) in enumerate(
+                [
+                    ("SMAT_APP_CPUS", "4", "--cpus=4"),
+                    ("SMAT_APP_MEMORY_GIB", "4", "--memory=4g"),
+                    ("SMAT_APP_PIDS", "512", "--pids-limit=512"),
+                ]
+            ):
+                os.environ[key] = value
+                self.assertEqual(
+                    resources(), defaults[:i] + [expected] + defaults[i + 1 :]
+                )
+                for invalid in (
+                    "",
+                    "0",
+                    "-1",
+                    "4g",
+                    "1.5",
+                    " 4",
+                    "9999999",
+                    "--privileged",
+                ):
+                    os.environ[key] = invalid
+                    with self.assertRaisesRegex(SystemExit, key):
+                        resources()
+                del os.environ[key]
+
     def test_host_mounts(self):
         mounts = runpy.run_path(str(Path(__file__).resolve().parents[1] / "bin/smat"))[
             "mounts"

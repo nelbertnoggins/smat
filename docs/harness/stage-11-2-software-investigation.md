@@ -1,6 +1,8 @@
 # Stage 11.2 — Autonomous software investigation, design and implementation handoff
 
-**Proposed.** [Stage 11.1](live-trial-results.md) started with defined issues.
+**[Fixture and offline preflight complete](stage-11-2-preflight.md); live trials pending approval.**
+
+[Stage 11.1](live-trial-results.md) started with defined issues.
 Can a team help decide **what to build and why**, then leave enough evidence
 for a user to review the decision and a fresh team to implement it?
 
@@ -44,23 +46,22 @@ pairs stayed at two. No team reached the three-concurrent or five-cumulative
 limit. Research may benefit from more parallel work or successive specialists;
 the test is whether peers choose that pattern, not whether they fill the slots.
 
-### Proposed resource profile
+### Tested resource profile
 
 - **Per run:** use the [existing launcher settings](stage-11-launcher-skill.md#configure-launcher-defaults)
   `initial = 1`, `concurrent = 6`, `cumulative = 12`, `seconds = 1800` for
-  Stages 11.2 and 11.3 **only after preflight**. These are trial overrides,
-  not new product defaults. The starting peer counts toward both limits.
+  Stages 11.2 and 11.3 **only after preflight and live approval**. These are trial
+  overrides, not new product defaults. The starting peer counts toward both limits.
   A fully waiting peer frees concurrent capacity; waking it needs a slot but
   is not a new admission. Retirement never restores cumulative capacity.
   Continuations set limits afresh; recovery preserves the run's limits.
-- **Application startup:** make the [launcher's](../../bin/smat) CPU, memory
-  and PID limits independently configurable by the operator before container
-  creation. Keep the existing defaults of 2 CPUs, 2 GiB and 256 PIDs. Validate
-  overrides, reject invalid values and report effective limits. Test 4 CPUs,
-  4 GiB and 512 PIDs for the whole app, not per peer. Do not derive peer counts
+- **Application startup:** set the [host limits](stage-11-launcher-skill.md#set-application-limits-on-the-host)
+  independently before container creation. Use 4 CPUs, 4 GiB and 512 PIDs
+  for the whole app, not per peer. The defaults remain 2 CPUs, 2 GiB and
+  256 PIDs. Check the effective limits at startup. Do not derive peer counts
   from resources or change the separate runner's two-job limit.
-- **Docker engine:** start with the existing 6 CPUs and 12 GB. Measure the app,
-  database and runner jobs together before considering 10 CPUs and 24 GB.
+- **Docker engine:** retain 6 CPUs and 12 GB for this workload. Measure the
+  app, database and runner jobs together before considering 10 CPUs and 24 GB.
   Increasing engine resources alone does not raise application limits.
 
 Only `initial` sets starting membership. Beyond that, admit peers only on a
@@ -101,7 +102,7 @@ cannot establish provider concurrency or spend; require live approval separately
 ## Independent evaluation fixture
 
 Reuse the private `smat-sandbox` repository as **storage**, not as a dependency
-of the design. The following are proposed fixture names, not existing refs.
+of the design. See the [frozen input and import checks](stage-11-2-preflight.md#fixture-readiness).
 
 1. Leave Dockday on `main` and `baseline-v1` unchanged. Start an unrelated
    history on `fixtures/docs-ecosystem` and tag the reviewed input snapshot

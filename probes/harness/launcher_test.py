@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from probes.copilot.probe import check
@@ -12,7 +13,8 @@ from probes.copilot.probe import check
 LAUNCHER = Path(__file__).resolve().parents[2] / "bin/smat"
 
 
-def run(network, password):
+@contextmanager
+def environment(network, password):
     base = os.getenv("SMAT_BIND_ROOT", "").partition("=")[0] or None
     with tempfile.TemporaryDirectory(prefix="stage11-", dir=base) as root:
         work = Path(root) / "work"
@@ -34,6 +36,13 @@ def run(network, password):
             SMAT_BIND_ROOT=os.getenv("SMAT_BIND_ROOT", ""),
         )
 
+        yield env
+
+
+def run(network, password):
+    with environment(network, password) as env:
+        work = Path(env["SMAT_WORK"])
+        home = Path(env["SMAT_HOME"])
         runner = os.getenv("SMAT_TEST_RUNNER") == "1"
         broker = None
 

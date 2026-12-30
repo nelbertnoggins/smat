@@ -22,7 +22,7 @@ let peers coordinate during tool use. See the [Stage 11.1 live result](stage-11-
 for how one peer recruited a tester and they verified the combined change.
 Compare [all nine live trials](live-trial-results.md) or use the
 [live testing guide](live-testing.md) to run a fresh trial.
-Proposed next: [Stage 11.2](stage-11-2-software-investigation.md) tests whether
+After the [offline preflight](stage-11-2-preflight.md), [Stage 11.2](stage-11-2-software-investigation.md) tests whether
 a fresh team can implement a reviewed design. [Stage 11.3](stage-11-3-general-purpose-tasks.md)
 evaluates non-software research, analysis and deliverables without a repository.
 
