@@ -173,4 +173,5 @@ output, timeout and cancellation. This short build fit 120 seconds; it says
 nothing about a large build or model latency. **Still needed:** an opted-in
 model-driven run on a realistic issue with one starting peer, no prescribed
 plan, actual overlapping work, an intervention log and final evidence as
-specified in the [plan](plan.md#exit-criterion). No such run is claimed here.
+specified in the [plan](plan.md#exit-criterion). Use the [live testing guide](live-testing.md)
+for preflight, submission and evidence collection. No such run is claimed here.

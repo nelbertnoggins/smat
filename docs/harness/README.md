@@ -18,6 +18,7 @@ repository or fixed team size is required.
 [Shared drafts and isolated commands](stage-11-1-autonomous-workspaces.md)
 let a teammate build or test uncommitted edits without touching the operator's
 checkout. The [model-driven exit test](plan.md#exit-criterion) is still pending.
+Use the [live testing guide](live-testing.md) to run and evaluate a trial.
 
 ## Use the launcher
 
