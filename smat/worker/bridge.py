@@ -83,6 +83,10 @@ def invoke(params, config):
 
 def mcp():
     config = json.loads(CONFIG.read_text())
+    serve_mcp(config, invoke)
+
+
+def serve_mcp(config, handler):
     tools = config["tools"]
     for line in sys.stdin:
         msg = json.loads(line)
@@ -99,7 +103,7 @@ def mcp():
             result = {"tools": tools}
         elif method == "tools/call":
             try:
-                result = invoke(msg["params"], config)
+                result = handler(msg["params"], config)
             except (OSError, ValueError, KeyError):
                 result = {
                     "isError": True,

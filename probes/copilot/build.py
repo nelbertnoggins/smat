@@ -17,7 +17,7 @@ INTEGRITY = {
 IMAGE = f"smat-copilot-probe:{VERSION}"
 
 
-def build(archive=None):
+def package_archive(dist, archive=None):
     arch = subprocess.check_output(
         ["docker", "version", "--format", "{{.Server.Arch}}"], text=True
     ).strip()
@@ -25,18 +25,22 @@ def build(archive=None):
         raise SystemExit(f"Unsupported Docker architecture: {arch}")
     package = "copilot-linux-" + {"amd64": "x64", "arm64": "arm64"}[arch]
     url = f"https://registry.npmjs.org/@github/{package}/-/{package}-{VERSION}.tgz"
+    with (
+        open(archive, "rb") if archive else urlopen(url, timeout=120) as src,
+        dist.open("wb") as dst,
+    ):
+        shutil.copyfileobj(src, dst)
+    with dist.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha512").digest()
+    if digest != base64.b64decode(INTEGRITY[arch]):
+        raise SystemExit("Copilot package integrity mismatch")
+
+
+def build(archive=None):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
         dist = directory / "copilot.tgz"
-        with (
-            open(archive, "rb") if archive else urlopen(url, timeout=120) as src,
-            dist.open("wb") as dst,
-        ):
-            shutil.copyfileobj(src, dst)
-        with dist.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha512").digest()
-        if digest != base64.b64decode(INTEGRITY[arch]):
-            raise SystemExit("Copilot package integrity mismatch")
+        package_archive(dist, archive)
         for name in ("Dockerfile", "fixture.py"):
             shutil.copy(Path(__file__).with_name(name), directory)
         subprocess.run(

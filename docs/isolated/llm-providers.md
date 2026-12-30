@@ -39,8 +39,14 @@ This exercises the CLI and SMAT tools with predetermined replies. It needs no
 API key and does not solve arbitrary tasks. The team demos and the default
 [evaluation](evaluation.md) also use scripted replies.
 
-For **paid inference**, set `OPENAI_API_KEY` in the host environment and
-explicitly select `openai`:
+**Legacy paid path, not a current model recommendation.** The isolated adapter
+hard-codes `gpt-4.1` and its historical pricing. Verify model availability and
+pricing on the OpenAI API before relying on this path. The [preferred Copilot
+models](../harness/plan.md#provider-choice-applies-to-every-harness) are for a
+different route, not drop-in replacements for this API or its cost estimates.
+
+The original invocation requires `OPENAI_API_KEY` in the host environment and
+explicit selection of `openai`:
 
 ```sh
 python -m smat run --runtime copilot --provider openai --repo . \

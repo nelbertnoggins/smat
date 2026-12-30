@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 7 probe results](container-probe.md); stages 8–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -61,6 +61,11 @@ first release.
   task text, tool arguments, board notes or exports. Show the selected provider
   and model before live use. Reject an unsupported combination, missing access
   or unexpected route change on resume rather than silently changing providers.
+- **Low-cost Copilot checks.** For explicitly authorized paid inference, use
+  `gpt-6-luna` or `mai-code-2-flash`. Verify the exact model is offered to the
+  signed-in account and confirm its current rate before starting. Pin the
+  selected model for the run. If unavailable, stop rather than using `auto`
+  or silently switching. Do not select `gpt-4.1` for live checks.
 - **Test each route.** Record observed token/cost data and enforceable limits
   separately for each harness/provider pair. Use a local fixture or an already
   available provider for routine checks. No new subscription should be required
@@ -69,6 +74,8 @@ first release.
   host. Use an explicitly configured network route, not host networking.
 
 ## Stage 7 — Prove the single-container deployment
+
+[Run the probe](../../probes/harness/README.md) · [Tested matrix and decision](container-probe.md)
 
 Build a disposable probe image containing the SMAT controller and supervisor,
 Copilot CLI, GitHub CLI, Git, Python, Node.js, CA certificates, web utilities
