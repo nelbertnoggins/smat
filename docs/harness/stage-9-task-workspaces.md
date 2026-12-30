@@ -1,6 +1,6 @@
 # Stage 9: task workspaces, reports and Git integration
 
-[Plan](plan.md#stage-9--workspaces-artifacts-and-task-continuation) · [Process setup and limits](process-supervision.md) · [Offline exercise](../../probes/harness/task_scenario.py)
+[Plan](plan.md#stage-9--workspaces-artifacts-and-task-continuation) · [Process setup and limits](stage-8-process-supervision.md) · [Offline exercise](../../probes/harness/task_scenario.py)
 
 A **task** keeps an objective, workspace, current shared notes and published
 work. A **run** has its own goal, team, sessions, inboxes, provider, deadline,
@@ -9,7 +9,7 @@ sequence of runs, not concurrent branches of the same team.
 
 ## In-container use
 
-Use the [Stage 8 environment](process-supervision.md#using-the-foreground-interface)
+Use the [Stage 8 environment](stage-8-process-supervision.md#using-the-foreground-interface)
 with the current image, its immutable `SMAT_IMAGE_ID`, a private MySQL service,
 a dedicated `/smat-home` and the selected `/work` mount. Use **trusted data**;
 this is not isolation between peers. Finish pre-Stage 9 process runs with
@@ -38,7 +38,7 @@ is quoted as context. No prior session, conversation, inbox, private message,
 pending wake, claim, lease, read subscription or approval is inherited. Published
 content is intentionally shared; don't put private information in it.
 
-The [direct subscription route](process-supervision.md#provider-and-delivery-limits)
+The [direct subscription route](stage-8-process-supervision.md#provider-and-delivery-limits)
 remains experimental. Neither `scripted` nor the exercises below contact an
 external model. The examples are not a general-purpose model, an installed
 `/smat` skill or a GitHub integration.

@@ -1,6 +1,6 @@
 # Stage 8: supervising Copilot peers in one application container
 
-[Plan](plan.md#stage-8--supervise-member-processes-inside-the-container) · [Stage 7 findings](container-probe.md) · [Isolated runtime](../isolated/README.md)
+[Plan](plan.md#stage-8--supervise-member-processes-inside-the-container) · [Stage 7 findings](stage-7-container-probe.md) · [Isolated runtime](../isolated/README.md)
 
 **Experimental, for trusted tasks.** `--runtime process` runs the existing
 MySQL-backed SMAT controller and supervisor inside the application container.
@@ -60,7 +60,7 @@ writable `/tmp`, non-root UID:GID 10001:10001 and the resource/mount settings in
 networking or mount host credentials, a Docker socket or an SSH agent.
 
 Stage 8 originally required a committed checkout and used per-run clones.
-With [Stage 9 task workspaces](task-workspaces.md), use the current image and
+With [Stage 9 task workspaces](stage-9-task-workspaces.md), use the current image and
 migration 008. Mount an ordinary directory, an output destination or a standalone
 Git checkout. Workspaces live under `/smat-home/tasks/TASK_ID/members/`.
 
@@ -111,7 +111,7 @@ meter this route. Don't use it if you require those guarantees.
 Direct mode has membership and wall-clock limits, **not** a hard inference
 fence. It rejects `--max-calls`, `--max-tokens` and `--max-microusd`. Call counts
 and budgets are null, not zero. A request can escape before cancellation. Use
-[isolated mode](../isolated/runtime-hardening.md) for mandatory gateway admission.
+[isolated mode](../isolated/stage-5-runtime-hardening.md) for mandatory gateway admission.
 
 The controller approves task text, explicit handoffs, current board references
 and eligible **completed** ACP replies, not partial chunks, tool arguments,

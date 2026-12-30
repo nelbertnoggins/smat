@@ -7,7 +7,7 @@ harness](../harness/README.md). It is not an installation guide for `/smat`.
 
 ## Run it
 
-Start with [database setup and a single worker](single-worker.md). Run commands
+Start with [database setup and a single worker](stage-1-single-worker.md). Run commands
 from the repository root. The fake runtime exercises the controller with MySQL
 without Docker. Real Copilot workers require Docker and Node.js; their default
 scripted replies exercise the protocol without a subscription or paid inference.
@@ -22,12 +22,12 @@ and a guide differ, the guide describes the implementation.
 | Stage | Guide | What it establishes |
 | --- | --- | --- |
 | 0 | [Copilot compatibility probe](../../probes/copilot/README.md) | ACP cancellation, private reload and quoted handoffs; cancellation alone cannot fence model calls. |
-| 1 | [Single worker](single-worker.md) | MySQL migrations, controller leases, network-disabled worker and model gateway. |
-| 2 | [Equal peers](equal-peers.md) | Dynamic recruitment, fresh or copied context, private messages and delivery receipts. |
-| 3 | [Board and retirement](board-retirement.md) | Versioned edits and deletes, claim release, independent peers and workspace archives. |
-| 4 | [Suspend and resume](suspend-resume.md) | Timed waits, peer wakes, private checkpoints and wake scheduling. |
-| 5 | [Runtime hardening](runtime-hardening.md) | Recovery, operator controls, inference reservations and urgent messages. |
-| 6 | [Evaluation](evaluation.md) · [Recorded results](evaluation-results.md) | Two coding fixtures across four team policies. Scripted answers test delivery, not relative model quality. |
+| 1 | [Single worker](stage-1-single-worker.md) | MySQL migrations, controller leases, network-disabled worker and model gateway. |
+| 2 | [Equal peers](stage-2-equal-peers.md) | Dynamic recruitment, fresh or copied context, private messages and delivery receipts. |
+| 3 | [Board and retirement](stage-3-board-retirement.md) | Versioned edits and deletes, claim release, independent peers and workspace archives. |
+| 4 | [Suspend and resume](stage-4-suspend-resume.md) | Timed waits, peer wakes, private checkpoints and wake scheduling. |
+| 5 | [Runtime hardening](stage-5-runtime-hardening.md) | Recovery, operator controls, inference reservations and urgent messages. |
+| 6 | [Evaluation](stage-6-evaluation.md) · [Recorded results](stage-6-evaluation-results.md) | Two coding fixtures across four team policies. Scripted answers test delivery, not relative model quality. |
 
 The [Copilot SDK proposal](copilot-sdk-adapter-proposal.md) records an alternative
 for subscription-backed runtimes. It was not implemented. The new plan investigates

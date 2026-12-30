@@ -1,7 +1,7 @@
 # Recorded Stage 6 runs
 
 **Offline protocol check, not a model-quality comparison.** [Method and
-reproduction](evaluation.md). On 2026-12-28 one Linux arm64 host ran
+reproduction](stage-6-evaluation.md). On 2026-12-28 one Linux arm64 host ran
 `python -m smat.evaluation OUTPUT` with Copilot CLI 1.0.129, worker image
 `sha256:2751e63d8e1b7201076c6b59f28954f758232c40aa7bec7ca5063d66034859e1`
 and the `scripted-evaluation` provider. No paid inference. Other integration

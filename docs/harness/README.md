@@ -1,6 +1,6 @@
 # SMAT: a self-managing team in one application container
 
-**Experimental: [Stage 9 workspaces and continuation](task-workspaces.md) · [Stage 8 process supervision](process-supervision.md) · [Stage 7 findings](container-probe.md).** [Implementation plan](plan.md) ·
+**Experimental: [Stage 9 workspaces and continuation](stage-9-task-workspaces.md) · [Stage 8 process supervision](stage-8-process-supervision.md) · [Stage 7 findings](stage-7-container-probe.md).** [Implementation plan](plan.md) ·
 [Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
 
 Run the controller, supervisor, agent harnesses and tools together in **one SMAT

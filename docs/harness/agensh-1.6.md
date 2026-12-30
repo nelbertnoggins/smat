@@ -30,7 +30,7 @@ and its implementation show a simpler way to run a team on a user's Linux host:
   supports edits, deletion, revision history, stale-edit rejection, current
   revisions in search, retiring claims and notifying affected readers. Live
   claims have author restrictions; past claims can still be found by search.
-  SMAT already has a [versioned board](../isolated/board-retirement.md).
+  SMAT already has a [versioned board](../isolated/stage-3-board-retirement.md).
   Investigate targeted change notices and task continuation, not a wholesale
   replacement or a silent change to SMAT's edit and claim rules.
 

@@ -6,7 +6,7 @@ supervisor launches admitted peers, not a preallocated pool.
 
 ## Run the offline demo
 
-Follow [the setup instructions](single-worker.md) for Python 3.12, MySQL 8.4
+Follow [the setup instructions](stage-1-single-worker.md) for Python 3.12, MySQL 8.4
 and a trusted Git checkout. For real Copilot also install Node 24 and build the
 probe image. **Upgrading:** stop old runs first, apply the additive migration and
 rebuild the worker image. Old exports remain readable; old runs cannot resume.
@@ -77,9 +77,9 @@ use a dedicated protected database and delete it after testing.
 
 The foreground run closes once no launches, turns or deliverable events remain,
 or on stop, deadline, request exhaustion or a fatal runtime error. Failed peers
-retain undelivered records for inspection. [Stage 3](board-retirement.md) adds
+retain undelivered records for inspection. [Stage 3](stage-3-board-retirement.md) adds
 retirement and mutable notes, including live board references in copies.
-[Stage 4](suspend-resume.md) adds waiting and restart at a wait boundary.
+[Stage 4](stage-4-suspend-resume.md) adds waiting and restart at a wait boundary.
 Shared Git integration and hard spend limits remain future work.
 
 ## Checks

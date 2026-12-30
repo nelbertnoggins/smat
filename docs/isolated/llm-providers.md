@@ -27,7 +27,7 @@ is a separate, deferred alternative.
 
 ## Choosing a provider
 
-After [setting up the database and worker image](single-worker.md), run the
+After [setting up the database and worker image](stage-1-single-worker.md), run the
 real Copilot CLI with the default offline provider:
 
 ```sh
@@ -37,7 +37,7 @@ python -m smat run --runtime copilot --provider scripted --repo . \
 
 This exercises the CLI and SMAT tools with predetermined replies. It needs no
 API key and does not solve arbitrary tasks. The team demos and the default
-[evaluation](evaluation.md) also use scripted replies.
+[evaluation](stage-6-evaluation.md) also use scripted replies.
 
 **Legacy paid path, not a current model recommendation.** The isolated adapter
 hard-codes `gpt-4.1` and its historical pricing. Verify model availability and
@@ -90,7 +90,7 @@ for usage and returns the reply through the same relay.
 
 Centralizing these checks lets SMAT block new model calls when a member waits
 or retires, or when an operator pauses or stops the run. It cannot undo requests
-already admitted. See [usage and budget](runtime-hardening.md#usage-and-budget)
+already admitted. See [usage and budget](stage-5-runtime-hardening.md#usage-and-budget)
 for per-member accounting and run-wide call, token and modeled cost limits.
 
 ## Worker configuration

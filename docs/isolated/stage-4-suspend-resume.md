@@ -6,7 +6,7 @@ or releases a claim. Every peer has the same tools.
 
 ## Offline demonstration
 
-Follow the [Stage 1 setup](single-worker.md) for Python 3.12, MySQL 8.4 and
+Follow the [Stage 1 setup](stage-1-single-worker.md) for Python 3.12, MySQL 8.4 and
 Git. For real CLI sessions, also install Node 24 and the pinned Docker worker.
 Finish older runs before migrating. The Stage 3 worker loads the new tools
 from the host; the image does not need rebuilding.
@@ -26,7 +26,7 @@ private message, wakes A with a reason and retires. A checks its private
 pre-wait marker and tool result, receives the recruitment outcome and the DM,
 posts `SMAT_RESUME_OK` and retires. Expect 10 accepted requests, two retired
 members (lease epochs 2 and 1), no pending events and `stop_reason: turn_complete`.
-The Copilot demonstration creates [private retirement archives](board-retirement.md#cleanup-and-archives).
+The Copilot demonstration creates [private retirement archives](stage-3-board-retirement.md#cleanup-and-archives).
 
 ## Peer tools and scheduling
 
@@ -92,7 +92,7 @@ normal shutdown removes parked volumes. Keep the database, Docker volumes and
 archives private. Inspect labels with `docker volume ls --filter label=smat.run=RUN_ID`
 and remove abandoned volumes only after confirming no recovery is needed.
 
-[Stage 5](runtime-hardening.md) extends recovery to active turns, launch,
+[Stage 5](stage-5-runtime-hardening.md) extends recovery to active turns, launch,
 resume and retirement. See that guide for operator pause and interrupted-run
 cleanup. Never restart an interrupted member as a fresh conversation.
 

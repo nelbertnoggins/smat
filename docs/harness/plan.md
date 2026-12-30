@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 9 task workspaces](task-workspaces.md); stages 10–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+**Status: [Stage 9 task workspaces](stage-9-task-workspaces.md); stages 10–13 proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
 with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
@@ -75,7 +75,7 @@ first release.
 
 ## Stage 7 — Prove the single-container deployment
 
-[Run the probe](../../probes/harness/README.md) · [Tested matrix and decision](container-probe.md)
+[Run the probe](../../probes/harness/README.md) · [Tested matrix and decision](stage-7-container-probe.md)
 
 Build a disposable probe image containing the SMAT controller and supervisor,
 Copilot CLI, GitHub CLI, Git, Python, Node.js, CA certificates, web utilities
@@ -109,7 +109,7 @@ the isolated path.
 
 ## Stage 8 — Supervise member processes inside the container
 
-[Operating guide and fault-test results](process-supervision.md) · [Run the scenario](../../probes/harness/process_test.py)
+[Operating guide and fault-test results](stage-8-process-supervision.md) · [Run the scenario](../../probes/harness/process_test.py)
 
 Separate process launch, prompt delivery, checkpoint, restore and teardown from
 [per-agent Docker operations](../../smat/supervisor.py). Adapt the [ACP dispatcher](../../smat/dispatcher.mts)
@@ -141,7 +141,7 @@ committed mutations. Re-run the isolated regression suite.
 
 ## Stage 9 — Workspaces, artifacts and task continuation
 
-[Operating guide and exit checks](task-workspaces.md) · [Task probe](../../probes/harness/task_scenario.py)
+[Operating guide and exit checks](stage-9-task-workspaces.md) · [Task probe](../../probes/harness/task_scenario.py)
 
 Support `/work` as an ordinary directory, a mounted repository or the output
 location for a remote task. Validate the mount and record its identity before
@@ -230,7 +230,7 @@ and artifact locations. Provide explicit retention and cleanup controls.
 
 **Recommended server database to evaluate: PostgreSQL.** It supports the
 transactions, row locks and session-level advisory locks SMAT needs. This is a
-port, not a connection-string change. The [isolated setup](../isolated/single-worker.md)
+port, not a connection-string change. The [isolated setup](../isolated/stage-1-single-worker.md)
 still requires MySQL. Keep it as the reference for the first process probes;
 the storage port can proceed independently of Copilot authentication.
 
