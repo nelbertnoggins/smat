@@ -15,6 +15,11 @@ limits and authorizes external actions; no central planner assigns roles. A
 report, a review and a GitHub issue are all ordinary tasks. No benchmark, Git
 repository or fixed team size is required.
 
+**Next: [Stage 11.1 — Autonomous workspace tools](plan.md#stage-111--autonomous-workspace-tools).**
+The proposal adds a shared working directory and permission-controlled command
+execution so peers can build, test and revise each other's work. Today peers
+can integrate local commits but cannot execute repository tests.
+
 ## Use the launcher
 
 Follow the [Stage 11 setup and offline walkthrough](stage-11-launcher-skill.md)
