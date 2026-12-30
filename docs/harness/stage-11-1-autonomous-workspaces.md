@@ -183,6 +183,9 @@ SMAT_TEST_RUNNER=1 python -m probes.harness.process_test --launcher
 
 ## Live exit trial
 
+The [complete trial report](live-trial-results.md) compares all nine runs,
+including the message delivery changes and two follow-up scenarios.
+
 **Passed without operator intervention.** One peer started from a private
 Python CLI fixture with a failing overlap regression. The issue required five
 reports to agree on the effects of schedule changes and closures. The only

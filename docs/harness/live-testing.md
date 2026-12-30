@@ -5,6 +5,9 @@ This is the [Stage 11.1 trial](plan.md#exit-criterion), not a benchmark score or
 an exact reproduction of the paper. **Only the live launch below uses paid
 inference.** The result stays local, including the proposed PR.
 
+See the [nine Stage 11.1 trial results](live-trial-results.md) for observed
+team decisions, message timing and the limits of the evidence.
+
 ## Prepare once
 
 1. Use a private fixture repository with a tagged baseline, one known failing
