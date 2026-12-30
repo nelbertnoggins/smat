@@ -27,7 +27,8 @@ and verified one user-approved part of a reviewed design. See the
 [offline preflight](stage-11-2-preflight.md) and [five live results](software-investigation-trial-results.md).
 [Stage 11.3](stage-11-3-general-purpose-tasks.md)
 evaluates non-software research, analysis and deliverables without a repository.
-See the [fixture and offline delivery checks](stage-11-3-preflight.md).
+See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
+[live results](general-task-trial-results.md).
 
 ## Use the launcher
 

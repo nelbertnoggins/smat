@@ -7,7 +7,7 @@
 | Inspect web sources, issues or pull requests and review publication | [Stage 10 GitHub workflows](harness/stage-10-github-workflows.md) |
 | Assess autonomous teamwork or run a live issue trial | [Nine live trial results](harness/live-trial-results.md) · [Trial runbook](harness/live-testing.md) |
 | Evaluate software research, design and implementation handoff | [Stage 11.2 trials](harness/stage-11-2-software-investigation.md) · [Results](harness/software-investigation-trial-results.md) |
-| Evaluate non-software research, data and document tasks | [Stage 11.3 trials](harness/stage-11-3-general-purpose-tasks.md) · [Offline preflight](harness/stage-11-3-preflight.md) |
+| Evaluate non-software research, data and document tasks | [Stage 11.3 trials](harness/stage-11-3-general-purpose-tasks.md) · [Offline preflight](harness/stage-11-3-preflight.md) · [Results](harness/general-task-trial-results.md) |
 | Test the disposable application container | [Stage 7 results and limits](harness/stage-7-container-probe.md) · [Run the probe](../probes/harness/README.md) |
 | Review milestones, trade-offs and acceptance checks for the shared application container | [Harness plan, stages 7–13](harness/plan.md) |
 | Compare planned harness and model provider choices | [Provider profiles](harness/plan.md#provider-choice-applies-to-every-harness) · [OpenCode and other candidates](harness/plan.md#stage-13--opencode-first-then-other-harness-candidates) |

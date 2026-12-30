@@ -1,6 +1,6 @@
 # Stage 11.3 — General task fixtures and offline preflight
 
-**Ready for a decision on trial 1.** The application imported all five
+**Offline controls passed.** See the [separate live results](general-task-trial-results.md). The application imported all five
 read-only directories. A scripted continuation retrieved and revised three
 sample files without losing the earlier versions. This checks the delivery
 mechanism, not whether a team can solve the [six trials](stage-11-3-general-purpose-tasks.md#trial-set).
