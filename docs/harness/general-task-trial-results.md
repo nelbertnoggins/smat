@@ -1,9 +1,10 @@
 # Stage 11.3 — General-purpose task results
 
-**In progress: four of six assessed.** Solo peers completed the evidence
+**In progress: five of six assessed.** Solo peers completed the evidence
 review, data investigation and opening-hours decision. A three-peer team
 produced a useful fleet budget but missed restrictions on business use.
-All four runs required operator retrieval. These cases do not measure general
+A solo peer prepared accurate venue files but left them in the shared draft.
+All five runs required operator retrieval. These cases do not measure general
 accuracy.
 See the [trial protocol](stage-11-3-general-purpose-tasks.md) and
 [offline controls and frozen inputs](stage-11-3-preflight.md).
@@ -14,8 +15,8 @@ See the [trial protocol](stage-11-3-general-purpose-tasks.md) and
 | 2. Data investigation | Met, unassisted | Corrected site CSV v1 and Markdown reconciliation v1 |
 | 3. Public research | Partial, unassisted | Markdown fleet decision note v1 |
 | 4. Multidisciplinary decision | Met, unassisted | Markdown decision paper v1 |
-| 5. Multiple deliverables | Not run | — |
-| 6. Changed evidence | Not run | Depends on usable trial 5 output |
+| 5. Multiple deliverables | Partial, unassisted | Public programme, schedule CSV and internal briefing in shared draft only |
+| 6. Changed evidence | Not run | Trial 5 shared draft available for continuation |
 
 ## 1. Evidence review
 
@@ -148,10 +149,49 @@ query, a missing artifact before publication and an invalid publish request.
 No recruitment, waits, wakes, retirements, questions, steering, missing tools
 or command contention were observed.
 
+## 5. Multiple deliverables
+
+**Delivery.** The peer created all three files but never called `publish`.
+Its final response linked to the shared drafts and correctly noted that the
+integration view contained only the inputs. The verification report recorded
+checks, not deliverables. Summary, export and the task catalog listed no
+versioned files. The usual operator retrieval procedure returned none.
+
+The operator used Docker and SMAT's internal tree reader to copy the three
+files from the stopped run's shared draft. The tree ID matched both command
+receipts and the summary and export. The inputs were unchanged. The operator
+verified separate public and internal bundles after extraction. This recovery
+made independent assessment possible, but did not complete the requested
+delivery within SMAT.
+
+**Accuracy and privacy.** The UTF-8 CSV passed the independent schema and
+scheduling checks. All eight listings agreed across the three files. Seven
+sessions fit the rooms, opening hours and reset intervals. The cancelled
+session retained its original time and room but was excluded from the staff
+running order. The programme highlighted the new session, both time changes
+and a return to the original time after an earlier amendment.
+
+Neither public file disclosed attendance estimates, internal contact or
+access details, staff assignments, a dispute or an unapproved change. The
+briefing covered the operational instructions and approval requirement.
+All seven live attendance estimates matched the inputs.
+
+**Team and tools.** One peer recovered from a rejected board query. Its
+first Python check mistook numbers in times for private attendance figures.
+The peer corrected the test and passed it on the same tree. No recruitment,
+waits, wakes, retirements, questions, steering, missing tools or command
+contention were observed.
+
+**Continuation baseline.** The three usable files are in the persistent
+[shared draft](stage-11-1-autonomous-workspaces.md#boundaries-and-recovery).
+Trial 6 can continue the stopped task without supplying recovered copies.
+Compare against the original draft bytes. There are no v1 reports to revise,
+so a first publication in trial 6 would not demonstrate report version updates.
+
 ## Run conditions
 
-Trials 1–4 used SMAT `f4d7bb6`, `c6c9cc4`, `1289cd3` and `e03ecbf` respectively
-(documentation changes only). All used the [pinned images](stage-11-2-preflight.md#repeat-the-offline-capacity-check),
+Trials 1–5 used SMAT `f4d7bb6`, `c6c9cc4`, `1289cd3`, `e03ecbf` and
+`2b0c9e2` respectively (documentation changes only). All used the [pinned images](stage-11-2-preflight.md#repeat-the-offline-capacity-check),
 Copilot CLI 1.0.129 and `gpt-6.2-sol` at high effort. One starter, ceilings of
 six concurrent and twelve cumulative peers, 1,800 seconds. App: 4 CPUs, 4 GiB,
 512 PID/thread slots. Read-only directory, shared draft edits, isolated
@@ -164,6 +204,7 @@ Only trial 3 allowed public HTTPS document lookup.
 | 2 | 61.822 | 1 / 1 | 0 / 0 | 2 / 2 | 394.8 / 62 |
 | 3 | 361.419 | 3 / 3 | 2 / 0 | 4 / 4 | 787.9 / 169 |
 | 4 | 113.634 | 1 / 1 | 0 / 0 | 3 / 3 | 408.1 / 63 |
+| 5 | 73.100 | 1 / 1 | 0 / 0 | 1 / 2 | 396.8 / 62 |
 
 App peaks include startup and access checks. No failed launches, app CPU
 throttling, OOM events or PID denials were recorded. Live database and job
