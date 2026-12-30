@@ -8,10 +8,10 @@ from pathlib import Path
 from uuid import UUID
 
 
-def synced(session):
+def synced(session, root=Path("/member")):
     # Copilot batches its initial writes. A controller crash immediately after
     # an early admission must not leave an empty, unloadable native session.
-    path = Path("/member/.copilot/session-state") / str(UUID(session)) / "events.jsonl"
+    path = root / ".copilot/session-state" / str(UUID(session)) / "events.jsonl"
     deadline = time.monotonic() + 4
     while time.monotonic() < deadline:
         try:

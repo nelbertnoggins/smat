@@ -14,11 +14,11 @@ import httpx
 from .api import member_api
 from .controller import Fenced, Launch
 from .db import transaction
+from .direct import VERSION, is_process
 from .evaluation.grading import examples
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
 from .tools import EVAL_TOOLS, MUTATIONS, TOOLS
 
-VERSION = "1.0.129"
 ROUTES = {"/v1/chat/completions"} | {"/tools/" + tool["name"] for tool in EVAL_TOOLS}
 
 
@@ -104,7 +104,73 @@ def resources(lease, kind):
     ).splitlines()
 
 
-class DockerRuntime:
+class ACPRuntime:
+    """Shared serialized dispatcher protocol; launch and teardown are adapter-specific."""
+
+    pump = None
+
+    async def connect(self, lease, target, root, *, prefix=(), **options):
+        spawn = asyncio.create_task(
+            asyncio.create_subprocess_exec(
+                *prefix,
+                "node",
+                str(Path(__file__).with_name("dispatcher.mts").resolve()),
+                target,
+                VERSION,
+                str(root / lease.run / lease.member),
+                *(
+                    [lease.checkpoint.session_id, lease.checkpoint.wait_id or ""]
+                    if lease.checkpoint
+                    else []
+                ),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                limit=2**20,
+                **options,
+            )
+        )
+        # Cancelling create_subprocess_exec can kill just the guardian, after
+        # it started children. Publish the handle to drain() before unwinding.
+        try:
+            self.dispatcher = await asyncio.shield(spawn)
+        except asyncio.CancelledError:
+            self.dispatcher = await spawn
+            raise
+        self.session_id = (await receive(self.dispatcher))["sessionId"]
+
+    async def deliver(self, delivery):
+        await send(
+            self.dispatcher,
+            text=delivery.text,
+            batchId=delivery.batch_id,
+            seq=delivery.seq,
+        )
+        response = asyncio.create_task(receive(self.dispatcher))
+        try:
+            done, _ = await asyncio.wait(
+                [response, self.pump] if self.pump else [response],
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if self.pump in done:
+                self.pump.result()
+            result = response.result()
+            if result["batchId"] != delivery.batch_id:
+                raise RuntimeError("Incorrect completion receipt")
+            if "suspended" in result:
+                self.boundary = result["suspended"]
+                return None
+            return result["answer"]
+        finally:
+            response.cancel()
+            await asyncio.gather(response, return_exceptions=True)
+
+    async def forget(self, delivery):
+        await send(self.dispatcher, acknowledged=True, batchId=delivery.batch_id)
+        if (await receive(self.dispatcher))["forgotten"] != delivery.batch_id:
+            raise RuntimeError("Incorrect acknowledgement")
+
+
+class DockerRuntime(ACPRuntime):
     tools = TOOLS
 
     def __init__(self, repo, revision, *, image=None):
@@ -207,51 +273,9 @@ class DockerRuntime:
         root = Path(
             os.getenv("SMAT_RECEIPTS_DIR", Path.home() / ".local/state/smat/receipts")
         )
-        self.dispatcher = await process(
-            "node",
-            str(Path(__file__).with_name("dispatcher.mts").resolve()),
-            self.cid,
-            VERSION,
-            str(root / lease.run / lease.member),
-            *(
-                [lease.checkpoint.session_id, lease.checkpoint.wait_id or ""]
-                if lease.checkpoint
-                else []
-            ),
-        )
-        self.session_id = (await receive(self.dispatcher))["sessionId"]
+        await self.connect(lease, self.cid, root)
         self.pump = asyncio.create_task(self.route(client, lease))
         return self.cid, self.session_id
-
-    async def deliver(self, delivery):
-        await send(
-            self.dispatcher,
-            text=delivery.text,
-            batchId=delivery.batch_id,
-            seq=delivery.seq,
-        )
-        response = asyncio.create_task(receive(self.dispatcher))
-        try:
-            done, _ = await asyncio.wait(
-                [response, self.pump], return_when=asyncio.FIRST_COMPLETED
-            )
-            if self.pump in done:
-                self.pump.result()
-            result = response.result()
-            if result["batchId"] != delivery.batch_id:
-                raise RuntimeError("Incorrect completion receipt")
-            if "suspended" in result:
-                self.boundary = result["suspended"]
-                return None
-            return result["answer"]
-        finally:
-            response.cancel()
-            await asyncio.gather(response, return_exceptions=True)
-
-    async def forget(self, delivery):
-        await send(self.dispatcher, acknowledged=True, batchId=delivery.batch_id)
-        if (await receive(self.dispatcher))["forgotten"] != delivery.batch_id:
-            raise RuntimeError("Incorrect acknowledgement")
 
     def verify(self, lease, checkpoint):
         if resources(lease, "volume") != [volume_name(lease)] or resources(
@@ -500,7 +524,9 @@ class FakeRuntime:
         pass
 
 
-async def supervise(controller, run, runtime, provider, *, recover=False):
+async def supervise(
+    controller, run, runtime, provider, *, recover=False, shutdown=None
+):
     # Connection-scoped mutex: a second foreground process must not clean up
     # the first one's resources. There is no open row transaction during I/O.
     try:
@@ -511,10 +537,10 @@ async def supervise(controller, run, runtime, provider, *, recover=False):
         cur.execute("SELECT GET_LOCK(%s,0) AS owned", ("smat.run." + run,))
         if not cur.fetchone()["owned"]:
             raise Fenced()
-        return await _supervise(controller, run, runtime, provider, recover)
+        return await _supervise(controller, run, runtime, provider, recover, shutdown)
 
 
-async def _supervise(controller, run, runtime, provider, recover):
+async def _supervise(controller, run, runtime, provider, recover, shutdown):
     record = controller.export(run)
     if (runtime.name, provider.mode) != (record["runtime"], record["provider"]):
         raise ValueError("Run configuration mismatch")
@@ -522,6 +548,12 @@ async def _supervise(controller, run, runtime, provider, recover):
         not recover and any(m["lease_epoch"] for m in record["members"])
     ):
         raise Fenced()
+    direct = is_process(runtime.name)
+    if direct and (
+        runtime.profile.model != record["model"]
+        or runtime.revision != record["revision"]
+    ):
+        raise ValueError("Run configuration mismatch")
     primary = record["members"][0]["member_id"]
     check_examples = None
     if record["evaluation"]:
@@ -594,7 +626,10 @@ async def _supervise(controller, run, runtime, provider, recover):
                 run
             ):
                 return
-            controller.acknowledge(lease, delivery)
+            if direct:
+                controller.acknowledge(lease, delivery, visible=result)
+            else:
+                controller.acknowledge(lease, delivery)
             if lease.member == primary and delivery.kind == "kickoff":
                 # Preserve the single-worker export. Never export private DM turns.
                 answer = result
@@ -737,18 +772,25 @@ async def _supervise(controller, run, runtime, provider, recover):
                 if not controller.finish_if_idle(run, answer):
                     await asyncio.sleep(0.05)
 
+        paused_exit = False
         try:
             if recover:
                 controller.interrupt(run)
                 await reconcile()
             while True:
                 state = controller.poll(run)
+                if shutdown and shutdown.is_set() and state == "running":
+                    controller.pause(run)
+                    continue
                 if state == "pausing":
                     controller.interrupt(run)
                     await drain(pause=True)
                     await reconcile()
                     controller.quiesced(run)
                 elif state == "paused":
+                    if shutdown and shutdown.is_set():
+                        paused_exit = True
+                        break
                     await asyncio.sleep(0.1)
                 elif state == "running":
                     try:
@@ -760,8 +802,9 @@ async def _supervise(controller, run, runtime, provider, recover):
                 else:
                     break
         finally:
-            controller.stop(run, "worker_failed")
-            await drain()
-            await reconcile()
-            controller.stopped(run)
+            if not paused_exit:
+                controller.stop(run, "worker_failed")
+                await drain()
+                await reconcile()
+                controller.stopped(run)
     return controller.export(run)
