@@ -61,6 +61,24 @@ also requires `--allow-output` on that run. A nested Docker client may set
 both directory paths; use a trusted mapping to the **same** disk. Never pass a
 Docker socket, your host home, host login variables or agent sockets to the app.
 
+### Set application limits on the host
+
+Set any of these environment variables **before** `smat init` or `smat up`.
+They apply to the whole application container, not each peer. Use positive
+whole numbers without units. Docker may impose stricter host limits.
+
+| Variable | Default | Accepted range |
+| --- | ---: | ---: |
+| `SMAT_APP_CPUS` | 2 | 1–1024 |
+| `SMAT_APP_MEMORY_GIB` | 2 | 1–1024 GiB |
+| `SMAT_APP_PIDS` | 256 | 1–4194304 tasks (including threads) |
+
+`up` reports cgroup v2 limits as CPUs, bytes and tasks. Check them before
+starting a run. Changing the environment does not resize a running container;
+finish work before `down` and `up`. These settings do not select team size,
+change the database, or raise the separate runner's two-job limit. Only
+`initial` starts peers. Recruitment still requires an explicit peer request.
+
 ## Configure launcher defaults
 
 After `init`, optionally create `$SMAT_HOME/config.toml` (inside the app:

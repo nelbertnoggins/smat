@@ -15,6 +15,35 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
+def resources():
+    def limit(key, default, maximum):
+        value = os.getenv(key, str(default))
+        if not re.fullmatch(r"[1-9][0-9]{0,6}", value) or int(value) > maximum:
+            raise SystemExit(f"Set {key} to a whole number from 1 to {maximum}")
+        return value
+
+    return [
+        "--cpus=" + limit("SMAT_APP_CPUS", 2, 1024),
+        "--memory=" + limit("SMAT_APP_MEMORY_GIB", 2, 1024) + "g",
+        "--pids-limit=" + limit("SMAT_APP_PIDS", 256, 4194304),
+    ]
+
+
+def effective(cid):
+    # Check what the kernel enforces, not just the requested Docker flags.
+    cpu, memory, pids = docker(
+        "exec",
+        cid,
+        "cat",
+        "/sys/fs/cgroup/cpu.max",
+        "/sys/fs/cgroup/memory.max",
+        "/sys/fs/cgroup/pids.max",
+    ).splitlines()
+    quota, period = cpu.split()
+    cpus = "max" if quota == "max" else f"{int(quota) / int(period):g}"
+    return f"cpus={cpus} memory_bytes={memory} pids={pids}"
+
+
 def mounts():
     home = Path(os.environ.get("SMAT_HOME", Path.home() / ".smat")).expanduser()
     work = Path(os.environ.get("SMAT_WORK", Path.cwd())).expanduser()
@@ -51,9 +80,7 @@ def mounts():
         "--user=10001:10001",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
-        "--cpus=2",
-        "--memory=2g",
-        "--pids-limit=256",
+        *resources(),
         "--tmpfs=/tmp:rw,size=256m,mode=1777",
         "--mount",
         f"type=bind,src={daemon_home},dst=/smat-home,bind-recursive=disabled",
@@ -148,7 +175,7 @@ def main(argv):
             if not subprocess.call(
                 ["docker", "exec", cid, "test", "-S", "/tmp/smat-service.sock"]
             ):
-                print(name, image)
+                print(name, image, effective(cid))
                 return
             time.sleep(0.25)
         raise SystemExit(
