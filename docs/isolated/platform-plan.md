@@ -106,7 +106,7 @@ Track `healthy / recovering / failed` separately from desired state. Recovery re
 
 ## Selective Agensh reuse
 
-Reviewed upstream [microsoft/Agensh at `b1b4a11`](https://github.com/microsoft/Agensh/tree/b1b4a11e67d5dae759240b56c2babbbbf1344f73) (1.5 code, not necessarily the paper's exact baseline). The [Stage 0 ports](../third_party/agensh/README.md) cover query parsing and delivery receipts. Import only tested pieces behind SMAT interfaces, with provenance, upstream SHA, the [Microsoft MIT notice](https://github.com/microsoft/Agensh/blob/b1b4a11e67d5dae759240b56c2babbbbf1344f73/LICENSE), local changes and dependency license review. No upstream code is included in this plan.
+Reviewed upstream [microsoft/Agensh at `b1b4a11`](https://github.com/microsoft/Agensh/tree/b1b4a11e67d5dae759240b56c2babbbbf1344f73) (1.5 code, not necessarily the paper's exact baseline). The [Stage 0 ports](../../third_party/agensh/README.md) cover query parsing and delivery receipts. Import only tested pieces behind SMAT interfaces, with provenance, upstream SHA, the [Microsoft MIT notice](https://github.com/microsoft/Agensh/blob/b1b4a11e67d5dae759240b56c2babbbbf1344f73/LICENSE), local changes and dependency license review. No upstream code is included in this plan.
 
 | Upstream entry point | Reuse first | Replace or adapt before use |
 |---|---|---|

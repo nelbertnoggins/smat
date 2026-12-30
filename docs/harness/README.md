@@ -1,0 +1,167 @@
+# SMAT: a self-managing team in one application container
+
+**Recommended deployment, not yet implemented.** [Implementation plan](plan.md) ·
+[Agensh 1.6 findings](agensh-1.6.md) · [What runs today](../isolated/README.md)
+
+Run the controller, supervisor, agent harnesses and tools together in **one SMAT
+application container**. Mount a dedicated home at `/smat-home` and a task
+directory at `/work`. Recruit a peer by starting a process, not a container.
+The team gets a consistent toolchain and internet access without requiring the
+host's home directory, installed development tools or Docker socket inside SMAT.
+
+Start with one peer and an objective. Every member can recruit, share findings,
+send a private message, wait, wake another member or retire. The user sets
+limits and authorizes external actions; no central planner assigns roles. A
+report, a review and a GitHub issue are all ordinary tasks. No benchmark, Git
+repository or fixed team size is required.
+
+## Intended experience
+
+These commands illustrate a proposed interface, not installation instructions:
+
+```sh
+smat init
+smat login copilot
+smat login github
+smat run 'Investigate issue #123 in owner/repo and prepare a fix for review.'
+smat status
+smat shell
+```
+
+A thin host launcher selects the home and workspace, starts or attaches to the
+application container and forwards operator commands. Inside an interactive
+Copilot session the same operation could start from a skill:
+
+```text
+/smat Research the available Python web frameworks for this project.
+      Check current upstream documentation and write a report with sources.
+```
+
+The skill submits the request, not the whole chat. The team keeps working if
+the launching chat disconnects. The operator can inspect agents and the board,
+pause, resume or stop a run, and continue a task later. Return the artifacts,
+checks performed, published URLs and unresolved questions.
+
+## Architecture
+
+```text
+Linux host: smat launcher → start / attach / stop
+  ~/.smat/ ────────────────┐     selected task directory ──┐
+                           ▼                               ▼
+┌─ SMAT application container ─────────────────────────────────────┐
+│  /smat-home (HOME)                                /work          │
+│                                                                  │
+│  Operator CLI / skill → Controller: membership, board, inbox     │
+│                              ↕                                   │
+│                         Supervisor                               │
+│                    ┌─────────┴─────────┐                         │
+│              ACP dispatcher A    ACP dispatcher B    …           │
+│              Copilot process A   Copilot process B               │
+│              session/worktree A  session/worktree B              │
+│                                                                  │
+│  Member-bound MCP tools → controller     Git · gh · web tools    │
+└──────────────────────────────────────────────────────────────────┘
+      │ durable state                    │ outbound network
+      ▼                                  ▼
+  PostgreSQL companion           Model providers · GitHub · web
+```
+
+The host manages the container. SMAT manages processes **inside** it. Bundle
+SMAT, its supervisor and MCP tools, supported harness binaries, Git, GitHub CLI,
+Python, Node.js, CA certificates and web utilities in a versioned image. Start
+with Copilot CLI. Install tools at image build time, not on each recruitment.
+
+The supervisor launches `copilot --acp` over stdio through the existing Agent
+Client Protocol dispatcher. Each member has a process group, session ID,
+working directory, lease and delivery receipts. Its Model Context Protocol
+(MCP) tools connect it to the board, inbox and lifecycle operations. Disable
+unmanaged subagents and recursive skill launches. The controller serializes
+admissions, revokes stale leases and preserves work after retirement.
+
+A wait releases compute only after a durable checkpoint and confirmed process
+exit. Wake restores the same session. On container replacement, reconcile all
+members against durable state before dispatching more work. A missing session
+requires recovery, never a silent new conversation.
+
+## Files and persistence
+
+| Host or image | Container path | Purpose |
+| --- | --- | --- |
+| Dedicated host directory, e.g. `~/.smat/` | `/smat-home` | Persistent configuration, sign-ins, sessions, tasks and recovery records. Set `HOME=/smat-home`. |
+| Explicitly selected task directory | `/work` | Inputs and deliverables, or an existing repository. Mount read-only when the task permits. |
+| Versioned image | `/opt/smat`, `/usr/local/bin` | Read-only application and tools. No embedded user credentials. |
+| Temporary filesystem | `/tmp` | Disposable files, never the sole copy of a checkpoint. |
+
+Keep harness-specific state in its supported locations under the dedicated
+home, for example `.copilot/`, `.config/gh/` and `.local/share/`. Keep SMAT
+configuration, receipts, logs, checkpoints and task-owned worktrees outside the
+user's checkout. Treat the home as sensitive. Replacing an image must not erase
+state; deleting a task must not revoke unrelated logins.
+
+**Database:** one application container does not mean one service. Prefer
+[PostgreSQL](plan.md#postgresql-as-a-replacement-for-mysql) as a separate
+Compose service with its own volume or use an existing PostgreSQL server after
+the port is validated. Do not embed a database daemon in the image. The current
+controller still requires MySQL. SQLite with WAL is a possible truly standalone
+mode only after equivalent concurrency and recovery tests.
+
+## Authentication and model choice
+
+Sign in **inside the container** using each tool's supported login flow. A
+Copilot subscription authorizes inference; `gh` and Git access to a repository
+are separate checks. Never copy the host's credential directories into the
+image. Verify sign-in after replacing the container: some tools require a
+keyring not available on a headless Linux system. If secure persistence is
+unavailable, report it and request sign-in again.
+
+Direct CLI inference does not require an SDK server or SMAT's OpenAI relay.
+[Provider choice](plan.md#provider-choice-applies-to-every-harness) applies to
+every harness. Support subscription, API-key and custom or local endpoints
+where the harness allows them. Show the effective route before use; never
+silently switch accounts or incur charges on a fallback provider. OpenCode is
+the [first additional adapter](plan.md#stage-13--opencode-first-then-other-harness-candidates),
+followed by investigation of Freehand and Pi.
+
+## Workspace and GitHub workflows
+
+- **Existing repository:** treat `/work` as the source. Start from a recorded
+  commit in a task-owned clone under `/smat-home/tasks/`. Create a worktree
+  and branch per peer, leaving the user's index and uncommitted files alone.
+  Keep the worktrees' Git metadata inside the persistent clone. Return a patch
+  or an integration branch; never overwrite the original checkout implicitly.
+- **Issue or PR URL:** use `gh` to read the issue, comments, PRs and CI checks.
+  Clone the intended remote, investigate, integrate peer changes and run
+  approved tests. Show the combined diff and evidence. Push, comment or open
+  a PR only with authorization for that action and target.
+- **General task:** use separate scratch directories and publish agreed reports,
+  research and artifacts to `/work`. Retain source links and the task board so
+  another run can continue without inheriting old leases or approvals.
+
+## Deployment choices and limits
+
+| Mode | Role | Boundary and trade-off |
+| --- | --- | --- |
+| **One application container** | Primary target for everyday trusted tasks | Explicit host mounts, shared tools and native subprocesses. Peers share a trust boundary. |
+| Native host | Secondary development and Docker-free option | Same process adapter, but host files and installed tools are directly accessible to the user's processes. |
+| Per-agent containers | [Existing implementation](../isolated/README.md) for evaluation and stronger separation | Network-disabled workers, separate volumes and gateway admission. More infrastructure; no subscription route today. |
+
+The application container is a **partial boundary from the host, not a sandbox
+between peers**. Use a non-root user, read-only application filesystem, explicit
+writable mounts, dropped capabilities, no privilege escalation, no privileged
+mode, no host network or Docker socket, and CPU, memory and process limits.
+Use separate controller and worker identities where feasible. Do not mount the
+host home, SSH agent or unrelated repositories.
+
+A same-user shell can still access shared sessions, credentials and mounted
+files, interfere with processes and make internet requests. A writable bind
+mount changes host files directly. Worktrees prevent accidental editing clashes,
+not unauthorized access. Keep untrusted code out of the signed-in environment;
+use stronger isolation or decline execution. Restricted modes need enforceable
+tool permissions and credential separation, not just instructions to agents.
+
+Direct model traffic also bypasses the existing gateway. Enforce membership and
+wall-clock limits, report observable usage, and reject unsupported hard inference
+budgets. [The original probe](../../probes/copilot/README.md) saw a follow-up
+inference attempt before ACP cancellation completed. Do not promise a zero-call
+transition to wait without evidence. The [plan](plan.md) tests these limits
+before changing defaults.

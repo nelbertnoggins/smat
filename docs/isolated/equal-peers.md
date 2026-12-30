@@ -61,7 +61,7 @@ the board. Only `--provider openai --runtime copilot` uses paid inference.
   kickoff. The same session then processes one event per turn in inbox order.
   No mid-turn injection. The inbox itself is the transactional delivery queue;
   there is no external broker or nontransactional publish step.
-- On ACP `end_turn` the dispatcher writes an [Agensh completion receipt](../third_party/agensh/README.md)
+- On ACP `end_turn` the dispatcher writes an [Agensh completion receipt](../../third_party/agensh/README.md)
   under `SMAT_RECEIPTS_DIR` (default `~/.local/state/smat/receipts`), scoped to
   run and member. Use a private host directory outside worker volumes and source
   trees. MySQL acknowledgement precedes receipt deletion. Re-presenting a batch

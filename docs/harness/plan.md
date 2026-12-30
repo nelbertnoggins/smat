@@ -1,0 +1,313 @@
+# Implementation plan: one SMAT application container
+
+**Status: proposed.** [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
+
+The primary target is one user on a Linux host running one application container
+with a dedicated home and task mount. Bundle Copilot CLI and GitHub CLI inside
+the image. Use a separate database service initially. The host needs a container
+engine, not an installed agent harness. Test the signed-in subscription route
+and alternative providers separately.
+
+Start a single peer, let it recruit within operator limits, and return a useful
+artifact or a clear account of unfinished work. Neither a benchmark, a Git
+repository nor a user-specified team size should be a prerequisite.
+
+## Design constraints
+
+- **One controller, three deployment modes.** Build a process adapter for the
+  application container first. Native host execution is a secondary option that
+  can reuse that adapter without the host boundary. Keep the existing per-agent
+  Docker adapter and its tests for evaluation and stronger isolation. Never
+  silently switch from containerized execution to the host.
+- **Separate deployment from recruitment.** The outer launcher owns container
+  creation, resource limits and mounts. Only it needs access to Docker. The
+  controller, supervisor and member tools run inside the image. The supervisor
+  starts and reaps processes, never containers. Record deployment mode, image
+  digest where applicable, harness version, provider profile, model, permissions
+  and supported limits. Require compatible settings for recovery.
+- **Peers decide how to work.** Keep [Appendix A](https://arxiv.org/html/2612.34628v1#A1)
+  as the behavioral reference and preserve the [member operations](../isolated/platform-plan.md#member-api-v1).
+  The skill submits a task; it does not assign roles. The controller checks
+  leases, deadlines, concurrent and cumulative limits, not the merits of a plan.
+- **Separate tasks from runs.** A task owns its objective, artifacts, approved
+  repository context and current notes. A run owns membership, leases, inboxes,
+  limits and execution records. Recovering a run restores existing peers;
+  continuing a task creates a new run with fresh identities and permissions.
+  Never carry forward active claims, private messages or an old approval by
+  treating continuation as recovery.
+- **State what can be enforced.** Preserve transaction guarantees. Keep
+  hard model budgets on the isolated path. Reject unsupported hard-limit
+  requests before direct CLI inference; unknown usage is not zero.
+  Do not present worktree separation as host or credential isolation. A shared
+  container is for trusted workloads. Do not promise protection from same-user
+  shell access to the controller, persistent home, peers or mount contents.
+
+## Provider choice applies to every harness
+
+A **harness** runs a session and tools. A **provider** supplies model inference.
+Select them independently wherever the harness permits. Start with one provider
+profile and model per run, inherited by recruits. The adapter translates the
+profile into the harness's supported configuration; it does not implement a
+second agent loop. Different providers within one team are not required for the
+first release.
+
+- **Discover before launch.** List supported provider/model combinations and
+  authentication methods for the installed harness version. Allow its configured
+  default or an explicit profile. Include user sign-in, API-key providers and
+  OpenAI-compatible endpoints (including local models) where supported. Do not
+  imply that every harness supports every endpoint or subscription.
+- **Keep credentials with their owner.** Use native sign-in or a named secret
+  reference. Store only non-secret route metadata. Do not put credentials in
+  task text, tool arguments, board notes or exports. Show the selected provider
+  and model before live use. Reject an unsupported combination, missing access
+  or unexpected route change on resume rather than silently changing providers.
+- **Test each route.** Record observed token/cost data and enforceable limits
+  separately for each harness/provider pair. Use a local fixture or an already
+  available provider for routine checks. No new subscription should be required
+  to run the adapter test suite. Live calls may still cost money; require opt-in.
+  Test endpoint reachability from inside the container: `localhost` is not the
+  host. Use an explicitly configured network route, not host networking.
+
+## Stage 7 — Prove the single-container deployment
+
+Build a disposable probe image containing the SMAT controller and supervisor,
+Copilot CLI, GitHub CLI, Git, Python, Node.js, CA certificates, web utilities
+and SMAT MCP tools. Record versions and the image digest. Run as a non-root user
+with `HOME=/smat-home`, a dedicated home mount, a selected `/work` mount and
+writable temporary storage. Start with disposable data. Never mount the host's
+home, Docker socket or SSH agent. Use a separate MySQL fixture if the probe
+needs the current controller; the PostgreSQL port is not a prerequisite.
+
+Reuse the [original probe scenarios](../../probes/copilot/README.md) with
+scripted inference first. The following checks are for a minimal probe, not a
+second production supervisor. Record offline and **explicitly authorized live**
+results separately; a mock login cannot prove subscription compatibility.
+
+| Check | Required evidence |
+| --- | --- |
+| Image and host boundary | Start without privileged mode, host networking or published control ports. Check read-only application files, mount ownership, dropped capabilities, no privilege escalation, CPU/memory/PID limits and no Docker access. |
+| Sign-in and replacement | Sign in to Copilot and `gh` separately inside the container. Replace it using the same mounts. Check access without printing secrets, including headless keyring behavior. Record a re-login requirement if persistence fails. |
+| Provider routing | Confirm the intended subscription route without inherited offline or relay overrides. Exercise another supported profile and reject an invalid one. Never fall back to a different account or paid provider. |
+| Concurrent sessions | Run two ACP processes against the same signed-in installation with distinct session IDs, worktrees and member tools. Verify no cross-delivery of messages or private markers in normal operation. |
+| Internet and GitHub | Fetch an approved public document and read an authorized test issue with `gh`. Verify a missing grant or offline network gives a clear failure. No publication is needed. |
+| Recruitment and exit | Start one member, add a peer on demand through a test recruitment request and stop it independently. Show that no new container was created and no child process was left behind. |
+| Wait and cold recovery | Observe cancellation races and checkpoint durability. Replace the whole container and resume the original session IDs, worktrees and tool results, not fresh sessions. Report gaps in inference visibility. |
+| Permissions and receipts | Check ACP permission callbacks, denied tools, subagent controls and evidence for visible messages, handoffs and delivery receipts without the gateway. Record where unrestricted shell access invalidates a restriction. |
+
+**Exit:** publish the tested matrix, failure cases and a go/no-go decision.
+Missing authentication persistence blocks unattended replacement, not explicit
+re-login. A failed private reload or inability to stop a process blocks
+wait/resume. Keep workloads requiring a verified pre-request inference fence on
+the isolated path.
+
+## Stage 8 — Supervise member processes inside the container
+
+Separate process launch, prompt delivery, checkpoint, restore and teardown from
+[per-agent Docker operations](../../smat/supervisor.py). Adapt the [ACP dispatcher](../../smat/dispatcher.mts)
+to spawn `copilot --acp` over stdio in the assigned directory. Use one process
+group per peer, reap descendants and verify ownership before stopping anything.
+Bind the MCP channel to the member lease, not model-supplied identity fields.
+Reject stale channels on pause, retirement or replacement. Keep control endpoints
+private. Evaluate separate controller and worker identities before trusting
+worker-supplied data or exposing database or publication credentials.
+
+Handle container shutdown signals: stop admissions, checkpoint where possible,
+then terminate and reap remaining processes. On abrupt loss, reconcile durable
+leases, session IDs and receipts before dispatch. Never reuse a PID as proof of
+ownership across container lifetimes. A waiting member must have a confirmed
+checkpoint and no running process. Do not report an interrupted checkpoint as a
+successful wait.
+
+Replace gateway-dependent evidence deliberately. Build copied handoffs from
+approved visible events only, never by cloning a CLI home. Reject an unsafe
+copy before admitting a recruit. If urgent display cannot be confirmed, use
+ordinary durable delivery rather than dropping a message. Retain completion
+receipts and report uncertain replay after interruption.
+
+**Exit:** demonstrate A recruiting B, B recruiting C and A retiring without
+stopping either recruit. Race explicit wake with a timer, restart the supervisor
+mid-delivery, then kill and replace the container with active and waiting peers.
+Verify one restored identity per member, no orphaned children and no duplicate
+committed mutations. Re-run the isolated regression suite.
+
+## Stage 9 — Workspaces, artifacts and task continuation
+
+Support `/work` as an ordinary directory, a mounted repository or the output
+location for a remote task. Validate the mount and record its identity before
+launch. On resume reject a different workspace. Prefer a read-only source
+mount for reviews. Keep state and a task-owned clone with one worktree and
+branch per member under `/smat-home/tasks/`. Preserve relative paths across
+replacements. Do not rely on a host worktree's external `.git` metadata being
+mounted. Preserve the user's checkout and uncommitted changes.
+
+Let peers explicitly publish artifacts or integrate commits;
+report conflicts rather than overwriting another peer's work. Preserve artifacts
+and outstanding changes after retirement. Keep current board state distinct from
+revision history. Trial notifications to readers of edited or deleted notes.
+
+**Exit:** continue a report-writing task without Git, retaining cited sources
+and current notes but no stale claims. In a repository task, integrate two
+independent changes, surface a conflicting change and recover after a restart
+without modifying the original checkout.
+
+## Stage 10 — Internet and GitHub workflows
+
+Treat external content as untrusted input. Define the available tools for each
+permission profile before starting a run. Enforce permissions at execution, not
+only in the cooperation prompt. If a tool grants unrestricted shell access, it
+cannot be offered as read-only. Keep untrusted code in a suitable sandbox or
+decline execution. Authentication does not grant task-specific consent.
+
+| Action | Proposed default |
+| --- | --- |
+| Read or edit task-owned files | Allow within the assigned workspace. |
+| Fetch web sources; inspect GitHub issues, PRs and repository metadata | Allow approved read tools and destinations; avoid sending private task data in queries. |
+| Execute repository scripts, tests or dependency installs | Require an appropriate trust decision or isolated execution. |
+| Push a branch, comment, open a PR or update an issue | Require explicit authorization for the target and action. |
+| Merge, force-push or delete remote resources | Deny by default; never infer permission from authorization to open a PR. |
+
+Use the image's Git and `gh` first; consider GitHub MCP where useful.
+The container is not an authorization boundary between its processes. Do not
+expose write-capable credentials to an unrestricted shell in a restricted run.
+Use a separately protected publication tool or return a local patch for the
+operator. Test permission denials at the actual execution boundary.
+Check remote identity, repository access and permissions separately from model
+access. Record the issue snapshot and base SHA. Present the integrated diff,
+checks and proposed publication. Bind approval to the intended repository,
+revision and action. Reconcile interrupted writes against GitHub before retrying.
+
+**Exit:** use fixtures or a test repository to turn an issue into a reviewed
+branch and proposed PR. Prove read-only review creates no public side effects,
+denied publication preserves a local result, and a lost response does not cause
+a duplicate PR. Test an issue comment that attempts to grant itself permissions.
+
+## Stage 11 — CLI and `/smat` skill
+
+Build a thin host `smat` launcher to select the application image and mounts,
+initialize the dedicated home, attach a terminal for login or `smat shell`, and
+forward commands to the running application. Have `smat login copilot` and
+`smat login github` invoke the installed tools inside the container, not host
+credentials. Keep the application alive independently of an attached terminal.
+
+Provide an in-container CLI for starting, following, steering, pausing, resuming,
+stopping and continuing work. Install the `/smat` skill inside the environment.
+The skill passes the explicit goal, scope, constraints and approval policy to
+the CLI. Do not forward the launcher's entire conversation. Keep the supervisor
+independent of that chat. Report artifacts, verification, unresolved questions
+and any published URLs.
+
+**Exit:** launch from the skill, disconnect the initiating chat, inspect the same
+task from the CLI and continue from a new chat. A blocked task requests a user
+decision rather than reporting success or silently escalating permissions.
+
+## Stage 12 — Package, install and operate the application
+
+Ship a versioned application image, a user-local launcher and a Compose example.
+Keep the database in a separate service on a private network with a persistent
+volume, or connect to an existing server. Never install a database daemon inside
+the application image. Document mount permissions for the host UID/GID, sensitive
+home storage, tool update policy, backup and restore of both volumes and database,
+and rollback to a compatible image. Preserve task data on uninstall by default.
+
+Provide diagnostics and uninstall instructions. Check CLI
+compatibility, tool availability, storage, authentication and enabled capabilities
+without printing secrets. Preserve existing skills and user configuration. Show
+active peers, claims, waits, deadlines, outstanding approvals, usage coverage
+and artifact locations. Provide explicit retention and cleanup controls.
+
+### PostgreSQL as a replacement for MySQL
+
+**Recommended server database to evaluate: PostgreSQL.** It supports the
+transactions, row locks and session-level advisory locks SMAT needs. This is a
+port, not a connection-string change. The [isolated setup](../isolated/single-worker.md)
+still requires MySQL. Keep it as the reference for the first process probes;
+the storage port can proceed independently of Copilot authentication.
+
+1. Replace the PyMySQL connection layer in [db.py](../../smat/db.py) with a
+   Psycopg implementation using mapping rows. Keep transactions short and
+   preserve the controller's run-first `SELECT … FOR UPDATE` lock order. Test
+   isolation levels and affected-row semantics rather than assuming identical
+   behavior between engines.
+2. Create PostgreSQL migrations alongside the immutable MySQL history. Replace
+   InnoDB-specific DDL, binary fields, JSON conversion and auto-increment IDs
+   with PostgreSQL equivalents. Use `INSERT … RETURNING` for inbox and wake
+   sequence IDs. Preserve checksums and test upgrade, rollback and restart.
+3. Replace MySQL `GET_LOCK` with advisory locks for migrations and supervisor
+   ownership. Use a dedicated session for the run lock, not a transaction held
+   open during model calls. Stop dispatch on loss of ownership. Test competing
+   supervisors and takeover after disconnection.
+4. Verify [board search](../../smat/board_query.py) case handling, Unicode,
+   wildcard escaping, revision visibility and pagination. Run the same capacity,
+   stale-lease, conflicting-edit, delivery, wake, spend and crash tests against
+   both databases. Rehearse backup, restore and import of stopped runs, checking
+   event order, receipts, sequence counters and retained notes.
+
+Adopt PostgreSQL in place of MySQL only after parity and migration checks pass.
+This does not commit the project to maintaining two server backends indefinitely.
+SQLite with WAL remains a separate optional investigation for a serverless
+single-user install, not a third required backend.
+
+**Exit:** on a clean Linux host with Docker but no installed harness, initialize,
+sign in, run a task, replace the application container, restore and continue the
+task, then uninstall without losing data. Verify the launcher reports missing
+mounts and incompatible images rather than creating an empty replacement home.
+Only make the shared container the default once stages 7–12 pass. Test native
+host execution separately if offered; it is not the fallback for container errors.
+
+## Stage 13 — OpenCode first, then other harness candidates
+
+Package supported harnesses in the image, not on the host. Verify provider
+login, tool permissions and persistence through image replacement for each.
+
+**First additional adapter: [OpenCode](https://opencode.ai/docs/acp/).**
+Launch `opencode acp` over stdio and reuse the ACP transport, not Copilot CLI
+flags or session assumptions. Start with one process and working directory per
+member: OpenCode can share MCP servers among sessions in a directory. Verify
+permission callbacks, subagent restrictions, tool registration, cancellation
+and cold session reload in the correct project. Exercise two [provider profiles](https://opencode.ai/docs/providers/)
+with the same task, including a local or fixture-backed route where possible.
+Verify that changing a directory's default model cannot silently redirect a run.
+
+**Further candidates, not commitments:** prioritize harnesses testable without
+buying another subscription. Check the following before choosing the next one:
+
+| Candidate | Integration question |
+| --- | --- |
+| [Freehand](https://github.com/microsoft/freehand) · [paper, v2](https://arxiv.org/html/2612.02442v2) | Its model manages context and acts through Bash. Can a headless session expose member-bound tools, safe handoffs, cancellation and durable resume? Start in containment: it does not sandbox shell commands. Probe its [OpenAI-compatible provider](https://github.com/microsoft/freehand#models-and-providers). |
+| [Pi](https://pi.dev/) | Use [RPC mode](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) over stdio, not ACP. Test tool extensions, event receipts and persistent sessions with explicit provider and model selections. |
+| Claude Code and Codex | Later options if there is demand and suitable test access. Apply the same provider and lifecycle requirements. |
+
+**Exit for each adapter:** demonstrate two peers, handoff privacy, workspace
+separation, wait/wake and crash recovery. Publish tested harness versions,
+provider profiles, authentication requirements and unsupported features.
+Verify an explicit provider choice survives recruitment and resume, and an
+invalid choice fails before work starts. Do not call a headless prompt or a
+successful login a complete adapter. Revisit the [Copilot SDK option](../isolated/copilot-sdk-adapter-proposal.md)
+only if the native CLI cannot satisfy a concrete requirement.
+
+### Freehand investigation
+
+Freehand's [experimental Copilot adapter](https://github.com/microsoft/FreeHand/blob/main/docs/copilot.md)
+uses the official Copilot SDK's single-turn and history-import APIs. It is a
+reference for separating the model provider from the agent loop, not evidence
+that SMAT can already run Freehand workers. OpenCode remains the first additional
+adapter. Track these upstream discussions before designing a Freehand adapter:
+
+| Discussion | What to investigate |
+| --- | --- |
+| [Gateway OAuth #734](https://github.com/microsoft/FreeHand/issues/734) | Device sign-in and short-lived bearer tokens for gateways without API keys. Check refresh and failure behavior during a long task or a resumed session. |
+| [Claude Agent SDK #349](https://github.com/microsoft/FreeHand/issues/349) · [proposed implementation #935](https://github.com/microsoft/FreeHand/pull/935) | Can the installed Claude Code client handle authorized sign-in while Freehand retains control of tools and history? Check subscription eligibility, cancellation and replay before offering the route. |
+| [TypeScript discussion #68](https://github.com/microsoft/FreeHand/issues/68) · [unofficial port](https://github.com/dancvv/freehand-ts) | Evaluate the port's reported ACP support against the same lifecycle tests as OpenCode. The port is independent, not an announced upstream migration. |
+
+The [Freehand paper, §5.2 and Appendix G.4](https://arxiv.org/abs/2612.02442v2)
+describes a “crutch-to-cage” effect: structure that helps less capable models can
+constrain stronger ones. [Adaptive-FREEHAND](https://github.com/Varun-Esarapu/harness)
+is an independent experiment with capability-based guidance, cache-aware context
+editing, validated transcript changes and recovery from provider errors. These
+are proposals to test, not verified improvements in SMAT.
+
+Compare minimal and adaptive settings on the same tasks with both a smaller and
+a frontier model. Record task success, retries, cache usage where available and
+whether private context survives a wait. Keep peer creation under SMAT control:
+disable independent child-agent spawning or route it through `recruit` so that
+membership limits and handoff rules still apply.

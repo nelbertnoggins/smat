@@ -1,6 +1,6 @@
 # Stage 0: Copilot compatibility probe
 
-This is a repeatable experiment for the [platform plan](../../docs/platform-plan.md), not a production worker. Run from the repository root with Python 3.12 and a Linux Docker engine. The CLI package is selected for the daemon's `arm64` or `amd64` architecture. Tested on Linux ARM64.
+This is a repeatable experiment for the [platform plan](../../docs/isolated/platform-plan.md), not a production worker. Run from the repository root with Python 3.12 and a Linux Docker engine. The CLI package is selected for the daemon's `arm64` or `amd64` architecture. Tested on Linux ARM64.
 
 ```sh
 python3 -m probes.copilot.build
