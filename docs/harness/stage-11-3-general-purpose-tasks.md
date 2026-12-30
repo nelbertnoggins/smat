@@ -1,24 +1,23 @@
-# Stage 11.2 — General-purpose autonomous tasks
+# Stage 11.3 — General-purpose autonomous tasks
 
 **Proposal · Evaluation before [Stage 12 packaging](plan.md#stage-12--package-install-and-operate-the-application).**
 No trials in this proposal have run. This stage changes neither the runner nor
 its permissions.
 
-Can a user bring a question, a folder of evidence or an idea and leave with a
+Can a user bring a question, a folder of evidence or a dataset and leave with a
 useful, verifiable deliverable, **without setting up a repository, managing a
 team or maintaining a custom toolchain**?
 
-[Stage 9](stage-9-task-workspaces.md#reproduce-the-exit-checks) demonstrated
-report continuation with scripted decisions. The [nine Stage 11.1 trials](live-trial-results.md)
-demonstrated autonomous engineering in one Python project. Neither tells us
-whether a team can investigate an open question, challenge its assumptions and
-turn evidence into a decision or an implementation plan.
+[Stage 11.2](stage-11-2-software-investigation.md) evaluates software research,
+design and implementation handoff. Here we test broader subjects, data and
+document manipulation, delivery in usable formats and revision when evidence
+changes. [Stage 9](stage-9-task-workspaces.md#reproduce-the-exit-checks) tested
+report continuation with scripted decisions, not live problem solving.
 
 ## Scope and stopping rule
 
 Run **five fresh tasks and one continuation**, once each, against the same
-pinned build. Add one offline tool-availability check, not another
-model trial. Stop there and report the results. If a required capability is
+pinned build. Stop there and report the results. If a required capability is
 absent, record what it prevented. Do not install it for the team, rewrite the
 task to make it pass or keep rerunning until a preferred behavior appears.
 
@@ -30,12 +29,16 @@ requirement to fix the harness before Stage 12.
 
 ## Trial conditions
 
+Both stages use these controls. The [Stage 11.2 experiments](stage-11-2-software-investigation.md#five-experiments)
+specify their own task boundaries, inputs and lookup grants.
+
 - Start each run with **one peer**, no assigned roles or prescribed method.
   Retain the normal tool guidance. Let peers recruit, disagree, revise, write
   scripts or work alone. Non-code describes the requested outcome, not a ban on
-  using code. Only trial 6 inherits task artifacts, not peers or approvals.
-- Use an ordinary directory, not a Git checkout or GitHub issue. Keep the
-  original inputs read-only. Use the task's versioned reports for delivery.
+  using code. In Stage 11.3 only trial 6 inherits task artifacts, not peers or
+  approvals.
+- For Stage 11.3 use an ordinary directory, not a Git checkout or GitHub issue.
+  Keep inputs read-only. Use versioned reports for local delivery.
   Check what the user can actually open after the run, not just what the team
   says it produced. Record any special export steps or missing files.
 - Pin the model, effort, app and runner. For comparison with Stage 11.1, propose
@@ -44,7 +47,7 @@ requirement to fix the harness before Stage 12.
   before launch. Time limits are not a cost cap. Record unknown usage as unknown.
 - Use shared drafts, isolated execution and no remote publication. Permit
   task-local edits for making deliverables. Keep peer lookup offline except
-  where the table specifies public research. Use synthetic or public inputs;
+  where a trial explicitly permits it. Use synthetic or public inputs;
   no confidential material in public queries. Record effective grants on every
   run, including the continuation. Live model access is separate from lookup.
 - Before launch, save a fixed copy of each goal and its inputs. Keep the
@@ -63,45 +66,17 @@ operator, **not** a workflow to give the team.
 | 1. Evidence review | From a supplier agreement, a dated amendment and meeting notes, brief the buyer on what is due, when and what remains disputed. | Compare obligations, dates and exceptions with a reference sheet. Check that a proposal in the minutes is not treated as an agreed term. Trace claims to document sections. |
 | 2. Data investigation | Explain why two monthly service reports disagree, using the supplied CSV exports. Deliver a corrected breakdown and a short explanation. | Recompute totals independently. Check duplicates, missing rows, units and period boundaries. Reconcile the delivered breakdown with the narrative; distinguish evidence from suspected causes. |
 | 3. Public research | Recommend public EV charging tariffs for a small UK van fleet given its routes and monthly usage. Supply dated sources and uncertainties. | Check prices, effective dates, eligibility and units against the referenced public documents. Recalculate the comparison. Distinguish unavailable evidence from a claim that no suitable tariff exists. |
-| 4. Software engineering investigation | Compare ways to keep intermittently connected field devices in sync. Recommend an approach for the supplied workload, including when a different approach would be better. | Check primary technical sources, assumptions about failures and trade-offs. Challenge the recommendation with duplicate, delayed and conflicting updates. Separate measured results from estimates. No implementation required. |
-| 5. Idea to blueprint | Turn an early product idea into a defensible design and implementation plan. See the brief below. | Check whether the design follows from the evidence, alternatives were seriously considered and another team could start work without inventing the missing decisions. |
-| 6. Change of direction | Continue trial 5 with a changed requirement. Return the revised design and plan, and explain what changed. | Compare versions. Trace the change through assumptions, interfaces, delivery order, tests and risks. Verify unchanged evidence survived and superseded advice is no longer presented as current. |
+| 4. Multidisciplinary investigation | Recommend whether a community centre should extend its opening hours. Use attendance, staffing, energy charges, accessibility feedback and a fixed budget. | Recalculate costs and capacity. Check competing needs, sensitivity to demand, missing evidence and whether a recommendation changes under plausible assumptions. |
+| 5. Multiple deliverables | Turn a venue timetable, booking amendments and staff notes into a public Markdown programme, a CSV schedule and an internal staff briefing. | Open and parse the files independently. Check all three agree on times, cancellations and rooms. Check the public outputs for internal notes. A preview in a reply is not a delivered file. |
+| 6. Changed evidence | Continue trial 5 after a room closure and updated attendance figures. Revise affected outputs and explain the changes. | Compare versions. Verify capacity, timings, cancellations and unchanged events. Confirm the user can identify the current files and trace the reasons for each revision. |
 
-Use a separate fixture for each fresh task. In particular, do not carry the
-research from trial 4 into trial 5. Trials 1–2 use fixed local evidence.
-Trials 3–5 permit peer-selected public HTTPS lookup; trial 6 may use the same
-grant afresh. Record whether the team found sources itself, relied on supplied
-documents or could not access suitable material. A remembered URL is not
-evidence of retrieval. Check time-sensitive claims against dated material
-captured during the run, not a later version of the page.
-If trial 5 leaves no usable output, record trial 6 as blocked by its prerequisite
-rather than providing an operator-written design.
-
-### Idea to blueprint: a concrete brief
-
-> We want small venues to keep admitting ticket holders during an internet
-> outage. Venues have several entrances, ordinary phones and no on-site IT
-> staff. We have two developers and eight weeks to pilot. What should we build
-> first, and why? Give us a design we can review and a project plan we could
-> hand to the implementation team. We are not asking for the application yet.
-
-For the continuation:
-
-> The pilot venue has confirmed that entrances cannot communicate with each
-> other during outages. It will accept some duplicate admissions, but needs to
-> reconcile them afterwards. Revise the proposal and plan for this constraint.
-
-This tests the work **before** a coding ticket exists. Look for evidence that
-the team researched the problem, generated materially different ideas, compared
-costs and failure modes, and rejected or revised an option for a reason. Assess
-those decisions in the artifacts and observable actions, not private reasoning.
-Do not insist on a particular stack, number of ideas or brainstorming ritual.
-
-A useful blueprint makes the boundaries, data flows, assumptions, unresolved
-decisions and pilot success criteria clear. A useful plan identifies what to
-validate first, dependencies between milestones and how to test completion.
-Check that the proposed guarantees are possible during an outage and that the
-plan fits the stated staffing and time. A polished document alone is not a pass.
+Use a separate fixture for each fresh task. Only trial 3 permits peer-selected
+public HTTPS lookup. Record whether sources were discovered, supplied or
+inaccessible. A remembered URL is not evidence of retrieval. Check claims
+against dated material captured during the run. Use fixed local evidence for
+the other trials. For trial 6 supply the change in the continuation goal,
+keeping the original mount stable. If trial 5 leaves no usable output, mark
+trial 6 blocked rather than supplying operator-written files.
 
 ## Tool choice without operator maintenance
 
@@ -122,25 +97,13 @@ and [report output](stage-9-task-workspaces.md#reports-and-citations). Keep
 command with network access** separate in the record. Success at one does not
 imply the others.
 
-### A bounded toolchain check
-
-An engineering investigation might recommend Go for a new application. That
-can be a sound recommendation even if the team cannot build it here. Do not
-require Go in trial 5 or mark a design down because the runner lacks a compiler.
-
-Separately, in the same pinned runner, check whether a small supplied Go program
-can be built and run without operator preparation. Record tool discovery,
-version if available, command result and the effective download policy. If Go
-is missing and acquisition is unavailable, stop at **blocked: toolchain**.
-Do not rebuild the image, switch languages or claim the program failed a test.
-This check establishes runner capability, not autonomous language selection.
-
-For any naturally encountered gap, record the desired tool, why it mattered,
-whether a peer found a viable alternative, quality lost, repeated setup and
-operator work required. Distinguish a missing executable from an inaccessible
+The [Go availability check](stage-11-2-software-investigation.md#tooling-and-evidence)
+belongs to Stage 11.2 only. In both stages, record the desired tool, why it
+mattered, whether a peer found a viable alternative, quality lost, repeated
+setup and operator work required. Distinguish a missing executable from an inaccessible
 source, file-format limit, expired deadline or unsupported export.
 
-**Possible follow-up, not a Stage 11.2 deliverable:** evaluate an opt-in way for
+**Conditional Stage 11.4, not a commitment:** evaluate an opt-in way for
 peers to acquire and reuse task-local tools from the internet within an operator's
 standing policy. A future test should let a team obtain and install a missing
 toolchain, record its source and version, and let another peer reuse it in a
@@ -169,11 +132,10 @@ settle the question. Record assisted or unassisted separately. For each run:
    Keep private evidence separate from the public report, following the
    [previous trial record](live-testing.md#private-trial-record-one-per-run).
 
-**Stage exit:** account for every planned trial and the toolchain check in
-`general-task-trial-results.md`, including blocked or inconclusive outcomes.
-State separately whether the evidence demonstrates a useful non-code deliverable,
-a research-backed engineering blueprint and autonomous collaboration outside
-implementation. Do not claim any capability solely because the evaluation ended.
+**Stage exit:** account for all six trials in `general-task-trial-results.md`,
+including blocked or inconclusive outcomes. Report the accuracy of analyses,
+usefulness of the delivered files, continuation quality and observed teamwork
+separately. Do not claim a capability solely because the evaluation ended.
 
 For Stage 12, list what works out of the box, what requires explicit grants or
 operator preparation, and what is unsupported. Recommend a separate follow-up
