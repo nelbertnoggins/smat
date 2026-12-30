@@ -1,7 +1,7 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial).
-In preparation: [Stage 11.2 software investigation](stage-11-2-software-investigation.md),
+**Status: [Stage 11.2 software investigation and handoff complete](software-investigation-trial-results.md).
+Next:
 [Stage 11.3 general-purpose tasks](stage-11-3-general-purpose-tasks.md),
 then [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
@@ -340,9 +340,11 @@ for any paid inference.
 
 ## Stage 11.2 — Autonomous software investigation, design and implementation handoff
 
-**[Fixture and offline capacity checks complete](stage-11-2-preflight.md).**
-[Five live experiments](stage-11-2-software-investigation.md#five-experiments)
-await approval. Tested trial limits: one starter, six concurrent, twelve cumulative and
+**Complete:** [offline preflight](stage-11-2-preflight.md) and
+[five live experiments](stage-11-2-software-investigation.md#five-experiments).
+A fresh team [implemented and verified the accepted links baseline](software-investigation-trial-results.md#5-implementation-handoff).
+The MkDocs comparison remains blocked by tooling.
+Tested trial limits: one starter, six concurrent, twelve cumulative and
 1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
 automatically or treat team size as a success criterion.
 
@@ -375,6 +377,11 @@ records show a material recurring barrier, propose a separate evaluation of
 [task-local acquisition and reuse](stage-11-3-general-purpose-tasks.md#tool-choice-without-operator-maintenance).
 Public document lookup does not give command jobs internet access. Neither new
 grants nor a growing list of preinstalled tools are prerequisites for packaging.
+
+For the documentation case, reuse the [preserved Harbor v2 package and fixture](software-investigation-trial-results.md#retained-tooling-trial-input).
+Test whether a task can acquire the missing MkDocs toolchain and reuse it
+offline for the original comparison without an operator rebuilding the image.
+The reduced links-only implementation is not the test input.
 
 ## Stage 12 — Package, install and operate the application
 
