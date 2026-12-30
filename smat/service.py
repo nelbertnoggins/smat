@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from .db import migrate
-from .direct import Profile
+from .direct import LOGIN, Profile
 from .process_runtime import HOME, boundary
 
 SOCKET = "/tmp/smat-service.sock"
@@ -20,7 +20,7 @@ SOCKET = "/tmp/smat-service.sock"
 def request(action, run=None, profile=None):
     data = {"action": action, "run": run}
     if profile:
-        data.update(provider=profile.provider, model=profile.model, rate=profile.rate)
+        data.update(provider=profile.provider, model=profile.model)
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(5)
         try:
@@ -41,9 +41,7 @@ def dispatch(data, children):
         return run in children
     if action != "start" or run in children:
         return False
-    profile = Profile(
-        os.environ["SMAT_IMAGE_ID"], data["provider"], data["model"], data["rate"]
-    )
+    profile = Profile(os.environ["SMAT_IMAGE_ID"], data["provider"], data["model"])
     args = [
         sys.executable,
         "-m",
@@ -53,8 +51,8 @@ def dispatch(data, children):
         "--provider",
         profile.provider,
     ]
-    if profile.rate:
-        args.extend(["--model", profile.model, "--confirm-rate", profile.rate])
+    if profile.provider == LOGIN:
+        args.extend(["--model", profile.model])
     children[run] = subprocess.Popen(
         args,
         stdin=subprocess.DEVNULL,

@@ -68,13 +68,13 @@ def main(argv):
     if cmd in ("-h", "--help"):
         print(__doc__)
         print(
-            "smat init | up | down | login copilot|github | shell | chat --model MODEL --confirm-rate RATE"
+            "smat init | up | down | login copilot|github | shell | chat [--model MODEL] [--access review|edit]"
         )
         print(
-            "smat start | list | status | follow | summary | steer | pause | resume | stop | continue | ..."
+            "smat start [options] 'TASK' | list | status | follow | summary | steer | pause | resume | stop | continue | ..."
         )
         print(
-            "Use smat start --help after up. See docs/harness/stage-11-launcher-skill.md"
+            "Defaults: $SMAT_HOME/config.toml. Use smat start --help after up. See docs/harness/stage-11-launcher-skill.md"
         )
         return
     name = os.getenv("SMAT_APP", "smat-app")

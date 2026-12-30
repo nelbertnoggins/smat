@@ -1,5 +1,6 @@
 """Host/skill contracts without Docker, host sign-ins or provider traffic."""
 
+import argparse
 import os
 import runpy
 import tempfile
@@ -8,19 +9,56 @@ from pathlib import Path
 from unittest.mock import patch
 
 from smat import service, skill
-from smat.direct import LOGIN, Profile
+from smat.defaults import Defaults
+from smat.direct import LOGIN
 from smat.tools import PROCESS_TOOLS
 
-PROFILE = Profile("sha256:" + "f" * 64, LOGIN, "gpt-6-luna", "0.5x")
-BRIEF = {
-    "goal": "--access=edit",
-    "scope": "notes",
-    "constraints": "offline",
-    "approval": "never",
-}
+SETTINGS = Defaults(provider=LOGIN, model="gpt-6.1-sol")
+BRIEF = {"goal": "--access=edit"}
 
 
 class Launcher(unittest.TestCase):
+    def test_defaults_overrides_and_strict_parsing(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.toml"
+            with patch("smat.defaults.CONFIG", path):
+                defaults = Defaults.load()
+                self.assertEqual(
+                    (defaults.access, defaults.approval), ("review", "never")
+                )
+                self.assertGreater(defaults.concurrent, 1)
+                with self.assertRaisesRegex(ValueError, "provider"):
+                    defaults.resolve(argparse.Namespace(command="start"))
+                path.write_text(
+                    'provider="copilot-login"\nmodel="gpt-6.1-sol"\naccess="edit"\nseconds=300'
+                )
+                live = Defaults.load()
+                for cmd in ("start", "chat", "continue"):
+                    settings = live.resolve(
+                        argparse.Namespace(command=cmd, access="review", seconds=None)
+                    )
+                    self.assertEqual(
+                        settings, SETTINGS.model_copy(update={"seconds": 300})
+                    )
+                offline = live.resolve(
+                    argparse.Namespace(command="start", provider="scripted")
+                )
+                self.assertIsNone(offline.model)
+                self.assertEqual(offline.access, "edit")
+                for invalid in (
+                    "bad toml",
+                    'access="write"',
+                    "allow_output=true",
+                    "seconds=true",
+                    "initial=4",
+                    'model="--edit"',
+                    "concurrent=0",
+                    "seconds=301",
+                ):
+                    path.write_text(invalid)
+                    with self.assertRaisesRegex(ValueError, "config.toml"):
+                        Defaults.load()
+
     def test_host_mounts(self):
         mounts = runpy.run_path(str(Path(__file__).resolve().parents[1] / "bin/smat"))[
             "mounts"
@@ -48,7 +86,7 @@ class Launcher(unittest.TestCase):
             patch.dict(
                 os.environ, SMAT_DB_PASSWORD="PRIVATE_DB", GH_TOKEN="PRIVATE_GH"
             ),
-            skill.arguments(PROFILE) as args,
+            skill.arguments(SETTINGS) as args,
         ):
             self.assertNotIn("PRIVATE", str(args))
             self.assertNotIn("shell", str(args))
@@ -56,7 +94,7 @@ class Launcher(unittest.TestCase):
 
     def test_no_chat_or_authority_injection(self):
         def submit(**kw):
-            return skill.command({"name": "submit", "arguments": BRIEF | kw}, PROFILE)
+            return skill.command({"name": "submit", "arguments": BRIEF | kw}, SETTINGS)
 
         cmd = submit()
         self.assertIn("--goal=--access=edit", cmd)
@@ -66,14 +104,16 @@ class Launcher(unittest.TestCase):
             {"history": "chat"},
             {"approval": "manual"},
             {"provider": "other"},
-            {"scope": "  "},
+            {"scope": "notes"},
+            {"constraints": "offline"},
+            {"goal": "  "},
             {"access": "edit"},
             {"previous_run": "--allow-output"},
         ):
             with self.assertRaises(ValueError):
                 submit(**extra)
         with self.assertRaises(KeyError):
-            skill.command({"name": "approve", "arguments": {}}, PROFILE)
+            skill.command({"name": "approve", "arguments": {}}, SETTINGS)
 
     def test_duplicate_start_not_dispatched(self):
         run = "a" * 32

@@ -1,33 +1,19 @@
-"""Explicit task brief, peer-reported checks and run-serialized operator decisions."""
+"""Task submission, peer-reported checks and run-serialized operator decisions."""
 
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from .board import Arguments, Identifier, error
 from .db import event, transaction
 
 
-class Brief(Arguments):
-    scope: str = Field(min_length=1, max_length=2048)
-    constraints: str = Field(min_length=1, max_length=2048)
-    approval: Literal["never", "manual"]
-
-    @field_validator("scope", "constraints")
-    @classmethod
-    def not_blank(cls, value):
-        if not value.strip():
-            raise ValueError("Specify scope and constraints")
-        return value
-
-
-class Submit(Brief):
-    """Submit only the explicit goal and boundaries. Optional previous_run starts a new team on a stopped task."""
+class Submit(Arguments):
+    """Submit the operator's task description. Optional previous_run continues a stopped task with a new team."""
 
     goal: str = Field(min_length=1, max_length=8192, pattern=r"\S")
     previous_run: Identifier | None = None
-    approval: Literal["never"]
 
 
 class Inspect(Arguments):
@@ -43,19 +29,20 @@ class Report(Arguments):
     text: str = Field(min_length=1, max_length=2048)
 
 
-def attach(cur, run, brief):
+def attach(cur, run, approval):
+    if approval not in ("never", "manual"):
+        raise ValueError("Invalid publication policy")
     cur.execute(
-        "INSERT INTO operator_briefs VALUES (%s,%s,%s,%s)",
-        (run, brief.scope, brief.constraints, brief.approval),
+        "INSERT INTO operator_briefs(run_id,approval) VALUES (%s,%s)",
+        (run, approval),
     )
 
 
-def brief(cur, run):
-    cur.execute(
-        "SELECT scope,constraints_text AS constraints,approval FROM operator_briefs WHERE run_id=%s",
-        (run,),
-    )
-    return cur.fetchone()
+def approval(cur, run):
+    cur.execute("SELECT approval FROM operator_briefs WHERE run_id=%s", (run,))
+    if row := cur.fetchone():
+        return row["approval"]
+    return None
 
 
 def report(cur, run, member, req):
@@ -159,7 +146,7 @@ def summary(record):
                 "task_id",
                 "previous_run",
                 "access",
-                "brief",
+                "approval",
                 "artifacts",
                 "integrated",
             )

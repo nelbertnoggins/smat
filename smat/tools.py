@@ -19,6 +19,7 @@ MUTATIONS = {
     "report",
     "push",
     "publish",
+    "base_on",
     "commit",
     "integrate",
     "post",

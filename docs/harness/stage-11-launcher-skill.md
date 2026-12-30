@@ -49,8 +49,10 @@ password securely. Docker administrators can inspect the app and database
 environments. Never publish database ports. Optional overrides: `SMAT_DB_USER`,
 `SMAT_DB_NAME`, `SMAT_DB_PORT`, `SMAT_IMAGE` (default `smat-harness-probe:1.0.129`,
 resolved to an immutable local ID), `SMAT_APP` (default `smat-app`). `up` runs
-migrations through 010. Finish existing runs using their original image before
-upgrading. Older process runs aren't resumable on a different image.
+migrations through 011. Finish existing runs using their original image and
+back up the database before upgrading. Migration 011 removes the old separate
+scope and constraints columns, retaining each goal and publication policy.
+Older process runs aren't resumable on a different image.
 
 `up` mounts only the selected directories and a temporary filesystem. `/work`
 is read-only unless `SMAT_WORK_RW=1` at startup. [Report output](stage-9-task-workspaces.md)
@@ -59,12 +61,50 @@ also requires `--allow-output` on that run. A nested Docker client may set
 both directory paths; use a trusted mapping to the **same** disk. Never pass a
 Docker socket, your host home, host login variables or agent sockets to the app.
 
+## Configure launcher defaults
+
+After `init`, optionally create `$SMAT_HOME/config.toml` (inside the app:
+`/smat-home/config.toml`). Use a regular file readable by UID 10001. The
+launcher never reads settings from `/work`. For the offline example:
+
+```toml
+provider = "scripted"
+access = "review"
+approval = "never"
+seconds = 120
+initial = 1
+concurrent = 2
+cumulative = 3
+```
+
+Except for `provider`, these are the built-in defaults for `start`, `continue`
+and tasks launched by `chat`. Without a configured provider, pass `--provider`
+to `start` and `continue`. A chat always uses Copilot and needs a model. CLI
+options override the corresponding file keys for that launch only, including
+`smat chat --access review`. Unknown keys and invalid settings stop submission.
+Changes apply to new launches, not to already running teams, open chats or
+recovery. Keep credentials, source URLs and output grants out of this file.
+The low-level foreground `run` command does not use launcher defaults.
+
+- `initial` starts that many equal peers. `concurrent` limits simultaneous
+  workers. `cumulative` counts **all** admissions, including the initial team
+  and peers that later retire. Require `1 ≤ initial ≤ concurrent ≤ cumulative ≤ 100`.
+  By default one peer can recruit a second, then a third once a slot frees up.
+  Set all three to 1 for solo testing. `seconds` is a wall-clock limit (1–300),
+  not an inference budget.
+- `access = "review"` permits reading and task reports, not repository edits.
+  `edit` enables [local Git work](stage-9-task-workspaces.md#git-workflow),
+  not edits to the source checkout. GitHub PR snapshots are always review-only;
+  if your default is `edit`, pass `--access review` for them.
+- `approval = "never"` disables publication proposals. `manual` permits only
+  [the separate review and approval procedure](stage-10-github-workflows.md).
+  Neither authorizes an automatic push or PR. Task text cannot override access,
+  limits or publication policy.
+
 ## Give a team a decision, then continue
 
 ```sh
-smat start --provider scripted-decision --seconds 600 \
-  --goal 'Produce an example report' --scope 'Local reports' \
-  --constraints 'No network' --approval never
+smat start --provider scripted-decision --seconds 300 'Produce an example report without using the network.'
 smat list                       # latest 30 task/run pairs; recover a lost ID
 smat follow RUN_ID              # JSON on change; Ctrl-C detaches
 smat summary RUN_ID             # current result, including unanswered questions
@@ -72,25 +112,18 @@ smat pause RUN_ID               # pause, not a deadline extension
 smat steer RUN_ID --question REPORT_ID --text 'Use Markdown'
 smat resume RUN_ID
 smat follow RUN_ID              # wait for state=stopped
-smat continue --continue-from RUN_ID --provider scripted \
-  --goal 'Check the example' --scope 'Local reports' \
-  --constraints 'No network' --approval never
+smat continue --continue-from RUN_ID --provider scripted 'Check the example.'
 ```
 
 Replace the IDs with the returned **run** ID and the question's `report_id`.
 The two scripted providers demonstrate the lifecycle, not real problem solving.
-`start` and `continue` require a provider and brief. Default: one worker, 120
-seconds, review access. Increase `--concurrent` and `--cumulative` to permit
-recruitment. Scope and constraints are instructions, **not** sandbox policy.
-`never` forbids GitHub publication proposals for this run; `manual` only permits
-[the separate review and approval procedure](stage-10-github-workflows.md).
-Neither grants edit access. Request `--access edit` separately at submission for
-local Git or issue work. PRs remain read-only. Do not put secrets in arguments.
+Give the team one task description, including any requirements. Leave planning,
+recruitment and verification choices to the team. Do not put secrets in arguments.
 
 - A peer's `report` tool records a verification statement or asks a question.
   An active peer's unanswered question prevents normal idle completion. Other
   peers can continue; deadlines still apply. A stopped run can still show
-  `decision_required`. Use `continue` with the decision in a fresh brief then.
+  `decision_required`. Use `continue` with the decision in the new task description.
 - `steer` without `--question` queues guidance for current peers. An answer
   targets the asker once. It doesn't wake a sleeping peer, grant permission,
   change limits or interrupt an in-flight turn. Paused teams deliver on resume.
@@ -101,7 +134,7 @@ local Git or issue work. PRs remain read-only. Do not put secrets in arguments.
 - `continue` starts a fresh team on the latest stopped run. To resume an
   interrupted run with its existing peers instead, restore the original image,
   mounts and database, `smat up`, then use `smat recover RUN_ID --provider ...`
-  in a dedicated foreground terminal, with the original model and rate if live.
+  in a dedicated foreground terminal, with the original `--model` if live.
   `resume` in another terminal if paused. Use `summary` to inspect foreground
   work. The service never silently restarts inference. If submission disconnects
   before an ID arrives, inspect `list` and `status` before doing anything else.
@@ -117,37 +150,49 @@ in the home. `smat shell` is a trusted operator shell, **not** a peer tool.
 ```sh
 smat login copilot
 smat login github        # only needed for GitHub operations
-# After checking account, pricing and access, and authorizing spend:
-smat chat --model gpt-6-luna --confirm-rate "$VERIFIED_RATE"
 ```
 
-`VERIFIED_RATE` must be the displayed multiplier including `x`. The other
-supported selection is `mai-code-2-flash`. For a live CLI task use
-`--provider copilot-login --model ... --confirm-rate ...` with `start`.
-The interactive chat itself can incur charges. The specified multiplier is
-passed to the worker profile for checking at ACP startup, **not** a verified
-chat price or a budget cap. Closing the chat does not end paid work.
+After verifying the account, [pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing)
+and permission to spend, replace the offline provider line with these settings
+using an exact enabled Copilot model ID for your account:
+
+```toml
+provider = "copilot-login"
+model = "gpt-6.1-sol"
+```
+
+```sh
+smat start 'Review the repository and suggest improvements.'
+smat start --access edit 'Fix the failing parser without adding dependencies.'
+smat chat --access review
+```
+
+You can also specify `--provider copilot-login --model MODEL` per launch
+(`--model MODEL` for `chat`). Workers check the selected and enabled model
+before prompting; no automatic fallback. Chat and every recruited worker may
+incur token charges. SMAT does not enforce a spending cap. Closing the chat
+does not end paid work.
 
 In this chat, for example:
 
 ```text
-/smat Goal: summarize the README. Scope: README.md only. Constraints: cite sections, no edits. Approval: never.
+/smat Summarize the README and cite sections.
 /smat Inspect run RUN_ID. List any questions and checks.
 ```
 
 After the first run stops, open another `smat chat`:
 
 ```text
-/smat Continue RUN_ID. Goal: clarify setup. Scope: previous report. Constraints: no edits. Approval: never.
+/smat Continue RUN_ID. Clarify the setup steps in the previous report.
 ```
 
 [The installed skill](../../skills/smat/SKILL.md) runs from `/opt/smat`, not
 from the task checkout. The launcher advertises the skill loader and only
 `smat-submit` and `smat-inspect`. The latter reads a summary by ID. The former
-invokes the same CLI with an explicit brief, optional `previous_run`, review
-access, no external publication, and limits of two concurrent and three total
-peers. No transcript field, peer sessions, shell, sign-in or approval commands.
-Use the CLI for steering and any other permissions. Check the actual submitted
+invokes the same CLI with one `goal` and optional `previous_run`. The operator's
+launch settings, not the model, determine access and limits. No transcript field,
+peer sessions, shell, sign-in or approval commands. Use the CLI for steering,
+web and GitHub inputs, output grants and approvals. Check the submitted
 fields: a model can still copy text into them. Keep sensitive material out of
 launcher chats. The submission guard is per MCP process, not a durable retry key.
 
@@ -170,5 +215,5 @@ Two actual pinned Copilot CLI invocations use an offline scripted model and
 an internal MySQL network. The first loads the skill, submits and exits; the
 host CLI finds the same task, pauses, answers, resumes and follows it. A new
 chat continues with a different team and the same artifact. The check also
-covers nonempty-home refusal and explicit adoption. No live logins, GitHub
+covers defaults, per-run overrides, nonempty-home refusal and explicit adoption. No live logins, GitHub
 writes or subscription inference are part of this test.

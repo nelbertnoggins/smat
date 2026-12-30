@@ -248,7 +248,6 @@ class ProcessRuntime(ACPRuntime):
                 "PATH": "/usr/local/bin:/usr/bin:/bin",
                 "HOME": str(HOME),
                 "SMAT_COPILOT_ARGS": json.dumps(arguments(channel, self.tools)),
-                "SMAT_RATE": self.profile.rate,
                 **self.profile.environment(port),
             }
             if self.profile.provider == LOGIN:

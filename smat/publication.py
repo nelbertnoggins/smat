@@ -41,7 +41,7 @@ def review(task, record):
         },
         "proposals": {},
     }
-    if (record["task"].get("brief") or {}).get("approval") == "never":
+    if record["task"].get("approval") == "never":
         return result
     if task.access != "edit" or source["kind"] != "issue" or not diff:
         return result

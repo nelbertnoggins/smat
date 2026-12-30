@@ -83,9 +83,8 @@ try {
     const model = process.env.COPILOT_MODEL;
     const offered = settings.models?.availableModels?.find((m: any) => m.modelId === model);
     if (!offered || settings.models.currentModelId !== model ||
-        offered._meta?.copilotEnablement !== 'enabled' ||
-        (process.env.SMAT_RATE && offered._meta?.copilotUsage !== process.env.SMAT_RATE)) {
-      throw Error('Model unavailable, changed or unexpected rate');
+        offered._meta?.copilotEnablement !== 'enabled') {
+      throw Error('Model unavailable, disabled or changed');
     }
   }
   if (!sessionId) throw Error('Missing session ID');

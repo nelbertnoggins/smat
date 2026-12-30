@@ -7,6 +7,7 @@ import sys
 import threading
 from http.server import HTTPServer
 
+from smat.defaults import Defaults
 from smat.direct import Profile
 from smat.gateway import chunks, tool_request
 from smat.skill import arguments
@@ -45,9 +46,6 @@ class Chat(HTTPServer):
             return chunks({"role": "assistant", "content": "Submitted."}, "stop")
         brief = {
             "goal": "Test decision" if len(sys.argv) == 1 else "Check previous report",
-            "scope": "Local notes only",
-            "constraints": "No changes",
-            "approval": "never",
         }
         if len(sys.argv) > 1:
             brief["previous_run"] = sys.argv[1]
@@ -61,7 +59,10 @@ def main():
         os.environ["SMAT_IMAGE_ID"],
         "scripted" if len(sys.argv) > 1 else "scripted-decision",
     )
-    with Chat(("127.0.0.1", 0), Handler) as chat, arguments(profile) as args:
+    with (
+        Chat(("127.0.0.1", 0), Handler) as chat,
+        arguments(Defaults(provider=profile.provider)) as args,
+    ):
         threading.Thread(target=chat.serve_forever, daemon=True).start()
         env = {
             "HOME": "/smat-home",

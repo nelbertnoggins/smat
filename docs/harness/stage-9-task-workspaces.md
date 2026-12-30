@@ -102,14 +102,27 @@ the database and both volumes together. Do not move individual worktrees.
 
 ## Git workflow
 
-Peers use `files` to obtain their head, `commit` to write up to eight complete
-UTF-8 files on their own branch with `expected_head` and `message`, then
-`integrate` with their own commit ID. Other branches are not automatically
-rebased. Inspect `files` with `integration: true` to see the shared version.
-The controller uses a temporary index and `git merge-tree` to calculate the
-result without merging in the operator's checkout. A `MERGE_CONFLICT` leaves
-both sides intact. Coordinate a revision or leave the branch for manual review.
-Retirement never deletes branches, scratch files or unintegrated work.
+In edit mode, peers can work independently at the run's starting commit or
+stack dependent work. For example, A commits a parser change and shares the
+commit ID with B. Before making any commits, B calls `base_on` with that
+`commit` to write tests against A's change without waiting for integration.
+This fast-forwards only B's clean branch to a current same-run peer tip or
+the integration tip. No other branch moves. Later changes by A aren't pulled
+in automatically. Integrating B's work also includes its ancestors.
+
+Use `files` to obtain the current head, `commit` to write up to eight complete
+UTF-8 files with `expected_head` and `message`, then `integrate` with your own
+`commit` ID. Git computes merges in the task clone, never the operator's checkout.
+
+On `MERGE_CONFLICT`, both versions remain intact. The response identifies
+`paths`, `total` and `expected_integration`. Read each file on your branch and
+with `integration: true`, coordinate with peers, then retry `integrate` with the
+same `commit`, the returned `expected_integration`, and `resolutions` (one
+`{path, text}` per conflict, complete file contents). The controller rejects
+stale heads and unrelated or missing paths, preserving Git's clean merges.
+Recheck both sides on `VERSION_CONFLICT`. Only up to eight regular, matching-mode
+text files within tool limits can be resolved at once. Leave unsupported
+conflicts for review. Retirement never deletes unintegrated work.
 A completed turn is not evidence that everything merged or tests passed.
 
 Use `export` to inspect `task.source_revision`, `task.integrated`, per-member

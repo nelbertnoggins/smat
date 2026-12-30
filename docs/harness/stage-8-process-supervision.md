@@ -99,11 +99,10 @@ pinned for the run. Keep the same database, home, `/work` and revision.
 ## Provider and delivery limits
 
 An experimental **untested live route** exists for `--provider copilot-login`.
-It requires a separately authenticated dedicated home, `--model gpt-6-luna` or
-`--model mai-code-2-flash` and explicit `--confirm-rate` with the exact current
-Copilot multiplier on both start and recovery. Verify the account, offered model,
-rate and permission to spend before use. The dispatcher checks ACP's selected
-model, enablement and multiplier before prompting; absent or incompatible data
+It requires a separately authenticated dedicated home and an explicit live
+`--model` on both start and recovery. Verify the account, offered model, token
+pricing and permission to spend before use. The dispatcher checks ACP's selected
+model and enablement before prompting; absent or incompatible data
 blocks launch. No automatic model or gateway fallback. The native CLI owns login;
 SMAT cannot attest the billing account, guarantee no provider-side changes or
 meter this route. Don't use it if you require those guarantees.

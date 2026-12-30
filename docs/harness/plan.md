@@ -63,7 +63,7 @@ first release.
   or unexpected route change on resume rather than silently changing providers.
 - **Low-cost Copilot checks.** For explicitly authorized paid inference, use
   `gpt-6-luna` or `mai-code-2-flash`. Verify the exact model is offered to the
-  signed-in account and confirm its current rate before starting. Pin the
+  signed-in account and verify token pricing before starting. Pin the
   selected model for the run. If unavailable, stop rather than using `auto`
   or silently switching. Do not select `gpt-4.1` for live checks.
 - **Test each route.** Record observed token/cost data and enforceable limits
@@ -206,8 +206,8 @@ credentials. Keep the application alive independently of an attached terminal.
 
 Provide an in-container CLI for starting, following, steering, pausing, resuming,
 stopping and continuing work. Install the `/smat` skill inside the environment.
-The skill passes the explicit goal, scope, constraints and approval policy to
-the CLI. Do not forward the launcher's entire conversation. Keep the supervisor
+The skill passes a single task description to the CLI. The operator sets
+permissions and limits with dedicated-home defaults or explicit launch flags. Do not forward the launcher's entire conversation. Keep the supervisor
 independent of that chat. Report artifacts, verification, unresolved questions
 and any published URLs.
 

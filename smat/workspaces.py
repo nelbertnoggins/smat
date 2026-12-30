@@ -56,7 +56,12 @@ def git(
         timeout=30,
         pass_fds=() if lock is None else (lock,),
     )
-    if conflict and result.returncode == (2 if args[0] == "diff" else 1):
+    if args[0] == "merge-tree" and result.returncode in (0, 1):
+        tree, *paths = result.stdout.decode().removesuffix("\0").split("\0")
+        if bool(paths) != bool(result.returncode):
+            raise ValueError("Unexpected merge result")
+        return tree, paths
+    if conflict and result.returncode == 2:
         return None
     if result.returncode:
         raise ValueError(f"Git {args[0]} failed; check the workspace and Git metadata")
@@ -459,61 +464,75 @@ class Task:
             return error("UNAVAILABLE", "Requires a repository task")
         if self.access != "edit":
             return error("DENIED", "Review cannot change repository content")
-        if isinstance(req, tasks.Commit):
-            if req.expected_head != tip:
+        if isinstance(req, (tasks.Commit, tasks.BaseOn)):
+            if isinstance(req, tasks.BaseOn):
+                if tip != self.revision:
+                    return error(
+                        "VERSION_CONFLICT", "Only an untouched branch can choose a base"
+                    )
+            elif req.expected_head != tip:
                 return error("VERSION_CONFLICT", "Read the current branch first")
             self.check(member)
             if self.kind == "git" and git(
                 self.member(member), "status", "--porcelain", "--ignored"
             ):
                 return error("DIRTY", "Member workspace has outstanding local changes")
-            with tempfile.TemporaryDirectory() as tmp:
-                index = Path(tmp) / "index"
-                git(self.repo, "read-tree", tip, index=index)
-                if len({change.path for change in req.files}) != len(req.files):
-                    raise ValueError("Duplicate paths")
-                for change in req.files:
-                    path = "/".join(components(change.path))
-                    current = git(self.repo, "ls-tree", "-z", tip, "--", path)
-                    mode = current[:6] if current else "100644"
-                    if mode not in ("100644", "100755"):
-                        raise ValueError("Not a regular file")
-                    oid = git(
-                        self.repo,
-                        "hash-object",
-                        "-w",
-                        "--stdin",
-                        stdin=change.text.encode(),
-                    )
-                    git(
-                        self.repo,
-                        "update-index",
-                        "--add",
-                        "--cacheinfo",
-                        mode,
-                        oid,
-                        path,
-                        index=index,
-                    )
-                tree = git(self.repo, "write-tree", index=index)
+            if isinstance(req, tasks.BaseOn):
+                # SQL authorizes the selected tip before projection; don't read
+                # an arbitrary object or move a ref on the peer's word alone.
+                return {"result": {"commit": req.commit}}
+            tree = self.write_files(tip, req.files)
             if tree == git(self.repo, "rev-parse", tip + "^{tree}"):
                 return error("NO_CHANGES", "Nothing to commit")
             commit = git(
                 self.repo, "commit-tree", tree, "-p", tip, stdin=req.message.encode()
             )
             return {"result": {"commit": commit}}
+        if req.resolutions and not req.expected_integration:
+            return error(
+                "INVALID_REQUEST", "Pin expected_integration when resolving conflicts"
+            )
+        if req.expected_integration and req.expected_integration != integrated:
+            return error("VERSION_CONFLICT", "Integration changed; compare again")
         if req.commit != tip or tip == self.revision:
             return error("VERSION_CONFLICT", "Supply your latest commit")
         if git(self.repo, "merge-base", integrated, tip) == tip:
             return {"result": {"integrated": integrated}}
-        tree = git(
-            self.repo, "merge-tree", "--write-tree", integrated, tip, conflict=True
+        tree, paths = git(
+            self.repo,
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            "-z",
+            integrated,
+            tip,
         )
-        if tree is None:
-            return error(
+        if paths and not req.resolutions:
+            result = error(
                 "MERGE_CONFLICT",
-                "Both versions retained. Compare files against integration and coordinate a resolution.",
+                "Both versions retained. Compare files with and without integration=true; retry with expected_integration and resolutions.",
             )
+            result["error"].update(
+                expected_integration=integrated, paths=paths[:8], total=len(paths)
+            )
+            return result
+        if req.resolutions:
+            if {change.path for change in req.resolutions} != set(paths):
+                return error("INVALID_REQUEST", "Resolve exactly the conflicting paths")
+            for path in paths:
+                modes = {
+                    git(self.repo, "ls-tree", "-z", head, "--", path)[:6]
+                    for head in (tip, integrated, tree)
+                }
+                if modes not in ({"100644"}, {"100755"}):
+                    return error(
+                        "UNAVAILABLE",
+                        "Only regular files of matching modes can be resolved",
+                    )
+            # Start from Git's merged tree, not either branch. Preserve all
+            # clean changes and replace only the explicitly resolved files.
+            tree = self.write_files(tree, req.resolutions)
         merged = git(
             self.repo,
             "commit-tree",
@@ -522,6 +541,37 @@ class Task:
             integrated,
             "-p",
             tip,
-            stdin=f"Integrate peer {member}".encode(),
+            stdin=f"chore: integrate peer {member}".encode(),
         )
         return {"result": {"integrated": merged}}
+
+    def write_files(self, base, files):
+        with tempfile.TemporaryDirectory() as tmp:
+            index = Path(tmp) / "index"
+            git(self.repo, "read-tree", base, index=index)
+            if len({change.path for change in files}) != len(files):
+                raise ValueError("Duplicate paths")
+            for change in files:
+                path = "/".join(components(change.path))
+                current = git(self.repo, "ls-tree", "-z", base, "--", path)
+                mode = current[:6] if current else "100644"
+                if mode not in ("100644", "100755"):
+                    raise ValueError("Not a regular file")
+                oid = git(
+                    self.repo,
+                    "hash-object",
+                    "-w",
+                    "--stdin",
+                    stdin=change.text.encode(),
+                )
+                git(
+                    self.repo,
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    mode,
+                    oid,
+                    path,
+                    index=index,
+                )
+            return git(self.repo, "write-tree", index=index)

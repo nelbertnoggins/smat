@@ -8,6 +8,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from .defaults import Defaults
 from .direct import LOGIN, Profile
 from .operator import Inspect, Submit
 from .process_runtime import APP, boundary
@@ -17,30 +18,21 @@ from .worker.bridge import serve_mcp
 CONTRACTS = {"submit": Submit, "inspect": Inspect}
 
 
-def command(params, profile):
+def command(params, settings):
     req = CONTRACTS[params["name"]].model_validate(params["arguments"])
     if isinstance(req, Inspect):
         return ["summary", req.run_id]
-    args = [
-        "start",
-        "--access=review",
-        "--goal=" + req.goal,
-        "--scope=" + req.scope,
-        "--constraints=" + req.constraints,
-        "--approval=" + req.approval,
-        "--provider=" + profile.provider,
-        "--concurrent=2",
-        "--cumulative=3",
-    ]
+    # The model supplies no policy fields. Pin every launch setting to the
+    # operator's chat, even if the defaults file changes before submission.
+    args = ["start", "--goal=" + req.goal]
+    args.extend(f"--{k}={v}" for k, v in settings.model_dump(exclude_none=True).items())
     if req.previous_run:
         args.append("--continue-from=" + req.previous_run)
-    if profile.provider == LOGIN:
-        args.extend(["--model=" + profile.model, "--confirm-rate=" + profile.rate])
     return args
 
 
 def invoke(params, config):
-    args = command(params, config["profile"])
+    args = command(params, config["settings"])
     if args[0] == "start":
         if config.get("submitted"):
             return {
@@ -72,7 +64,7 @@ def invoke(params, config):
 
 
 @contextmanager
-def arguments(profile):
+def arguments(settings):
     # No credentials on argv, in Copilot's environment, or in its MCP config.
     with tempfile.TemporaryDirectory() as root:
         path = Path(root) / "operator.json"
@@ -93,9 +85,7 @@ def arguments(profile):
                 "-m",
                 "smat.skill",
                 str(path),
-                profile.provider,
-                profile.model,
-                profile.rate,
+                settings.model_dump_json(),
             ],
             "tools": ["*"],
             "deferTools": "never",
@@ -115,19 +105,20 @@ def arguments(profile):
         ]
 
 
-def chat(profile):
+def chat(settings):
     boundary()
-    if profile.provider != LOGIN or not os.isatty(0) or not os.isatty(1):
+    profile = Profile(os.getenv("SMAT_IMAGE_ID", ""), LOGIN, settings.model)
+    if settings.provider != LOGIN or not os.isatty(0) or not os.isatty(1):
         raise ValueError(
             "Use an interactive terminal and an explicit Copilot login model"
         )
     print(
         "Copilot chat and tasks may incur charges. Selected:",
         profile.model,
-        profile.rate,
-        "(operator supplied, not a cap). Review each tool invocation.",
+        f"Task access: {settings.access}; publication: {settings.approval}; "
+        f"up to {settings.cumulative} peers. Review each tool invocation.",
     )
-    with tempfile.TemporaryDirectory() as temp, arguments(profile) as args:
+    with tempfile.TemporaryDirectory() as temp, arguments(settings) as args:
         env = {
             "HOME": "/smat-home",
             "PATH": os.environ["PATH"],
@@ -142,10 +133,5 @@ def chat(profile):
 
 if __name__ == "__main__":
     os.environ.update(json.loads(Path(sys.argv[1]).read_text()))
-    profile = Profile(
-        os.environ["SMAT_IMAGE_ID"],
-        sys.argv[2],
-        sys.argv[3],
-        sys.argv[4],
-    )
-    serve_mcp({"tools": schemas(CONTRACTS), "profile": profile}, invoke)
+    settings = Defaults.model_validate_json(sys.argv[2])
+    serve_mcp({"tools": schemas(CONTRACTS), "settings": settings}, invoke)

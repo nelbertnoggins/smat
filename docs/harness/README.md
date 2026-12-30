@@ -24,7 +24,7 @@ Then try the decision workflow without an account:
 ```sh
 smat init
 smat up
-smat start --provider scripted-decision --goal 'Produce a report'   --scope 'Local reports' --constraints 'No network' --approval never
+smat start --provider scripted-decision 'Produce a local report without network access.'
 smat follow RUN_ID
 smat steer RUN_ID --question REPORT_ID --text 'Use Markdown'
 smat summary RUN_ID
@@ -32,17 +32,18 @@ smat summary RUN_ID
 
 For live work, use a network with outbound access and sign in separately
 with `smat login copilot` and, for GitHub tasks, `smat login github`. With
-explicit spend approval, launch `smat chat` with a confirmed model and rate.
-The bundled `/smat` skill can submit a review-only task, for example:
+explicit spend approval, [configure the provider, model and defaults](stage-11-launcher-skill.md#configure-launcher-defaults)
+in `$SMAT_HOME/config.toml`. Then run `smat start 'Review the README.'` or use
+`smat chat --access review` and the bundled skill:
 
 ```text
-/smat Goal: summarize the README. Scope: README.md only. Constraints: cite sections, no edits. Approval: never.
+/smat Summarize the README and cite sections.
 ```
 
-The skill submits a brief, not the whole chat. The team keeps working after
+The skill submits a task description, not the whole chat. The team keeps working after
 disconnect. The operator can inspect peers, pause, steer, resume or stop a run,
-and continue a task from another chat. Use the CLI for editing permissions,
-web inputs and publication approvals. The skill can't grant those permissions.
+and continue a task from another chat. The operator sets access and limits, not the model. Use the CLI for web inputs
+and publication approvals.
 
 ## Architecture
 

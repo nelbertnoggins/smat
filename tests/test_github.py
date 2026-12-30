@@ -261,7 +261,7 @@ class GitHubWorkflow(unittest.TestCase):
         with patch.object(
             Task, "prepare", side_effect=AssertionError("Must not enter workspace")
         ):
-            for tool in ("integrate", "commit"):
+            for tool in ("base_on", "integrate", "commit"):
                 self.assertEqual(
                     self.call(tool, access="edit")["error"]["code"], "DENIED"
                 )
@@ -299,7 +299,7 @@ class GitHubWorkflow(unittest.TestCase):
 
     def test_never_policy_prevents_proposals_and_dispatch(self):
         self.edit()
-        self.record["task"]["brief"] = {"approval": "never"}
+        self.record["task"]["approval"] = "never"
         self.assertFalse(publication.review(self.task, self.record)["proposals"])
         with self.assertRaises(ValueError):
             self.apply()

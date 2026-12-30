@@ -81,6 +81,41 @@ def run(network, password):
         cli("init")
         try:
             cli("up")
+            config = home / "config.toml"
+            config.write_text(
+                'provider = "scripted"\naccess = "edit"\napproval = "manual"\nconcurrent = 3\n'
+            )
+            if os.getuid() == 0:
+                os.chown(config, 10001, 10001)
+            task = json.loads(cli("start", "Review local reports. No changes."))
+            check(
+                task["access"] == "edit" and task["approval"] == "manual",
+                "Missing configured policy",
+            )
+            wait_for(task["run_id"], "state", "stopped")
+            record = json.loads(cli("export", task["run_id"]))
+            check(
+                record["goal"] == "Review local reports. No changes."
+                and record["limits"]["concurrent_limit"] == 3,
+                "Missing task or limits",
+            )
+            follow = json.loads(
+                cli(
+                    "continue",
+                    "--continue-from",
+                    task["run_id"],
+                    "--access",
+                    "review",
+                    "--approval",
+                    "never",
+                    "Check again",
+                )
+            )
+            check(
+                follow["access"] == "review" and follow["approval"] == "never",
+                "Missing CLI override",
+            )
+            wait_for(follow["run_id"], "state", "stopped")
             first = chat()
             run = first["run_id"]
             check(
@@ -90,7 +125,8 @@ def run(network, password):
             blocked = wait_for(run, "outcome", "decision_required")
             check(
                 blocked["state"] == "running"
-                and blocked["brief"]["approval"] == "never",
+                and blocked["approval"] == "never"
+                and blocked["access"] == "review",
                 "Missing decision",
             )
             cli("pause", run)

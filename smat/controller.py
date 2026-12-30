@@ -75,7 +75,7 @@ class Controller:
         cumulative=1,
         evaluation=None,
         task=None,
-        brief=None,
+        approval=None,
     ):
         process = direct.is_process(runtime)
         if process:
@@ -133,8 +133,8 @@ class Controller:
             }
             if task:
                 tasks.attach(cur, run, task)
-                if brief:
-                    operator.attach(cur, run, brief)
+                if approval is not None:
+                    operator.attach(cur, run, approval)
             if evaluation:
                 workspace.configure(cur, row, **evaluation)
             for _ in range(initial):

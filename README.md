@@ -57,7 +57,8 @@ real Copilot peers with durable leases inside that container.
 local Git integration and fresh teams continuing an existing task.
 [Stage 10 web and GitHub workflows](docs/harness/stage-10-github-workflows.md)
 add operator-selected sources, review-only GitHub tasks and separately approved
-branch and draft PR creation. The `/smat` skill is still planned.
+branch and draft PR creation. The [Stage 11 launcher and skill](docs/harness/stage-11-launcher-skill.md#configure-launcher-defaults)
+accept one task description and operator-configured defaults.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
 Follow the [setup guide](docs/isolated/stage-1-single-worker.md) for the MySQL-backed

@@ -17,7 +17,7 @@ from smat import guardian
 from smat.api import member_api
 from smat.controller import Controller, Fenced, Launch
 from smat.db import migrate
-from smat.direct import LIVE_MODELS, LOGIN, Profile
+from smat.direct import LOGIN, Profile
 from smat.gateway import Scripted
 from smat.process_runtime import ProcessRuntime, Turn, arguments, boundary, ownership
 from smat.waits import Checkpoint
@@ -28,16 +28,17 @@ PROFILE = Profile(IMAGE, "scripted")
 
 class ProcessTests(unittest.IsolatedAsyncioTestCase):
     def test_no_implicit_paid_route(self):
-        for model, rate in [
-            ("auto", "1x"),
-            ("gpt-4.1", "1x"),
-            (LIVE_MODELS[0], ""),
-            (LIVE_MODELS[1], "auto"),
-        ]:
+        for model in ("auto", "gpt-4.1", "", "--access=edit", "not a model", "a" * 65):
             with self.assertRaises(ValueError):
-                Profile(IMAGE, LOGIN, model, rate)
-        for model in LIVE_MODELS:
-            live = Profile(IMAGE, LOGIN, model, "1x")
+                Profile(IMAGE, LOGIN, model)
+        for model in (
+            "gpt-6-luna",
+            "mai-code-2-flash",
+            "gpt-6.1-sol",
+            "claude-sonnet-5.6",
+        ):
+            live = Profile(IMAGE, LOGIN, model)
+            self.assertEqual(live.environment()["COPILOT_MODEL"], model)
             self.assertNotIn("COPILOT_PROVIDER_BASE_URL", live.environment())
             with self.assertRaises(ValueError):
                 live.environment(12345)
