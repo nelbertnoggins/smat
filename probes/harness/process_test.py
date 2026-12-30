@@ -1,4 +1,4 @@
-"""Stages 8 and 9: two-volume application replacement and private MySQL, no internet."""
+"""Stages 8–10: two-volume application replacement and private MySQL, no internet."""
 
 import argparse
 import os
@@ -26,10 +26,11 @@ def wait_for(cid, marker):
     raise RuntimeError("Did not reach " + marker)
 
 
-def run(*, tasks=False):
+def run(*, tasks=False, github=False):
     image = docker("image", "inspect", "--format", "{{.Id}}", IMAGE)
     print("Application image:", image, flush=True)
-    network = ("smat-stage9-" if tasks else "smat-stage8-") + uuid4().hex
+    stage = 10 if github else 9 if tasks else 8
+    network = f"smat-stage{stage}-" + uuid4().hex
     password = secrets.token_hex(32)
 
     def start(*args, **env):
@@ -73,9 +74,13 @@ def run(*, tasks=False):
             raise RuntimeError("MySQL not ready")
         home, work = stack.enter_context(mounts(None, None))
         phases = (
-            ("report", "continue", "integrate", "recover")
-            if tasks
-            else ("prepare", "replace", "finish")
+            ("github",)
+            if github
+            else (
+                ("report", "continue", "integrate", "recover")
+                if tasks
+                else ("prepare", "replace", "finish")
+            )
         )
         for phase in phases:
             if phase == "integrate":
@@ -95,7 +100,9 @@ def run(*, tasks=False):
                 image,
                 "-u",
                 "-m",
-                "probes.harness.task_scenario"
+                "probes.harness.github_scenario"
+                if github
+                else "probes.harness.task_scenario"
                 if tasks
                 else "probes.harness.process_scenario",
                 phase,
@@ -124,7 +131,9 @@ def run(*, tasks=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--tasks", action="store_true", help="Run the Stage 9 scenarios"
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--github", action="store_true", help="Run the Stage 10 offline GitHub scenario"
     )
-    run(tasks=parser.parse_args().tasks)
+    mode.add_argument("--tasks", action="store_true", help="Run the Stage 9 scenarios")
+    run(**vars(parser.parse_args()))

@@ -401,14 +401,22 @@ class Controller:
                 )
                 replay = cur.fetchone()
                 before = tasks.heads(cur, run, member)
+                mode, snapshots = tasks.inputs(cur, run)
+                permitted = name in tasks.allowed(task.kind, mode, snapshots)
             prepared = None
-            if before and not replay:
+            if not permitted:
+                prepared = (
+                    None,
+                    board.error("DENIED", "Tool not granted for this run"),
+                    before,
+                )
+            elif before and not replay:
                 req = None
                 try:
                     req = tasks.CONTRACTS[name].model_validate(args)
                     reply = (
                         {}
-                        if name == "artifacts"
+                        if name in ("artifacts", "source")
                         else task.prepare(member, req, **before)
                     )
                 except (OSError, ValueError, subprocess.SubprocessError):
@@ -939,6 +947,11 @@ class Controller:
                 row["deployment"] = {
                     "mode": "application-container",
                     "permissions": "smat-only",
+                    "workspace_tools": sorted(
+                        tasks.allowed(task["kind"], task["access"], task["sources"])
+                    )
+                    if task and "access" in task
+                    else [],
                     "usage": "unknown",
                     "hard_inference_limits": False,
                 }

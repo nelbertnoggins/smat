@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from . import tasks
+from . import sources, tasks
 from .board import error
 from .db import transaction
 
@@ -31,8 +31,22 @@ GIT_ENV = {
 }
 
 
-def git(root, *args, stdin=None, index=None, lock=None, conflict=False, raw=False):
+def git(
+    root,
+    *args,
+    stdin=None,
+    index=None,
+    lock=None,
+    conflict=False,
+    raw=False,
+    timestamp=None,
+):
     env = GIT_ENV if index is None else GIT_ENV | {"GIT_INDEX_FILE": str(index)}
+    if timestamp is not None:
+        env = env | {
+            "GIT_" + role + "_DATE": f"@{timestamp} +0000"
+            for role in ("AUTHOR", "COMMITTER")
+        }
     result = subprocess.run(
         ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0", *args],
         check=False,
@@ -42,7 +56,7 @@ def git(root, *args, stdin=None, index=None, lock=None, conflict=False, raw=Fals
         timeout=30,
         pass_fds=() if lock is None else (lock,),
     )
-    if conflict and result.returncode == 1:
+    if conflict and result.returncode == (2 if args[0] == "diff" else 1):
         return None
     if result.returncode:
         raise ValueError(f"Git {args[0]} failed; check the workspace and Git metadata")
@@ -150,6 +164,13 @@ class Task:
     output: bool
     previous: str | None = None
 
+    access: str = "edit"
+    snapshots: tuple = ()
+
+    @property
+    def tools(self):
+        return tasks.allowed(self.kind, self.access, self.snapshots)
+
     @property
     def root(self):
         return self.home / "tasks" / self.id
@@ -162,7 +183,9 @@ class Task:
         return self.root / "members" / member
 
     @classmethod
-    def new(cls, work, home, kind="auto", output=False):
+    def new(
+        cls, work, home, kind="auto", output=False, *, access=None, web=(), remote=None
+    ):
         if kind == "auto":
             kind = "git" if os.path.lexists(work / ".git") else "directory"
         if kind not in ("directory", "output", "git") or (
@@ -170,14 +193,30 @@ class Task:
         ):
             raise ValueError("Use a separate ordinary directory for inputs or outputs")
         rev = source(work, kind)
+        snapshots = tuple(web)
+        if remote:
+            if kind != "output":
+                raise ValueError("Use an ordinary output mount for a GitHub task")
+            client, snapshot = remote
+            kind, rev = "github", snapshot["revision"]
+            snapshots = (snapshot, *snapshots)
         task = cls(
-            work, home, uuid4().hex, kind, identity(work, home), rev, rev, output
+            work,
+            home,
+            uuid4().hex,
+            kind,
+            identity(work, home),
+            rev,
+            rev,
+            output,
+            access=access or ("review" if remote else "edit"),
+            snapshots=snapshots,
         )
         task.validate()
         task.root.mkdir(mode=0o700, parents=True)
         (task.root / "members").mkdir()
         (task.root / "reports").mkdir()
-        if kind == "git":
+        if kind in ("git", "github"):
             # Fetch only HEAD into a clean bare clone, without user remotes,
             # index, credentials, config, hooks, alternates or hard links.
             git(
@@ -189,24 +228,39 @@ class Task:
                 "integration",
                 task.repo,
             )
-            git(
-                task.repo,
-                "fetch",
-                "--depth=1",
-                "--no-tags",
-                work,
-                "HEAD:refs/heads/integration",
-            )
+            if remote:
+                client.fetch(task.repo, snapshot)
+            else:
+                git(
+                    task.repo,
+                    "fetch",
+                    "--depth=1",
+                    "--no-tags",
+                    work,
+                    "HEAD:refs/heads/integration",
+                )
             if git(task.repo, "rev-parse", "HEAD") != rev:
                 raise ValueError("Source changed during import")
         (task.root / "identity").write_text(task.identity)
         return task
 
     @classmethod
-    def reopen(cls, work, home, record, *, continuing=False, output=False):
+    def reopen(
+        cls, work, home, record, *, continuing=False, output=False, access=None, web=()
+    ):
         data = record.get("task")
         if not data:
             raise ValueError("No durable task for this run")
+        with transaction() as cur:
+            mode, snapshots = tasks.inputs(cur, record["run_id"])
+        if mode != data.get("access") or sources.summary(snapshots) != data.get(
+            "sources"
+        ):
+            raise ValueError("Task permissions or sources changed")
+        if continuing:
+            # The pinned remote belongs to the task, not a grant to fetch again.
+            mode = access or ("review" if data["kind"] == "github" else "edit")
+            snapshots = (snapshots[:1] if data["kind"] == "github" else []) + list(web)
         task = cls(
             work,
             home,
@@ -217,6 +271,8 @@ class Task:
             data["integrated"] if continuing else record["revision"],
             output if continuing else data["allow_output"],
             record["run_id"] if continuing else data["previous_run"],
+            mode,
+            tuple(snapshots),
         )
         task.validate()
         if (
@@ -229,10 +285,14 @@ class Task:
         return task
 
     def validate(self):
-        if (
-            identity(self.work, self.home) != self.identity
-            or source(self.work, self.kind) != self.source
-        ):
+        revision = source(self.work, self.kind)
+        if self.kind == "github":
+            snapshot = self.snapshots[0]
+            revision = snapshot["revision"]
+            if snapshot["kind"] == "pull" and self.access != "review":
+                raise ValueError("Pull requests are review-only")
+        tasks.allowed(self.kind, self.access, self.snapshots)
+        if identity(self.work, self.home) != self.identity or revision != self.source:
             raise ValueError("Workspace or source revision changed")
         if self.output and (
             self.kind == "git"
@@ -264,6 +324,16 @@ class Task:
                         lock=lock,
                     )
                 else:
+                    # Remote trees never become a Copilot working directory. Even
+                    # project-local harness configuration must remain inert data.
+                    if self.kind == "github":
+                        git(
+                            self.repo,
+                            "branch",
+                            "peer/" + member,
+                            self.revision,
+                            lock=lock,
+                        )
                     path.mkdir(mode=0o700)
             self.check(member)
 
@@ -271,6 +341,8 @@ class Task:
         path = self.member(member)
         if not path.is_dir() or path.is_symlink():
             raise ValueError("Missing member workspace")
+        if self.kind == "github":
+            git(self.repo, "rev-parse", "--verify", "refs/heads/peer/" + member)
         if self.kind == "git" and (
             not (path / ".git").is_file()
             or git(path, "branch", "--show-current") != "peer/" + member
@@ -305,7 +377,7 @@ class Task:
                 "SELECT name,version,content FROM artifacts WHERE run_id=%s", (run,)
             )
             reports = cur.fetchall()
-        if self.kind == "git":
+        if self.kind in ("git", "github"):
             tip = t["integrated"]
             old = git(self.repo, "rev-parse", "refs/heads/integration")
             if old != tip:
@@ -321,6 +393,13 @@ class Task:
             for row in branches:
                 member, new = row["member_id"], row["tip"]
                 self.check(member)
+                if self.kind == "github":
+                    ref = "refs/heads/peer/" + member
+                    old = git(self.repo, "rev-parse", ref)
+                    if old != new:
+                        git(self.repo, "merge-base", "--is-ancestor", old, new)
+                        git(self.repo, "update-ref", ref, new, old, lock=lock)
+                    continue
                 path = self.member(member)
                 old = git(path, "rev-parse", "HEAD")
                 if old != new:
@@ -376,13 +455,17 @@ class Task:
             ):
                 return error("OUTPUT_CONFLICT", "Output path already exists")
             return {"result": {}}
-        if self.kind != "git":
+        if self.kind not in ("git", "github"):
             return error("UNAVAILABLE", "Requires a repository task")
+        if self.access != "edit":
+            return error("DENIED", "Review cannot change repository content")
         if isinstance(req, tasks.Commit):
             if req.expected_head != tip:
                 return error("VERSION_CONFLICT", "Read the current branch first")
             self.check(member)
-            if git(self.member(member), "status", "--porcelain", "--ignored"):
+            if self.kind == "git" and git(
+                self.member(member), "status", "--porcelain", "--ignored"
+            ):
                 return error("DIRTY", "Member workspace has outstanding local changes")
             with tempfile.TemporaryDirectory() as tmp:
                 index = Path(tmp) / "index"

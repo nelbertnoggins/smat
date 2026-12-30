@@ -49,13 +49,17 @@ def boundary():
         raise ValueError("Remove inherited account, provider or MCP overrides")
 
 
-def arguments(channel):
+def arguments(channel, tools=PROCESS_TOOLS):
     config = {
         "mcpServers": {
             "smat": {
                 "type": "stdio",
                 "command": "python",
-                "args": ["-I", str(APP / "smat/worker/local.py")],
+                "args": [
+                    "-I",
+                    str(APP / "smat/worker/local.py"),
+                    *(t["name"] for t in tools),
+                ],
                 "env": {"SMAT_CHANNEL": str(channel)},
                 "tools": ["*"],
                 "deferTools": "never",
@@ -72,7 +76,7 @@ def arguments(channel):
         "--no-ask-user",
         "--no-custom-instructions",
         "--available-tools",
-        *("smat-" + name for name in CONTRACTS | WORKSPACE),
+        *("smat-" + t["name"] for t in tools),
         "--allow-tool=smat",
         "--additional-mcp-config=" + json.dumps(config),
     ]
@@ -130,6 +134,14 @@ class ProcessRuntime(ACPRuntime):
         self.name = profile.name
         self.connections = set()
 
+    @property
+    def tools(self):
+        return [
+            t
+            for t in PROCESS_TOOLS
+            if t["name"] in CONTRACTS or t["name"] in self.task.tools
+        ]
+
     def peer(self):
         return type(self)(
             self.repo, self.revision, self.profile, self.provider, self.task
@@ -184,7 +196,7 @@ class ProcessRuntime(ACPRuntime):
                     return
                 data = Completion.model_validate_json(
                     await reader.readexactly(sizes[0])
-                ).payload(PROCESS_TOOLS)
+                ).payload(self.tools)
                 if self.fenced:
                     # The real direct route cannot promise this rejection. Hold
                     # the scripted response briefly while ACP cancellation lands.
@@ -235,7 +247,7 @@ class ProcessRuntime(ACPRuntime):
             env = {
                 "PATH": "/usr/local/bin:/usr/bin:/bin",
                 "HOME": str(HOME),
-                "SMAT_COPILOT_ARGS": json.dumps(arguments(channel)),
+                "SMAT_COPILOT_ARGS": json.dumps(arguments(channel, self.tools)),
                 "SMAT_RATE": self.profile.rate,
                 **self.profile.environment(port),
             }

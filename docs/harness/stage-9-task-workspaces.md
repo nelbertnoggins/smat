@@ -41,7 +41,8 @@ content is intentionally shared; don't put private information in it.
 The [direct subscription route](stage-8-process-supervision.md#provider-and-delivery-limits)
 remains experimental. Neither `scripted` nor the exercises below contact an
 external model. The examples are not a general-purpose model, an installed
-`/smat` skill or a GitHub integration.
+`/smat` skill or a GitHub integration. For remote tasks see
+[Stage 10 web and GitHub workflows](stage-10-github-workflows.md).
 
 ## Select a workspace
 
