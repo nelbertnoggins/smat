@@ -1,9 +1,10 @@
 # Stage 11.2 — Software investigation and handoff results
 
-**Four of five experiments complete.** The user accepted the five revised
-reports and a smaller implementation slice: an approved documentation link
-index. **Implementation handoff is not yet demonstrated.** The offline input
-checks passed. Live inference for experiment 5 requires separate approval.
+**Stage complete: handoff demonstrated for the accepted slice.** A fresh team
+implemented and verified the user-approved links baseline using the revised
+package, without access to earlier sessions or operator coaching. Two clean
+replays produced identical output. The result is a local preview, not a
+release-aware publishing service or evidence that search improves discovery.
 This record covers one documentation problem, not a general success rate.
 
 | [Experiment](stage-11-2-software-investigation.md#five-experiments) | Outcome | Evidence delivered |
@@ -12,7 +13,7 @@ This record covers one documentation problem, not a general success rate.
 | 2. Design · continue A | Met, unassisted | Blueprint, five audience examples and pilot plan, all v1 |
 | 3. Challenge · start B | Met, unassisted | Standalone findings note v2, 4,524 characters |
 | 4. Revise · continue A | Met, unassisted | All five reports at v2, including decisions and one bounded pilot proposal |
-| 5. Implement · start C | Pending | Accepted links baseline; fresh Git input verified offline, awaiting live approval |
+| 5. Implement · start C | Met, unassisted | Hosted link generator, approved local guide, six tests and two verification reports |
 
 The separate [offline Go check](stage-11-2-preflight.md) was **blocked:
 toolchain**. The pinned runner lacked Go and could not download it. No build
@@ -158,17 +159,16 @@ not a failed implementation trial.
 ## 5. Implementation handoff
 
 The user accepted the v2 package and **only the approved-links baseline**.
-Generate a source-backed, edition-aware index for Harbor exports, demonstrate
-the changed expiry guidance, exclude internal and unapproved documentation and
-provide reproducible local checks. No product changes or deployment. This
-slice cannot establish rendering quality, search behaviour or an improvement
-over links. The planned scope decision is not assistance during implementation.
+The objective was a source-backed, edition-aware Harbor export index with
+changed expiry guidance, no internal or unapproved documentation, and
+reproducible local checks. No product changes or deployment. The planned
+scope decision was not assistance during implementation.
 
 The evaluator froze the goal and independent checks separately. C's standalone
-Git history contains only the [14-file root](stage-11-2-preflight.md#fixture-readiness)
+Git input contained only the [14-file root](stage-11-2-preflight.md#fixture-readiness)
 and local child `3e78f21ab3226f6ef9ca5aad99aca07472a64fff43e98544a3f88bb037352705`.
-The child adds five unmodified v2 reports and their manifest under `package/`.
-There is no remote, assessment, board history or prior implementation.
+The child added five unmodified v2 reports and their manifest under `package/`.
+The fresh task received no remote, assessment, prior board or implementation.
 
 **Manual setup:** two immediate imports from a new host bind passed, but a
 later remount showed UID 0 and Git refused it. A dedicated Docker volume kept
@@ -176,6 +176,61 @@ UID/GID 10001:10001. Repeated read-only SMAT imports matched all 14 original
 and then all 20 handoff files, including after a delay. An operator-only
 mount substitution passed an offline import with a disposable home. This is
 not native volume support in the launcher. Git ownership checks remain enabled.
+
+### What the fresh team delivered
+
+The starter chose Python 3.12 and its standard library. It added five files
+under `approved-links/`, leaving all 20 inputs unchanged. The JSON generator
+reads a title from a corrected local copy of the Hosted guide. A separate
+TOML record identifies the one allowed path, edition, handbook version and
+exact approved bytes. The team chose this format and trust model. The package
+supplied the topic, policy, source distinctions and reasons to exclude Long
+Support. Missing real approvals, rollout evidence and remote URLs remained
+explicit limitations. No design question required an operator answer.
+
+**Collaboration:** the starter recruited a reviewer after 38 seconds. The
+reviewer checked the v2 digests and current behaviour, then waited. The starter
+sent a message and explicitly woke the reviewer, who tested the integrated
+change independently. The author's verification cites that result. This is
+evidence of coordinated verification, not a reviewer-driven code correction.
+Both peers recovered from rejected report requests. One board query was
+rejected. A command request hit the two-job limit; a later submission succeeded.
+
+**Independent replay:** the Git diff matched `smat review` byte for byte.
+Integration `d9f347f5a0e5291ef5b60c98736eeebb96552518f10ed7ffab32f482b8c467de`
+had tree `2b44e829f8b550376b38172c5640006a6303fa994dab940135013d5feeb88ef6`.
+Four jobs used that tree: one before integration and three on that commit.
+The evaluator repeated all three final commands and ran the README twice
+in clean, offline copies. Six link tests and the original API test passed in
+both copies. The sole generated file, `harbor-links.json`, was byte-identical
+and matched the digest reported by both peers.
+
+| Independent check | Observed result |
+| --- | --- |
+| Follow the sole `href` from the index | One hop to `approved-links/fixtures/hosted/exports.md`. Title, workflow and missing-Reports advice matched the Hosted source. The stale 14-day claim was absent. |
+| Inspect the index and linked page; add two unapproved documents | No internal marker, staff links, package material or Long Support metadata in either output. Extra documents did not change the index. |
+| Edit the approved destination without renewing approval, change its approved version, or request Long Support or an unknown edition | Each attempt returned nonzero and emitted no index. No edition fallback. |
+| Separately replace the Hosted API, worker or handbook pin in the release inventory, or edit the original guide's title | All four changes left the index identical. The corrected copy is not synchronized with its upstream guide or checked against the release inventory. |
+
+**Reader walkthrough:** the end user can find when to download, how to recover
+and how already-issued deadlines differ from the proposed seven-day rule. The
+page distinguishes successful completion from request time, current from
+proposed behaviour and expiry from deletion. The dates agree with the three
+boundary cases above and the equivalent offset. The existing API still gives
+30 days. A synthetic 21-day stored expiry controlled download and cleanup
+eligibility independently of a 30-day record with the same completion time.
+
+The owner can find the proposed scope but not the storage rationale. There is
+no public operator procedure, developer interface map or maintenance-agent
+edit plan. These were not required in the public slice. This was evaluator
+inspection, not a live user or agent study. One wording change can require
+editing the copy, updating exact-text tests and renewing the digest. Upstream
+maintenance is separate. No actual update cycle was timed.
+
+**Boundary:** the approval file is trusted, not authenticated. Rejection on
+rebuild does not revoke an old index. The fixture checkout itself includes
+internal sources and must not be published. Release reconciliation, access
+controls, search, rendering and comparative value remain unverified.
 
 ### Retained tooling trial input
 
@@ -198,8 +253,9 @@ SMAT `0c17b4f`, [pinned images and fixture](stage-11-2-preflight.md), Copilot
 CLI 1.0.129, `gpt-6.2-sol` at high effort. Each run started one peer with
 ceilings of six concurrent and twelve cumulative, including the starter, for
 1,800 seconds. App limits: 4 CPUs, 4 GiB, 512 PID/thread slots. Runs 1–4 used
-read-only directory inputs, editable shared drafts, isolated offline commands
-and no remote publication. Only experiment 1 allowed public HTTPS lookup.
+read-only directories; run 5 used a read-only Git volume. All runs permitted
+shared draft edits and isolated offline commands, not remote publication.
+Only experiment 1 allowed public HTTPS lookup.
 
 | Run | Elapsed | Peak active / admitted | Recruits requested / denied | Jobs exited 0 / ran | App peak MiB / slots |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -207,17 +263,34 @@ and no remote publication. Only experiment 1 allowed public HTTPS lookup.
 | 2 | 175.120 s | 2 / 2 | 1 / 0 | 2 / 2 | 526.8 / 125 |
 | 3 | 144.001 s | 1 / 1 | 0 / 0 | 2 / 3 | 428.9 / 69 |
 | 4 | 207.758 s | 1 / 1 | 0 / 0 | 1 / 1 | 404.6 / 68 |
+| 5 | 160.019 s | 2 / 2 | 1 / 0 | 7 / 7 | 558.5 / 112 |
 
 Elapsed time ends at the stop event, before cleanup. App figures are container
 high-water marks including startup and control checks. Runs 1 and 2 shared a
-container; runs 3 and 4 each used a replacement. Only run 1 encountered job
-contention. No waits, wakes, retirements, failed launches, peer-capacity
-pressure, CPU throttling, OOM events or PID denials
+container; runs 3–5 each used a replacement. Runs 1 and 5 encountered job
+contention. Only run 5 had a wait and a wake, one each. No retirements, failed
+launches, peer-capacity pressure, CPU throttling, OOM events or PID denials
 were observed. No operator steering or requests for help. Live database and
 job peaks, provider throttling, usage and cost are unknown.
 
-**Manual delivery:** on this read-only input the CLI summary and export gave
-metadata, not report bodies. The evaluator used the application catalog to
-retrieve the originals and checked versions and SHA-256 hashes against the
-export. A user-facing download independent of the input mount would remove
-this step. Private records and assessments are not part of the transfer.
+**Manual delivery:** the CLI summary and export identified versioned reports
+but did not include their bodies. The evaluator retrieved the originals from
+the application catalog and checked versions and hashes against the export.
+For C, the evaluator also extracted the integration revision and verified the
+packaged snapshot against its tree ID. The local review diff reproduced the
+same tree when applied to the handoff. No private records were mounted for C.
+
+## Stage decision
+
+The evidence supports **investigation through verified implementation** on
+this accepted slice. The independent challenge identified a reproducible
+version-selection gap, A revised its design, the user chose the baseline and
+C implemented it without prior sessions. The narrower implementation does not
+resolve that release-selection gap for a production publisher.
+
+Proceed to [Stage 11.3](stage-11-3-general-purpose-tasks.md) with the existing
+limits and recruitment rules. For packaging, record the need for stable Git
+ownership, a way to download complete artifacts from read-only tasks and clear
+diagnostics for unavailable tools. Do not expand the base image or treat
+public lookup as installation access. The [retained input](#retained-tooling-trial-input)
+keeps tooling acquisition a separate question.

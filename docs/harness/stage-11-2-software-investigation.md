@@ -1,6 +1,6 @@
 # Stage 11.2 — Autonomous software investigation, design and implementation handoff
 
-**[Fixture and offline preflight complete](stage-11-2-preflight.md); [live results in progress](software-investigation-trial-results.md).**
+**[Fixture and offline preflight complete](stage-11-2-preflight.md); [all five live experiments complete](software-investigation-trial-results.md).**
 
 [Stage 11.1](live-trial-results.md) started with defined issues.
 Can a team help decide **what to build and why**, then leave enough evidence

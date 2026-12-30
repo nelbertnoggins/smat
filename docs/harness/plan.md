@@ -1,7 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial).
-In progress: [Stage 11.2 software investigation](software-investigation-trial-results.md).
+**Status: [Stage 11.2 software investigation and handoff complete](software-investigation-trial-results.md).
 Next:
 [Stage 11.3 general-purpose tasks](stage-11-3-general-purpose-tasks.md),
 then [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
@@ -341,9 +340,10 @@ for any paid inference.
 
 ## Stage 11.2 — Autonomous software investigation, design and implementation handoff
 
-**[Fixture and offline capacity checks complete](stage-11-2-preflight.md).**
-[Five live experiments](stage-11-2-software-investigation.md#five-experiments)
-are underway. See [results to date](software-investigation-trial-results.md).
+**Complete:** [offline preflight](stage-11-2-preflight.md) and
+[five live experiments](stage-11-2-software-investigation.md#five-experiments).
+A fresh team [implemented and verified the accepted links baseline](software-investigation-trial-results.md#5-implementation-handoff).
+The MkDocs comparison remains blocked by tooling.
 Tested trial limits: one starter, six concurrent, twelve cumulative and
 1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
 automatically or treat team size as a success criterion.
