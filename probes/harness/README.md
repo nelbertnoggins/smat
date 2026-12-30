@@ -1,6 +1,6 @@
 # Stage 7: one-container compatibility probe
 
-[Evidence and decision](../../docs/harness/container-probe.md) · [Plan](../../docs/harness/plan.md#stage-7--prove-the-single-container-deployment)
+[Evidence and decision](../../docs/harness/stage-7-container-probe.md) · [Plan](../../docs/harness/plan.md#stage-7--prove-the-single-container-deployment)
 
 This is not `smat run`. Build locally from a trusted checkout, using Python 3.12
 and a Linux Docker engine with cgroup v2. The build downloads packages, including

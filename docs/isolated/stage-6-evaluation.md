@@ -4,11 +4,11 @@ This is a **protocol and artifact evaluation**. The default uses actual Copilot 
 sessions and a local scripted model, including prewritten answers. It tests whether
 peers can publish, integrate, check and retain work under each policy. It cannot
 measure a language model's problem-solving ability, establish a winning policy
-or reproduce the paper's scale. See the [recorded runs](evaluation-results.md).
+or reproduce the paper's scale. See the [recorded runs](stage-6-evaluation-results.md).
 
 ## Reproduce
 
-Use the [single-host setup](single-worker.md) with MySQL 8.4, Python 3.12,
+Use the [single-host setup](stage-1-single-worker.md) with MySQL 8.4, Python 3.12,
 Node 24, Git, Docker and the local `smat-worker:1.0.129` image. No image rebuild
 is needed from Stage 5. Finish prior runs, then migrate. Use **new** private
 output directories outside both the project and the archive/receipt roots.
@@ -37,7 +37,7 @@ with complete trials. Keep the database, logs, archives and results private.
 **Paid option:** only `--provider openai --max-microusd N` uses `OPENAI_API_KEY`
 and sends prompts and source to the external provider. `N` is a positive modeled
 ceiling **per run**, not a cap across all trials. The default matrix can authorize
-16 times N. Read the [full context reservation and pricing assumptions](runtime-hardening.md#usage-and-budget)
+16 times N. Read the [full context reservation and pricing assumptions](stage-5-runtime-hardening.md#usage-and-budget)
 first. A live request needs at least 2,099,248 micro-USD headroom at the full
 output cap. No live runs are included here. The live provider receives the same
 public tasks and tools, **not** the scripted decisions, solution snippets or
@@ -138,7 +138,7 @@ identities, launch counts, one resume, no admitted inference while waiting, one
 DM delivery, claim cleanup, both checks, hidden results and resource removal.
 
 For manual cleanup after the matrix process dies, keep the printed run ID and
-its trial repository. Follow [Stage 5 recovery](runtime-hardening.md#interrupted-supervisor):
+its trial repository. Follow [Stage 5 recovery](stage-5-runtime-hardening.md#interrupted-supervisor):
 
 ```sh
 python -m smat stop RUN_ID

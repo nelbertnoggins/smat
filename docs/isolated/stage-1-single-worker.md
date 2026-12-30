@@ -1,6 +1,6 @@
 # Stage 1: single-worker runs
 
-These instructions cover the single-worker defaults. See [Stage 2](equal-peers.md) for multi-member runs.
+These instructions cover the single-worker defaults. See [Stage 2](stage-2-equal-peers.md) for multi-member runs.
 The default provider scripts a board round trip, not a solution to your goal. Neither
 that check nor a successful turn means the repository task was solved.
 
@@ -64,7 +64,7 @@ python -m smat run --runtime copilot --repo . --goal 'Check the board'
   and checks the result before emitting `SMAT_BOARD_OK`. No paid inference occurs.
   `--provider openai` explicitly opts into **paid external inference** using the
   host's `OPENAI_API_KEY`. It sends model inputs to OpenAI and is tested only with
-  a mock HTTP transport. Use only approved data. See [Stage 5 budget rules](runtime-hardening.md#usage-and-budget)
+  a mock HTTP transport. Use only approved data. See [Stage 5 budget rules](stage-5-runtime-hardening.md#usage-and-budget)
   for token and modeled cost limits. No live provider is needed for any test.
 
 ## Inspect and stop
@@ -86,7 +86,7 @@ turn. Export includes the goal, answer, current visible notes, identifiers, mode
 call count and event timeline, not secrets, raw prompts, history or a workspace
 archive. **Treat the database and exports as private.**
 
-For interrupted runs use [Stage 5 recovery](runtime-hardening.md#interrupted-supervisor)
+For interrupted runs use [Stage 5 recovery](stage-5-runtime-hardening.md#interrupted-supervisor)
 before considering manual cleanup. Do not remove worker volumes or receipts
 while recovery is needed. The current supervisor archives active and waiting
 workspaces on stop as well as on retirement.

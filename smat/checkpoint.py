@@ -12,7 +12,7 @@ from uuid import UUID
 
 
 def verify(session, wait_id, *, root=Path("/member"), workspace=None):
-    if not ((workspace or root / "work") / ".git").is_dir():
+    if not (workspace if workspace is not None else root / "work/.git").is_dir():
         return False
     journal = root / ".copilot/session-state" / str(UUID(session)) / "events.jsonl"
     last_wait = None

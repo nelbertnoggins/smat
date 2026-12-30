@@ -8,7 +8,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, "/opt/smat")
 
-from smat.tools import TOOLS
+from smat.tools import PROCESS_TOOLS
 from smat.worker.bridge import serve_mcp
 
 
@@ -26,4 +26,4 @@ def invoke(params, config):
 
 
 if __name__ == "__main__":
-    serve_mcp({"tools": TOOLS}, invoke)
+    serve_mcp({"tools": PROCESS_TOOLS}, invoke)

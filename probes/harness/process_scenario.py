@@ -15,6 +15,7 @@ from smat.db import migrate
 from smat.direct import Profile
 from smat.gateway import chunks, tool_request
 from smat.process_runtime import HOME, ROOT, ProcessRuntime, run_process
+from smat.workspaces import Task
 
 WORK = Path("/work")
 STATE = HOME / "exercise.json"
@@ -181,6 +182,7 @@ def scenario(phase):
             seconds=120,
             concurrent=3,
             cumulative=3,
+            task=Task.new(WORK, HOME),
         )
     else:
         run, ids = json.loads(STATE.read_text())
@@ -216,7 +218,10 @@ def scenario(phase):
         and len({x[1] for x in ids}) == 3,
         "Identity changed",
     )
-    check(all((ROOT / run / m / ".git").is_dir() for m, _ in ids), "Lost workspace")
+    check(
+        all((ROOT / run / "members" / m / ".git").is_file() for m, _ in ids),
+        "Lost workspace",
+    )
     check(
         [n["text"] for n in result["notes"]] == ["COPY_MARK", "ONCE", "RESUMED"],
         "Missing or duplicated mutation",

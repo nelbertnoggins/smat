@@ -6,7 +6,7 @@ non-claim notes and published findings in place.
 
 ## Offline demonstration
 
-Use the [Stage 1 setup](single-worker.md) for Python 3.12, MySQL 8.4, Git and
+Use the [Stage 1 setup](stage-1-single-worker.md) for Python 3.12, MySQL 8.4, Git and
 optionally Node 24 and the pinned Copilot worker. **Upgrading from Stage 2:**
 finish previous runs first, then migrate. Old exports remain readable; queued
 kickoffs from earlier versions cannot be resumed. The Stage 2 worker loads the
@@ -82,8 +82,8 @@ the disposable database when no longer needed.
 Archive and removal each get up to three attempts. If archiving fails, the
 supervisor preserves the volume and reports an error rather than confirming
 retirement. Inspect `status`, `events` and resources labeled `smat.run=RUN_ID`.
-Use [Stage 5 recovery](runtime-hardening.md#interrupted-supervisor) for interrupted retirement.
-[Stage 4](suspend-resume.md) adds waiting, waking and checkpoint reconciliation.
+Use [Stage 5 recovery](stage-5-runtime-hardening.md#interrupted-supervisor) for interrupted retirement.
+[Stage 4](stage-4-suspend-resume.md) adds waiting, waking and checkpoint reconciliation.
 
 ## Checks
 

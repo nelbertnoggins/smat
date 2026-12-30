@@ -15,7 +15,7 @@ from .controller import Fenced, Limit
 from .evaluation.workspace import CODING
 from .gateway import MAX_BODY, Completion, visible_text
 from .spend import usage
-from .tools import CONTRACTS, EVAL_TOOLS, TOOLS
+from .tools import CONTRACTS, EVAL_TOOLS, TOOLS, WORKSPACE
 
 
 class Call(Arguments):
@@ -58,7 +58,7 @@ def member_api(controller, provider, *, check_examples=None):
     @app.post("/runs/{run}/tools/{name}")
     async def tool(
         run: Identifier,
-        name: Literal[*CONTRACTS, *CODING],
+        name: Literal[*CONTRACTS, *CODING, *WORKSPACE],
         call: Call,
         authorization: str | None = Header(None),
     ):

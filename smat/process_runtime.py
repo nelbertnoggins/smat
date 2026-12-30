@@ -5,9 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
-import shutil
 import signal
-import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -19,7 +17,8 @@ from . import checkpoint, recruit_checkpoint
 from .direct import LOGIN
 from .gateway import MAX_BODY, Completion
 from .supervisor import ACPRuntime, supervise
-from .tools import CONTRACTS, MUTATIONS
+from .tools import CONTRACTS, MUTATIONS, PROCESS_TOOLS, WORKSPACE
+from .workspaces import Task
 
 HOME = Path("/smat-home")
 APP = Path("/opt/smat")
@@ -73,7 +72,7 @@ def arguments(channel):
         "--no-ask-user",
         "--no-custom-instructions",
         "--available-tools",
-        *("smat-" + name for name in CONTRACTS),
+        *("smat-" + name for name in CONTRACTS | WORKSPACE),
         "--allow-tool=smat",
         "--additional-mcp-config=" + json.dumps(config),
     ]
@@ -87,7 +86,7 @@ class Turn:
         self.counts = Counter()
 
     def request(self, name, args):
-        if name not in CONTRACTS or not isinstance(args, dict):
+        if name not in CONTRACTS | WORKSPACE or not isinstance(args, dict):
             raise ValueError("Invalid tool")
         if name not in MUTATIONS:
             return uuid4().hex
@@ -96,10 +95,6 @@ class Turn:
         )
         self.counts[key] += 1
         return hashlib.sha256(f"{key}:{self.counts[key]}".encode()).hexdigest()[:32]
-
-
-def workspace(lease):
-    return ROOT / lease.run / lease.member
 
 
 @asynccontextmanager
@@ -125,7 +120,8 @@ class ProcessRuntime(ACPRuntime):
     fenced = False
     temporary = None
 
-    def __init__(self, repo, revision, profile, provider):
+    def __init__(self, repo, revision, profile, provider, task=None):
+        self.task = task
         boundary()
         if repo.resolve() != Path("/work") or provider.mode != profile.provider:
             raise ValueError("Expected /work and the pinned provider")
@@ -135,7 +131,9 @@ class ProcessRuntime(ACPRuntime):
         self.connections = set()
 
     def peer(self):
-        return type(self)(self.repo, self.revision, self.profile, self.provider)
+        return type(self)(
+            self.repo, self.revision, self.profile, self.provider, self.task
+        )
 
     async def tool(self, reader, writer):
         self.connections.add(asyncio.current_task())
@@ -186,7 +184,7 @@ class ProcessRuntime(ACPRuntime):
                     return
                 data = Completion.model_validate_json(
                     await reader.readexactly(sizes[0])
-                ).payload()
+                ).payload(PROCESS_TOOLS)
                 if self.fenced:
                     # The real direct route cannot promise this rejection. Hold
                     # the scripted response briefly while ACP cancellation lands.
@@ -204,43 +202,27 @@ class ProcessRuntime(ACPRuntime):
             writer.close()
             self.connections.discard(asyncio.current_task())
 
-    def checkout(self, cwd, lock):
-        # The inherited lock also covers an interrupted initial clone.
-        subprocess.run(
-            ["git", "clone", "-q", "--no-local", "--depth=1", self.repo, cwd],
-            check=True,
-            timeout=30,
-            pass_fds=(lock,),
-            env={"PATH": "/usr/bin:/bin"},
-        )
-        if (
-            subprocess.check_output(
-                ["git", "-C", cwd, "rev-parse", "HEAD"],
-                text=True,
-                env={"PATH": "/usr/bin:/bin"},
-            ).strip()
-            != self.revision
-        ):
-            raise RuntimeError("Source revision changed")
+    def bind(self, controller, record):
+        self.task = Task.reopen(self.repo, HOME, record)
+        self.task.repair(record["run_id"])
+        controller.task, controller.task_run = self.task, record["run_id"]
 
     async def start(self, lease, client):
         self.lease, self.client = lease, client
         async with ownership(lease) as lock:
-            cwd = workspace(lease)
-            if lease.checkpoint:
-                if lease.checkpoint.wait_id:
-                    self.verify_saved(lease, lease.checkpoint, recover=True)
-                if not (cwd / ".git").is_dir():
-                    raise RuntimeError("Missing member workspace")
-            else:
-                # A cancelled thread still runs. Hold the lock descriptor until
-                # it has finished, never hand Git a closed or recycled fd.
-                clone = asyncio.create_task(asyncio.to_thread(self.checkout, cwd, lock))
-                try:
-                    await asyncio.shield(clone)
-                except asyncio.CancelledError:
-                    await clone
-                    raise
+            cwd = self.task.member(lease.member)
+            clone = asyncio.create_task(
+                asyncio.to_thread(
+                    self.task.checkout, lease.member, restore=bool(lease.checkpoint)
+                )
+            )
+            try:
+                await asyncio.shield(clone)
+            except asyncio.CancelledError:
+                await clone
+                raise
+            if lease.checkpoint and lease.checkpoint.wait_id:
+                self.verify_saved(lease, lease.checkpoint, recover=True)
             self.temporary = tempfile.TemporaryDirectory(prefix="smat-")
             channel = Path(self.temporary.name) / "mcp.sock"
             self.server = await asyncio.start_unix_server(
@@ -308,11 +290,8 @@ class ProcessRuntime(ACPRuntime):
 
     async def reconcile(self, lease, state, has_session):
         async with ownership(lease):
-            cwd = workspace(lease)
-            if state == "provisioning" and cwd.exists():
-                shutil.rmtree(cwd)
-            elif has_session and not (cwd / ".git").is_dir():
-                raise RuntimeError("Missing member workspace")
+            if has_session:
+                await asyncio.to_thread(self.task.check, lease.member)
 
     async def save(self, lease, saved, *, recover=False):
         if not recover:
@@ -322,14 +301,20 @@ class ProcessRuntime(ACPRuntime):
         async with ownership(lease):
             self.verify_saved(lease, saved, recover=recover)
 
-    @staticmethod
-    def verify_saved(lease, saved, *, recover):
+    def verify_saved(self, lease, saved, *, recover):
         # A committed wait intent (even one visible in events.jsonl) isn't
         # proof that ACP cancelled cleanly and the writer stopped. Only seal
         # the checkpoint after both; a crash before sealing fails closed.
         marker = ROOT / lease.run / f"{lease.member}.{saved.wait_id}.saved"
+        if self.task:
+            self.task.check(lease.member)
         if not checkpoint.verify(
-            saved.session_id, saved.wait_id, root=HOME, workspace=workspace(lease)
+            saved.session_id,
+            saved.wait_id,
+            root=HOME,
+            workspace=self.task.member(lease.member)
+            if self.task
+            else ROOT / lease.run / lease.member,
         ):
             raise RuntimeError("Missing wait evidence")
         if recover:

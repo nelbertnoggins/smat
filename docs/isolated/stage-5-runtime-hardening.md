@@ -1,6 +1,6 @@
 # Stage 5: operating and recovering a team
 
-Use the [single-host setup](single-worker.md). Finish older runs before upgrading,
+Use the [single-host setup](stage-1-single-worker.md). Finish older runs before upgrading,
 then run `python -m smat migrate`. Stage 5 adds tables without changing earlier
 migration files. The Stage 4 worker image loads the updated tool definitions
 from the host. No new image, external server or paid provider is required.
@@ -38,7 +38,7 @@ python -m smat export RUN_ID > result.json
 - `stop` also works during pause. It closes claims, seals outstanding events,
   cancels unfinished waits and pending admissions, and retains uncertain
   provider charges. The supervisor archives active and waiting Copilot
-  checkouts using the [private retirement archive layout](board-retirement.md#cleanup-and-archives).
+  checkouts using the [private retirement archive layout](stage-3-board-retirement.md#cleanup-and-archives).
   Only confirmed cleanup reaches `stopped`. A failed checkpoint retains its
   private volume for inspection. Ordinary turn completion also archives work.
   `stop_reason` describes how execution ended, not whether the task succeeded.

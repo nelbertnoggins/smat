@@ -38,22 +38,24 @@ evolve as the project develops.
 
 ## Documentation and status
 
-**Next: [General-purpose, self-managing harness](docs/harness/README.md).**
+**Experimental: [General-purpose, self-managing harness](docs/harness/README.md).**
 The [new plan](docs/harness/plan.md) puts the team in one application container
 with persistent `/smat-home` and `/work` mounts. Give the team an objective,
 from researching a question to resolving a GitHub issue, without prescribing
 its size or roles.
-The [Stage 7 container probe](docs/harness/container-probe.md) demonstrates
+The [Stage 7 container probe](docs/harness/stage-7-container-probe.md) demonstrates
 concurrent Copilot sessions and cold recovery with scripted inference.
-The [Stage 8 process supervisor](docs/harness/process-supervision.md) now runs
-real Copilot peers with durable leases inside that container. The `/smat` skill
-and general-purpose task workspaces are still planned.
+The [Stage 8 process supervisor](docs/harness/stage-8-process-supervision.md) now runs
+real Copilot peers with durable leases inside that container.
+[Stage 9 task workspaces](docs/harness/stage-9-task-workspaces.md) support cited reports,
+local Git integration and fresh teams continuing an existing task. GitHub
+workflows and the `/smat` skill are still planned.
 
 **Available today: [Isolated investigation and implementation](docs/isolated/README.md).**
-Follow the [setup guide](docs/isolated/single-worker.md) for the MySQL-backed
+Follow the [setup guide](docs/isolated/stage-1-single-worker.md) for the MySQL-backed
 controller, fake runtime or network-isolated Copilot workers. The default
 [scripted provider](docs/isolated/llm-providers.md) needs no credentials.
-[Evaluation](docs/isolated/evaluation.md) is an optional test of coordination
+[Evaluation](docs/isolated/stage-6-evaluation.md) is an optional test of coordination
 and artifact delivery, not the goal of the harness.
 
 ## Run the compatibility checks
