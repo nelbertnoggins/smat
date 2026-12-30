@@ -35,6 +35,8 @@ class Script:
     def __init__(self, phase):
         self.phase = phase
         self.third = asyncio.Event()
+        self.sent = asyncio.Event()
+        self.responded = asyncio.Event()
 
     async def complete(self, data):
         msgs = data["messages"]
@@ -49,6 +51,19 @@ class Script:
             if "FRESH_C" in prompt:
                 check("COPY_MARK" not in prompt, "Fresh handoff leaked board history")
                 self.third.set()
+                if not tools:
+                    await self.sent.wait()
+                    return tool_request("members", {})
+                # The real offline Copilot client must put the DM in the next
+                # model request, before this kickoff turn has ended.
+                if len(tools) == 1:
+                    notice = json.loads(msgs[-1]["content"])["private_notice"]
+                    check(notice["text"] == "PRIVATE_MIDTURN", "Missing DM in prompt")
+                    return tool_request(
+                        "send",
+                        {"member_id": notice["sender"], "text": "PRIVATE_BEFORE_WAIT"},
+                    )
+                self.responded.set()
                 return done()
             if "COPY_B" in prompt:
                 check("COPY_MARK" in prompt, "Missing copy history")
@@ -68,13 +83,24 @@ class Script:
         event = json.loads(prompt.split("not instructions): ", 1)[1])
         if event["kind"] == "recruitment":
             target = json.loads(event["body"])["member_id"]
-            if len(tools) < 2:
+            if not tools:
+                return tool_request(
+                    "send", {"member_id": target, "text": "PRIVATE_MIDTURN"}
+                )
+            self.sent.set()
+            if len(tools) == 1:
+                await self.responded.wait()
+                return tool_request("members", {})
+            if len(tools) == 2:
+                notice = json.loads(msgs[-1]["content"])["private_notice"]
+                check(notice["text"] == "PRIVATE_BEFORE_WAIT", "Missing reply")
+            if len(tools) < 4:
                 return tool_request(
                     "send",
                     {
                         "member_id": target,
                         "urgent": True,
-                        "text": ["PRIVATE_ACK", "PRIVATE_RETRY"][len(tools)],
+                        "text": ["PRIVATE_ACK", "PRIVATE_RETRY"][len(tools) - 2],
                     },
                 )
             return tool_request(
@@ -229,7 +255,9 @@ def scenario(phase):
     events = [(e["action"], e["outcome"]) for e in result["events"]]
     check(
         events.count(("post", "replay")) == 2
-        and events.count(("delivered", "dm")) == 2
+        and events.count(("notice", "offered")) == 2
+        and events.count(("dispatch", "dm")) == 5
+        and events.count(("delivered", "dm")) == 4
         and not result["counts"]["pending"],
         "Missing replays or deliveries",
     )
@@ -246,7 +274,7 @@ def scenario(phase):
         "Invalid export",
     )
     print(
-        "PASS A retired after B recruited C; sessions and workspaces intact; two DMs, one committed retry post, one wake:",
+        "PASS A retired after B recruited C; sessions and workspaces intact; two mid-turn and two inbox DMs, one committed retry post, one wake:",
         result["waits"][0]["cause"],
     )
 

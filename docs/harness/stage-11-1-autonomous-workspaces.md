@@ -170,8 +170,13 @@ The fixture reproduced a C test failure, verified another peer's uncommitted
 repair and checked the integrated tree. Additional tests cover stale writes,
 overlapping branches, restart, refreshed bases, denied captures, bounded
 output, timeout and cancellation. This short build fit 120 seconds; it says
-nothing about a large build or model latency. **Still needed:** an opted-in
-model-driven run on a realistic issue with one starting peer, no prescribed
-plan, actual overlapping work, an intervention log and final evidence as
-specified in the [plan](plan.md#exit-criterion). Use the [live testing guide](live-testing.md)
-for preflight, submission and evidence collection. No such run is claimed here.
+nothing about a large build or model latency.
+
+Use the [live testing guide](live-testing.md) for preflight, submission and
+private evidence collection. Evaluate [mid-turn messages](stage-8-process-supervision.md#mid-turn-messages)
+by what peers do next, not just by the time of the final acknowledgements.
+Keep [follow-up trials](live-testing.md#follow-up-experiments) separate from
+[the one-starting-peer criterion](plan.md#exit-criterion): a two-peer
+continuation with a prepared upstream conflict can test resolution, but
+cannot establish spontaneous recruitment or all the required behaviors in
+one unassisted run.

@@ -108,6 +108,7 @@ class ACPRuntime:
     """Shared serialized dispatcher protocol; launch and teardown are adapter-specific."""
 
     pump = None
+    confirmed = ()
 
     async def connect(self, lease, target, root, *, prefix=(), **options):
         spawn = asyncio.create_task(
@@ -156,6 +157,7 @@ class ACPRuntime:
             result = response.result()
             if result["batchId"] != delivery.batch_id:
                 raise RuntimeError("Incorrect completion receipt")
+            self.confirmed = result.get("notices", ())
             if "suspended" in result:
                 self.boundary = result["suspended"]
                 return None
@@ -629,7 +631,9 @@ async def _supervise(controller, run, runtime, provider, recover, shutdown):
             ):
                 return
             if direct:
-                controller.acknowledge(lease, delivery, visible=result)
+                controller.acknowledge(
+                    lease, delivery, visible=result, confirmed=worker.confirmed
+                )
             else:
                 controller.acknowledge(lease, delivery)
             if lease.member == primary and delivery.kind == "kickoff":
@@ -686,7 +690,12 @@ async def _supervise(controller, run, runtime, provider, recover, shutdown):
                 await worker.detach()
                 controller.checkpoint_failed(lease, checkpoint.wait_id)
                 return
-            controller.suspended(lease, checkpoint.wait_id, history)
+            controller.suspended(
+                lease,
+                checkpoint.wait_id,
+                history,
+                confirmed=worker.confirmed if direct and not restart else (),
+            )
 
         def collect_suspensions():
             pending = controller.suspending(run)

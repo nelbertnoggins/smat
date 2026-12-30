@@ -128,6 +128,30 @@ printf 'Private evidence: %s\n' "$out"
   resolution didn't happen, record **not observed** rather than forcing it.
   Keep the full stage criterion open until the required behaviour is observed.
 
+### Follow-up experiments
+
+- **Communication:** repeat the same issue with `--initial 2` and no role
+  assignments. In `export.json`, compare `notice/offered`, `dispatch/dm` and
+  `delivered/dm` by event `request_id`. Check for replies or coordinated
+  decisions **before** integration. An offer alone doesn't show influence;
+  [acknowledgements can be delayed](stage-8-process-supervision.md#mid-turn-messages).
+- **Integration:** in a dedicated fixture only, continue a completed issue
+  against an independently advanced base that changes the same lines. Verify
+  the conflict with `git merge-tree` beforehand. Use an authorized
+  [base refresh](stage-11-1-autonomous-workspaces.md#configure-a-task) or
+  record the use of a local upstream fixture. Specify behavior to preserve,
+  not how to merge. Check `integrate/MERGE_CONFLICT` followed by successful
+  integration, ancestry of both tips and fresh tests for both behaviors.
+- **Dependencies:** include work that consumes the changed interface. Verify
+  `base_on/ok` against Git parents. Distinguish a branch based on the latest
+  integration from one based on another peer's **unmerged** commit. Neither
+  intent in a message nor a clean merge alone proves stacked development.
+  For a separate test, require one complete release of a new API and its
+  consumers without prescribing a branching strategy. If peers choose a
+  shared draft, check both authors' edits, stale-version retries, the tested
+  draft tree and the number of updates to integration. A shared draft is a
+  valid alternative, not evidence of stacking.
+
 ### Private trial record (one per run)
 
 ```text

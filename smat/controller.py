@@ -292,7 +292,7 @@ class Controller:
                 for m in cur.fetchall()
             }
 
-    def suspended(self, lease, wait_id, fake_history=None):
+    def suspended(self, lease, wait_id, fake_history=None, *, confirmed=()):
         """Host-only confirmation after journal verification and removal of compute."""
         with transaction() as cur:
             row = lock(cur, lease.run)
@@ -312,6 +312,10 @@ class Controller:
                 return
             if wait["state"] != "suspending":
                 raise Fenced()
+            # A verified wait is a successful boundary even though ACP
+            # cancelled the prompt. No proof on crash: retain the inbox DM.
+            for reply in confirmed:
+                notices.confirm(cur, lease.run, lease.member, reply, now)
             state = "wake_pending" if wait["wake_seq"] else "waiting"
             cur.execute(
                 "UPDATE member_waits SET saved_ms=%s,fake_history=%s,failure=NULL WHERE run_id=%s AND wait_id=%s",
@@ -528,7 +532,15 @@ class Controller:
                     replay = json.loads(receipt["response"])
                     if name in ("wait", "retire") or "error" in replay:
                         return replay
-                    return notices.offer(cur, run, member, request_id, replay, now)
+                    return notices.offer(
+                        cur,
+                        run,
+                        member,
+                        request_id,
+                        replay,
+                        now,
+                        direct=direct.is_process(row["runtime"]),
+                    )
             else:
                 config = workspace.policy(cur, run)
                 if config and name in workspace.POLICIES[config["variant"]][1]:
@@ -597,7 +609,15 @@ class Controller:
             )
             reply = dict(reply, request_id=request_id)
             if name not in ("wait", "retire") and "result" in reply:
-                return notices.offer(cur, run, member, request_id, reply, now)
+                return notices.offer(
+                    cur,
+                    run,
+                    member,
+                    request_id,
+                    reply,
+                    now,
+                    direct=direct.is_process(row["runtime"]),
+                )
             return reply
 
     @staticmethod
@@ -763,7 +783,7 @@ class Controller:
                 )
             return Delivery(batch, msg["seq"], msg["kind"], text)
 
-    def acknowledge(self, lease, delivery, *, visible=None):
+    def acknowledge(self, lease, delivery, *, visible=None, confirmed=()):
         with transaction() as cur:
             member, now = self._recipient(cur, lease)
             cur.execute(
@@ -775,6 +795,10 @@ class Controller:
             if not msg:
                 raise Fenced()
             if msg["completed_ms"] is None:
+                # ACP tool completion alone isn't a successful turn. Commit
+                # matching notices atomically with the enclosing inbox batch.
+                for reply in confirmed:
+                    notices.confirm(cur, lease.run, member, reply, now)
                 if visible:
                     self._approve_visible(cur, lease.run, member, visible)
                 cur.execute(

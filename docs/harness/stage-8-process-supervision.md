@@ -35,12 +35,13 @@ the `smat-stage8-` network and volumes labelled `smat.probe=true`.
 | Failure or transition | Required and observed result |
 | --- | --- |
 | A posts and searches, recruits B with copy; B recruits C fresh | B sees the approved board result; C doesn't. Three different native sessions. A retires after C starts. Both recruits continue. |
-| B queues two urgent DMs for C and waits | No gateway display evidence, so two ordinary inbox turns. B's process exits before the wait is confirmed. |
+| B and C exchange ordinary DMs during ongoing turns | Each next scripted model request contains the message on a tool result. C finishes its turn. B receives C's reply and checkpoints a wait without a duplicate DM turn. |
+| B queues two further DMs for C and waits | C has no intervening tool call, so both follow the ordinary inbox path. B's process exits before the wait is confirmed. |
 | Kill the supervisor after C's first completion receipt, before SQL acknowledgement | The other processes disappear. A replacement supervisor in the same container loads C and acknowledges the original batch without prompting again. |
 | C posts during the second DM; kill the whole container while B waits and C is active | The next container restores the same C, not B yet. The same post returns its committed receipt. No second note. |
 | Send SIGTERM during that retry | Admission stops, compute drains and the run reaches `paused`. Another replacement resumes the same batch with an uncertainty warning. |
 | C explicitly wakes B at the timer deadline | One cause, one resume, one wake delivery. Both peer and timer wins were observed across runs. B's original session includes the private wait reason. |
-| Final state | Three unchanged member/session pairs and workspaces, A retired, B and C stopped, one `ONCE` note, two DM deliveries, no private markers in the export, no leftover peer processes. |
+| Final state | Three unchanged member/session pairs and workspaces, A retired, B and C stopped, one `ONCE` note, four DM deliveries, no private markers in the export, no leftover peer processes. |
 
 No paid inference was used. The offline model label `gpt-4.1` is only a fixture
 identifier. Stage 7's separate login checks do **not** validate subscription
@@ -117,9 +118,27 @@ The controller approves task text, explicit handoffs, current board references
 and eligible **completed** ACP replies, not partial chunks, tool arguments,
 reasoning, private messages or CLI home files. DM/wake exposure disqualifies
 subsequent assistant text. Unsafe or oversized copies fail before admission.
-There is no provider transcript or proof of urgent display. A completion receipt
-without the answer can suppress duplicate inference but cannot recover the reply
-text; it isn't added to approved history.
+A recovered completion receipt can suppress duplicate inference but cannot
+recover the answer text; it isn't added to approved history.
+
+### Mid-turn messages
+
+In process mode every `send` is eligible for delivery on the recipient's next
+successful SMAT tool result, except `wait` and `retire`. The recipient gets
+one queued `private_notice` per result, oldest first, as quoted data. This
+doesn't interrupt reasoning, wake a sleeper or start a concurrent prompt.
+Gateway mode still requires `urgent=true` and verifies the next model request.
+
+In direct mode `notice/offered` means the controller attached the message,
+not that the model read it. The dispatcher collects completed ACP tool results
+from the current prompt. At `end_turn` or a verified wait checkpoint, the
+controller matches the request, event, sender, body, recipient and lease before
+recording `delivered/dm`. That timestamp can be much later than the offer.
+There is no live provider transcript or guarantee of attention. Without a
+matching receipt (including after a crash), the original inbox message remains
+eligible for an ordinary turn. A peer may therefore see a message twice.
+Offers aren't stored in replayable tool receipts or copied into a recruit's
+handoff. Treat peer-authored notes and reports as potentially sensitive.
 
 [Agensh receipts](../../third_party/agensh/delivery_receipts.ts) are scoped to
 run and member under `/smat-home/receipts`. An incomplete batch can prompt again
