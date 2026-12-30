@@ -42,9 +42,10 @@ specify their own task boundaries, inputs and lookup grants.
   Check what the user can actually open after the run, not just what the team
   says it produced. Record any special export steps or missing files.
 - Pin the model, effort, app and runner. For comparison with Stage 11.1, propose
-  `gpt-6.2-sol` at high effort, 900 seconds per run, three concurrent and five
-  cumulative peers. Require explicit approval for live spend and data sharing
-  before launch. Time limits are not a cost cap. Record unknown usage as unknown.
+  `gpt-6.2-sol` at high effort. Use the [Stage 11.2 capacity preflight and records](stage-11-2-software-investigation.md#preparation-for-both-stages):
+  provisionally one starter, at most six concurrent and twelve cumulative peers,
+  1,800 seconds per run. No recruitment quota. Require explicit approval for
+  live spend and data sharing before launch. Time limits are not a cost cap.
 - Use shared drafts, isolated execution and no remote publication. Permit
   task-local edits for making deliverables. Keep peer lookup offline except
   where a trial explicitly permits it. Use synthetic or public inputs;

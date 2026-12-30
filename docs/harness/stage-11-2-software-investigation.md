@@ -36,6 +36,68 @@ These address different questions. Allow alternatives, combinations or a
 recommendation to keep existing tools. Do not require a portal, generated
 wiki, particular file format, programming language or brainstorming method.
 
+## Preparation for both stages
+
+**Capacity is a ceiling, not a staffing target.** In the [nine coding trials](live-trial-results.md#results-by-trial),
+three single starters worked alone, two recruited one peer each and four
+pairs stayed at two. No team reached the three-concurrent or five-cumulative
+limit. Research may benefit from more parallel work or successive specialists;
+the test is whether peers choose that pattern, not whether they fill the slots.
+
+### Proposed resource profile
+
+- **Per run:** use the [existing launcher settings](stage-11-launcher-skill.md#configure-launcher-defaults)
+  `initial = 1`, `concurrent = 6`, `cumulative = 12`, `seconds = 1800` for
+  Stages 11.2 and 11.3 **only after preflight**. These are trial overrides,
+  not new product defaults. The starting peer counts toward both limits.
+  A fully waiting peer frees concurrent capacity; waking it needs a slot but
+  is not a new admission. Retirement never restores cumulative capacity.
+  Continuations set limits afresh; recovery preserves the run's limits.
+- **Application startup:** make the [launcher's](../../bin/smat) CPU, memory
+  and PID limits independently configurable by the operator before container
+  creation. Keep the existing defaults of 2 CPUs, 2 GiB and 256 PIDs. Validate
+  overrides, reject invalid values and report effective limits. Test 4 CPUs,
+  4 GiB and 512 PIDs for the whole app, not per peer. Do not derive peer counts
+  from resources or change the separate runner's two-job limit.
+- **Docker engine:** start with the existing 6 CPUs and 12 GB. Measure the app,
+  database and runner jobs together before considering 10 CPUs and 24 GB.
+  Increasing engine resources alone does not raise application limits.
+
+Only `initial` sets starting membership. Beyond that, admit peers only on a
+member's explicit `recruit` request within bounds. Do not change prompts, add
+roles, suggest a target, backfill vacated slots or reward resource utilisation.
+Solo completion and unused capacity are valid. Raising a ceiling can permit a
+previously rejected request; it must never generate one.
+
+### Offline capacity preflight
+
+Use disposable state, pinned images and real Copilot processes with scripted
+decisions on an internal network. No paid inference. Keep these checks separate
+from the five live experiments and from evidence of autonomous recruitment.
+
+1. **Non-interference:** replay the same solo and one-recruit decisions under
+   both 1/3/5 and 1/6/12, holding the deadline and other inputs fixed. Check
+   unchanged task and recruitment guidance, exactly one and two admissions
+   respectively, and no extra launches on wait or retirement. Vary application
+   resources separately and check that they never change membership settings.
+2. **Capacity:** deliberately exercise six simultaneous peers and twelve total
+   admissions by cycling waits, wakes, retirements and explicit recruitment.
+   Check denial of a seventh concurrent admission below the cumulative cap and
+   a thirteenth total admission with a free slot. Verify wake after capacity
+   returns, overlapping commands within broker bounds, and restart recovery
+   without lost work, duplicate admissions or leaked processes.
+3. **Decision:** record peak memory, PID/thread use, CPU throttling, failed
+   starts, out-of-memory events and job contention. Require correct admission,
+   recovery and cleanup with resource headroom before using this profile live.
+   If it fails, record the bottleneck and recheck a smaller or adjusted profile
+   offline. Never silently change capacity during a trial.
+
+For each live run record effective limits, peak active peers, total admissions,
+recruitment attempts and denials, waits, wakes, retirements, resource peaks,
+job contention, provider throttling and available usage or cost. Mark missing
+measurements unknown. Flag results constrained by capacity. Offline success
+cannot establish provider concurrency or spend; require live approval separately.
+
 ## Independent evaluation fixture
 
 Reuse the private `smat-sandbox` repository as **storage**, not as a dependency

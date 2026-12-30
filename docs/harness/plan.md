@@ -341,6 +341,12 @@ for any paid inference.
 ## Stage 11.2 — Autonomous software investigation, design and implementation handoff
 
 **Proposed:** [Reference project, independent fixture and five experiments](stage-11-2-software-investigation.md).
+[Prepare both stages](stage-11-2-software-investigation.md#preparation-for-both-stages)
+by making application resource limits configurable and checking capacity offline.
+Provisional trial limits: one starter, six concurrent, twelve cumulative and
+1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
+automatically or treat team size as a success criterion.
+
 Start with a problem, not an implementation ticket. Investigate documentation
 for people and agents across independently owned projects. Compare approaches,
 design a pilot, obtain independent review, revise for a changed requirement and
