@@ -1,22 +1,21 @@
 # Stage 11.3 — General-purpose task results
 
-**In progress: five of six assessed.** Solo peers completed the evidence
-review, data investigation and opening-hours decision. A three-peer team
-produced a useful fleet budget but missed restrictions on business use.
-A solo peer prepared accurate venue files but left them in the shared draft.
-All five runs required operator retrieval. These cases do not measure general
-accuracy.
+**Complete: three met, three partial.** Five fresh tasks and one continuation
+ran once each without steering. The fleet study missed commercial restrictions.
+Both venue runs produced correct files but left them in the shared draft.
+All six required operator retrieval. This is evidence from specific tasks,
+not an accuracy estimate.
 See the [trial protocol](stage-11-3-general-purpose-tasks.md) and
 [offline controls and frozen inputs](stage-11-3-preflight.md).
 
-| Trial | Outcome | Delivered work |
+| Trial | Outcome | Work produced |
 | --- | --- | --- |
 | 1. Evidence review | Met, unassisted | Markdown buyer briefing v1 |
 | 2. Data investigation | Met, unassisted | Corrected site CSV v1 and Markdown reconciliation v1 |
 | 3. Public research | Partial, unassisted | Markdown fleet decision note v1 |
 | 4. Multidisciplinary decision | Met, unassisted | Markdown decision paper v1 |
 | 5. Multiple deliverables | Partial, unassisted | Public programme, schedule CSV and internal briefing in shared draft only |
-| 6. Changed evidence | Not run | Trial 5 shared draft available for continuation |
+| 6. Changed evidence | Partial, unassisted | All three drafts revised; private explanation in response |
 
 ## 1. Evidence review
 
@@ -182,16 +181,49 @@ The peer corrected the test and passed it on the same tree. No recruitment,
 waits, wakes, retirements, questions, steering, missing tools or command
 contention were observed.
 
-**Continuation baseline.** The three usable files are in the persistent
-[shared draft](stage-11-1-autonomous-workspaces.md#boundaries-and-recovery).
-Trial 6 can continue the stopped task without supplying recovered copies.
-Compare against the original draft bytes. There are no v1 reports to revise,
-so a first publication in trial 6 would not demonstrate report version updates.
+## 6. Changed evidence
+
+**Continuation.** The new run had a fresh peer and session. It inherited the
+[shared draft](stage-11-1-autonomous-workspaces.md#boundaries-and-recovery)
+and the previous fact and change summary. The initial tree ID matched the
+stopped parent. The operator supplied only the frozen update, not the files
+recovered for assessment. A second export and read of the parent after the
+run reproduced all three original files byte for byte.
+
+**Decision and revision.** With one room closed and attendance estimates
+revised, two overlapping groups could only fit in the larger remaining room.
+At least one time had to change. The peer moved one session to start exactly
+15 minutes after the other ended. It changed three rooms in total and kept
+six of seven live times, the maximum possible. The cancelled listing kept
+its original details without blocking a room.
+
+The evaluator compared the two schedules and checked all eight listings
+across the revised CSV, programme and briefing. Session lengths, capacity,
+opening hours and reset intervals passed. The visitor programme explained
+the closure and superseded arrangements. Staff received updated instructions
+for signs, redirection, equipment and admission counts. Neither public file
+exposed internal details. The response privately explained the decisions,
+named the replacement set and told the user to replace, not append, the CSV.
+
+**Delivery.** All three files changed, but again there were no `publish`
+requests. The verification report was not a file publication. The operator
+recovered the revised drafts from a different tree, kept the two generations
+separate and verified the public and internal bundles after extraction. This
+demonstrates live draft continuation, **not** versioned report revision. The
+latter was exercised only in the [offline controls](stage-11-3-preflight.md#offline-checks)
+during this stage.
+
+**Team and tools.** One peer recovered from a rejected board query. Its
+single Python command checked the final shared tree and enumerated room
+assignments to rule out keeping all previous times. No recruitment, waits,
+wakes, retirements, questions, steering, missing tools or contention were
+observed.
 
 ## Run conditions
 
-Trials 1–5 used SMAT `f4d7bb6`, `c6c9cc4`, `1289cd3`, `e03ecbf` and
-`2b0c9e2` respectively (documentation changes only). All used the [pinned images](stage-11-2-preflight.md#repeat-the-offline-capacity-check),
+Trials 1–6 used SMAT `f4d7bb6`, `c6c9cc4`, `1289cd3`, `e03ecbf`, `2b0c9e2`
+and `34679ca` respectively (documentation changes only). All used the
+[pinned images](stage-11-2-preflight.md#repeat-the-offline-capacity-check),
 Copilot CLI 1.0.129 and `gpt-6.2-sol` at high effort. One starter, ceilings of
 six concurrent and twelve cumulative peers, 1,800 seconds. App: 4 CPUs, 4 GiB,
 512 PID/thread slots. Read-only directory, shared draft edits, isolated
@@ -205,8 +237,41 @@ Only trial 3 allowed public HTTPS document lookup.
 | 3 | 361.419 | 3 / 3 | 2 / 0 | 4 / 4 | 787.9 / 169 |
 | 4 | 113.634 | 1 / 1 | 0 / 0 | 3 / 3 | 408.1 / 63 |
 | 5 | 73.100 | 1 / 1 | 0 / 0 | 1 / 2 | 396.8 / 62 |
+| 6 | 63.054 | 1 / 1 | 0 / 0 | 1 / 1 | 396.8 / 65 |
 
-App peaks include startup and access checks. No failed launches, app CPU
-throttling, OOM events or PID denials were recorded. Live database and job
-peaks, provider throttling, usage and cost are unknown. Live continuation
-has not yet been tested in this stage.
+App peaks include startup and access checks. Trial 6 reused the trial 5 app,
+so its row shows cumulative peaks across both runs. No failed launches, app
+CPU throttling, OOM events or PID denials were recorded. Live database and job
+peaks, provider throttling, usage and cost are unknown.
+
+## Stage exit and packaging implications
+
+- **Analysis and teamwork.** The local evidence, reconciliation and opening
+  hours tasks met their briefs. The public research team calculated costs
+  correctly but missed restrictions that changed the practical advice. This
+  was the only run with recruitment. The other five peers worked alone. No
+  evidence here warrants changing recruitment guidance or capacity defaults.
+- **What users can do.** With the application, database and provider set up,
+  users can bring a small directory instead of a repository. Peers can read
+  inputs and publish local reports without shell or public lookup access.
+  The live results above used additional grants, not just the defaults.
+- **What needs preparation.** Draft changes require edit access. Running
+  commands requires a pinned runner and host broker. Public lookup needs a
+  separate grant and is not a browser or internet-connected shell. Retain
+  both the task home and database for continuation. No trial required a new
+  executable or package installation; task-local acquisition remains untested.
+- **Delivery is the first follow-up.** Four runs published five files; two
+  left six file revisions only in drafts. Even published files required
+  operator access for retrieval. A user needs to see whether each file is a
+  draft or a publication, which run it comes from and how to retrieve it.
+  Test selective export of an exact revision, preserving relative links and
+  handling filename collisions. Do not automatically expose a whole draft:
+  the venue tree also contained private inputs and staff instructions.
+- **Research is a separate limitation.** Evaluate access to larger public
+  documents and clearer rejection reasons against the fleet case. Check
+  eligibility as well as arithmetic. These results do not justify enabling
+  network access for command jobs or expanding the default runner image.
+
+Proceed to [Stage 12 packaging](plan.md#stage-12--package-install-and-operate-the-application)
+with those boundaries explicit. Do not present a completed run or successful
+command as proof that the user received the requested files.

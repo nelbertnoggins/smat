@@ -1,7 +1,7 @@
 # Stage 11.3 — General-purpose autonomous tasks
 
 **[Offline preflight](stage-11-3-preflight.md) complete · Evaluation before [Stage 12 packaging](plan.md#stage-12--package-install-and-operate-the-application).**
-[Live trials are in progress](general-task-trial-results.md). This stage changes
+[All six live trials assessed](general-task-trial-results.md). This stage changes
 neither the runner nor its permissions.
 
 Can a user bring a question, a folder of evidence or a dataset and leave with a
