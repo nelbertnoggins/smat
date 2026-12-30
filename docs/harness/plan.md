@@ -1,9 +1,7 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.2 software investigation and handoff complete](software-investigation-trial-results.md).
-Next:
-[Stage 11.3 general-purpose tasks](stage-11-3-general-purpose-tasks.md),
-then [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
+**Status: [Stage 11.3 general-purpose trials complete](general-task-trial-results.md).
+Next: [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -360,8 +358,9 @@ an independently verified implementation without unplanned direction.
 
 ## Stage 11.3 — General-purpose autonomous tasks
 
-**Prepared:** [Fixtures and offline checks](stage-11-3-preflight.md) passed.
-Live runs require approval. See [trial briefs, shared conditions and scoring](stage-11-3-general-purpose-tasks.md).
+**Complete:** [Live results](general-task-trial-results.md) · [Fixtures and offline checks](stage-11-3-preflight.md).
+Three trials met their briefs. One missed commercial restrictions and two
+left correct files unpublished. See [trial briefs, shared conditions and scoring](stage-11-3-general-purpose-tasks.md).
 Evaluate non-software work without a repository: evidence review, data analysis,
 public research, a multidisciplinary decision, delivery in multiple formats and
 revision after new evidence. Peers may use code and choose whether to recruit.

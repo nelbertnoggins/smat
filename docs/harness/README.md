@@ -26,8 +26,10 @@ In [Stage 11.2](stage-11-2-software-investigation.md), a fresh team implemented
 and verified one user-approved part of a reviewed design. See the
 [offline preflight](stage-11-2-preflight.md) and [five live results](software-investigation-trial-results.md).
 [Stage 11.3](stage-11-3-general-purpose-tasks.md)
-evaluates non-software research, analysis and deliverables without a repository.
-See the [fixture and offline delivery checks](stage-11-3-preflight.md).
+tested non-software research, analysis and document delivery without a repository.
+A fresh peer revised three inherited drafts, but neither venue run published them.
+See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
+[live results](general-task-trial-results.md).
 
 ## Use the launcher
 
