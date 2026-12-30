@@ -1,7 +1,8 @@
 # Implementation plan: one SMAT application container
 
 **Status: [Stage 11.1 complete](stage-11-1-autonomous-workspaces.md#live-exit-trial).
-In preparation: [Stage 11.2 software investigation](stage-11-2-software-investigation.md),
+In progress: [Stage 11.2 software investigation](software-investigation-trial-results.md).
+Next:
 [Stage 11.3 general-purpose tasks](stage-11-3-general-purpose-tasks.md),
 then [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
@@ -342,7 +343,8 @@ for any paid inference.
 
 **[Fixture and offline capacity checks complete](stage-11-2-preflight.md).**
 [Five live experiments](stage-11-2-software-investigation.md#five-experiments)
-await approval. Tested trial limits: one starter, six concurrent, twelve cumulative and
+are underway. See [results to date](software-investigation-trial-results.md).
+Tested trial limits: one starter, six concurrent, twelve cumulative and
 1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
 automatically or treat team size as a success criterion.
 

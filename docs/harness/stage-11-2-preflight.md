@@ -7,8 +7,9 @@ for the proposed trials. The observed six-peer peak exceeded the default 256
 PID limit. Raising engine memory alone would not address that limit.
 
 This is an offline capacity decision, not an autonomous team result or
-permission to spend. No live experiments have started. Provider concurrency,
-throttling, model choices, spend and quality remain unmeasured. Use the
+permission to spend. See the
+[separate live results](software-investigation-trial-results.md). Provider concurrency,
+throttling, model choices, spend and quality were not measured offline. Use the
 [trial conditions](stage-11-3-general-purpose-tasks.md#trial-conditions) and
 obtain approval before sending data to a model or enabling public lookup.
 
