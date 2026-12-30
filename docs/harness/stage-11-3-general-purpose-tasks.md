@@ -1,8 +1,7 @@
 # Stage 11.3 — General-purpose autonomous tasks
 
-**Proposal · Evaluation before [Stage 12 packaging](plan.md#stage-12--package-install-and-operate-the-application).**
-No trials in this proposal have run. This stage changes neither the runner nor
-its permissions.
+**[Offline preflight](stage-11-3-preflight.md) complete · Evaluation before [Stage 12 packaging](plan.md#stage-12--package-install-and-operate-the-application).**
+No live trials have run. This stage changes neither the runner nor its permissions.
 
 Can a user bring a question, a folder of evidence or a dataset and leave with a
 useful, verifiable deliverable, **without setting up a repository, managing a
@@ -43,7 +42,7 @@ specify their own task boundaries, inputs and lookup grants.
   says it produced. Record any special export steps or missing files.
 - Pin the model, effort, app and runner. For comparison with Stage 11.1, propose
   `gpt-6.2-sol` at high effort. Use the [Stage 11.2 capacity preflight and records](stage-11-2-software-investigation.md#preparation-for-both-stages):
-  provisionally one starter, at most six concurrent and twelve cumulative peers,
+  one starter, at most six concurrent and twelve cumulative peers,
   1,800 seconds per run. No recruitment quota. Require explicit approval for
   live spend and data sharing before launch. Time limits are not a cost cap.
 - Use shared drafts, isolated execution and no remote publication. Permit

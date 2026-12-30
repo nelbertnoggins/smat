@@ -360,7 +360,8 @@ an independently verified implementation without unplanned direction.
 
 ## Stage 11.3 — General-purpose autonomous tasks
 
-**Proposed:** [Trial briefs, shared conditions and scoring](stage-11-3-general-purpose-tasks.md).
+**Prepared:** [Fixtures and offline checks](stage-11-3-preflight.md) passed.
+Live runs require approval. See [trial briefs, shared conditions and scoring](stage-11-3-general-purpose-tasks.md).
 Evaluate non-software work without a repository: evidence review, data analysis,
 public research, a multidisciplinary decision, delivery in multiple formats and
 revision after new evidence. Peers may use code and choose whether to recruit.
