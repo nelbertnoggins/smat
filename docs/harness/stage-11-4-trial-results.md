@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous tooling trials
 
-**Three trials complete.** [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#three-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
+**Three trials complete; web trial pending.** [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#four-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
 
 ## 1. Harbor v2
 

@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
+**Status: [Stage 11.4 reopened for a web application](stage-11-4-autonomous-task-environments.md#four-live-trials).
 Next: [Stage 11.5 public resources and research](#stage-115--public-resources-and-research).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
@@ -397,7 +397,7 @@ filters](stage-11-launcher-skill.md#limit-peer-destinations), not connected shel
 Test whether native resolvers can obtain non-core libraries without maintaining
 one resolver per ecosystem. Record root-only OS dependencies separately.
 
-**Evaluation complete.** [Three unassisted outcomes](stage-11-4-trial-results.md#exit-decision):
+**Web trial pending.** [Three unassisted outcomes](stage-11-4-trial-results.md#exit-decision):
 
 - Harbor rendered with MkDocs and shared an installation between peers.
   Completion batching and confirmed reads now avoid redundant turns.

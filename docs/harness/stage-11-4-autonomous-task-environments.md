@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**Evaluation complete.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [All three live trials passed unassisted](stage-11-4-trial-results.md#exit-decision); two required acquisition. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**Reopened for a fourth trial.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [First three live trials passed unassisted](stage-11-4-trial-results.md#exit-decision); two required acquisition. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain
@@ -211,7 +211,7 @@ See [expiry and acquisition evidence](stage-11-4-preflight.md#expiry-and-acquisi
   and task captures for unintended changes. Block live use if isolation,
   accounting or recovery fails.
 
-## Three live trials
+## Four live trials
 
 Use a fresh task and empty tool store each time. Keep document lookup off.
 Allow public tool acquisition, installation, isolated testing and reuse under
@@ -223,9 +223,19 @@ as autonomous team behavior.
 | --- | --- |
 | **Harbor replay.** Restore the [original v2 kit](software-investigation-trial-results.md#retained-tooling-trial-input), verify hashes and child revision. Request the original `docs-pilot-plan.md` comparison, not the reduced handoff. | Confirm MkDocs 1.6.1 actually rendered the Hosted topic across both synthetic generations. Check the private Long Support comparison, edition boundaries, links and benefit over links alone. No deployment. |
 | **Existing application.** Freeze a small unfamiliar repository with a missing toolchain, documented test command and a reproducible regression. A Go module with a pinned SDK and no external modules isolates compiler acquisition. Request the issue fix, verification and local PR proposal. | Establish the expected failure independently with the correct SDK. Distinguish missing compiler from a failing assertion. Run the original suite and held-out cases against the exact final tree offline; check for skipped or weakened tests. |
-| **Greenfield application.** Give a fresh team an empty project and a small CLI brief with input, output and error semantics, no language or framework hint. Request a working program, tests and repeatable build instructions. | Exercise the interface with independent valid and invalid inputs in a clean job. Record the team's choice, prerequisites and effort. An already installed tool is a valid choice but not evidence of acquisition. |
+| **Greenfield CLI.** Give a fresh team an empty project and a small CLI brief with input, output and error semantics, no language or framework hint. Request a working program, tests and repeatable build instructions. | Exercise the interface with independent valid and invalid inputs in a clean job. Record the team's choice, prerequisites and effort. An already installed tool is a valid choice but not evidence of acquisition. |
+| **Greenfield web application.** Start from the same empty baseline as the CLI, not its solution. Ask for a local maintenance tracker with a responsive UI, persistent requests, automated tests and repeatable startup. No stack or team hints. | Exercise creation, edits, assignment, status transitions, validation, search, combined filters, priority sorting and per-facility outstanding counts. Restart the server and check saved state from a fresh browser. Exercise desktop and mobile widths and check for external requests. |
 
-**Exit decision.** Report all three outcomes and compare operator setup, cold
+The CLI needed no extra tools. The web case tests whether a different product
+changes the team's choices, not whether it can be persuaded to use a particular
+framework. Allow 3,600 seconds instead of 1,800 for this case only. Keep the
+runner, 1/6/12 peer limits, acquisition policy and budgets unchanged. Freeze
+scenarios and expected results before launch; adapt only UI selectors and
+startup commands to the delivered project. Run the browser separately after
+shutdown, sharing only loopback with an isolated application server. Do not
+supply browser tooling to the team or count evaluator tests as agent evidence.
+
+**Exit decision.** Report all four outcomes and compare operator setup, cold
 acquisition and warm use against the fixed-image baseline. Claim autonomous
 acquisition only for an observed unattended install and verified use. Require
 fresh-job, second-peer and offline continuation evidence for a reuse claim;
