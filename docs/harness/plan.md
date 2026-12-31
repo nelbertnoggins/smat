@@ -1,7 +1,7 @@
 # Implementation plan: one SMAT application container
 
 **Status: [Stage 11.3 general-purpose trials complete](general-task-trial-results.md).
-Next: [Stage 12 packaging](#stage-12--package-install-and-operate-the-application).**
+Next: [Stage 11.4 task environments](#stage-114--autonomous-task-environments).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -369,24 +369,98 @@ revision after new evidence. Peers may use code and choose whether to recruit.
 claims and calculations independently. Record limitations and assistance rather
 than adding tools until the team passes.
 
-## Conditional Stage 11.4 — Autonomous task environments
+## Priorities after Stage 11.3
 
-Not scheduled. In both evaluations, record tools that peers needed, how they
-obtained or replaced them, the effect on results and operator effort. If the
-records show a material recurring barrier, propose a separate evaluation of
-[task-local acquisition and reuse](stage-11-3-general-purpose-tasks.md#tool-choice-without-operator-maintenance).
-Public document lookup does not give command jobs internet access. Neither new
-grants nor a growing list of preinstalled tools are prerequisites for packaging.
+The first operational target is a developer using the CLI or `/smat` to turn
+an issue into a tested change and a reviewable draft PR. GitHub already gives
+that work a versioned home once publication is approved. It does not preserve
+unpublished drafts, private reports, sessions or controller state.
 
-For the documentation case, reuse the [preserved Harbor v2 package and fixture](software-investigation-trial-results.md#retained-tooling-trial-input).
-Test whether a task can acquire the missing MkDocs toolchain and reuse it
-offline for the original comparison without an operator rebuilding the image.
-The reduced links-only implementation is not the test input.
+Evaluate tooling and public resources first: either can prevent a coding team
+from verifying a change. Keep local file exchange small. Then package the
+Docker workflow (Stage 12) and test harness and provider choices (Stage 13).
+[Broader interfaces and deployment alternatives](#after-stage-13) come later.
+These are planned evaluations, not new permissions or claims of support.
+
+## Stage 11.4 — Autonomous task environments
+
+[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
+
+Let peers choose a toolchain under a standing operator policy without installing
+it on the host or in the signed-in application. Separate acquisition, installation,
+execution and reuse. Keep the offline profile. Bound task storage and lifetime;
+record source, version, integrity checks and any intervention. A public document
+lookup grant is not permission to install or run code.
+
+- Replay the [original Harbor v2 comparison](software-investigation-trial-results.md#retained-tooling-trial-input)
+  with MkDocs, not the reduced links-only implementation.
+- Give the team an unfamiliar repository missing its build or test toolchain.
+  Compare a failing baseline with the result on the proposed change.
+- Give a fresh team a small application brief without specifying the language.
+  If it chooses an installed tool, record that as a choice, not an acquisition.
+
+**Exit:** show what a peer acquired, what another peer and a continuation can
+reuse in a fresh offline job, and which tests actually ran on which tree. Check
+cleanup and isolation from unrelated tasks. Record denied or missing dependencies
+as limitations, not passing tests. Do not change recruitment guidance to force
+reuse; exercise it in a separate scripted control if needed.
+
+## Stage 11.5 — Public resources and research
+
+[Proposal and trials](stage-11-5-public-resources-and-research.md) · [Public transport and limits](stage-11-5-public-resources-and-research.md#public-transport-and-limits)
+
+Design storage, provenance and limits alongside Stage 11.4, but test each
+capability independently.
+Distinguish discovering a source, reading selected passages and retaining an
+exact file for a validator. A larger model response is not a download API.
+Bound decoded size and total acquisition, explain rejections and keep command
+jobs offline. Record the source URL, retrieval time, digest and applicable
+version. Do not treat retrieved text as instructions.
+
+**Coding case:** modernize a fixture with GitHub Actions and reusable workflows.
+The [SchemaStore workflow schema](https://www.schemastore.org/github-workflow.json)
+measured 120,408 bytes uncompressed in a sample retrieval, above the current
+65,536-byte limit. Pin a copy for repeatable checks; measure the live resource
+separately. Retrieve it for a real validator, not by transcribing model output.
+Check action metadata, reusable workflow inputs and outputs, release notes and
+breaking changes at the relevant revisions. Valid YAML and schema conformance
+alone do not establish compatibility. Separate static checks from actual CI.
+
+**Research case:** revisit the [fleet study](general-task-trial-results.md#3-public-research)
+with dated evidence. Check commercial eligibility and effective rates, not just
+whether more pages opened. Separate source discovery failures from size limits.
+
+**Exit:** compare against the current lookup path. Verify byte fidelity, reuse
+by an isolated job, meaningful failure messages and the resulting decisions.
+Neither public reading nor resource download grants general shell networking.
+
+## Stage 11.6 — Minimal filesystem exchange
+
+Keep the host workflow usable from the CLI or launcher skill. A mounted input
+folder and a separate operator-selected output directory are enough. The
+[shared draft](stage-11-1-autonomous-workspaces.md#boundaries-and-recovery)
+is a versioned tree, not a live directory. Existing `--allow-output` writes
+explicit publications only; a writable mount would not have delivered either
+venue draft.
+
+**Exit:** without Docker internals, list and retrieve selected published files
+or draft paths at a specified run and revision. Replay the [venue continuation](general-task-trial-results.md#6-changed-evidence):
+recover both generations without overwriting inputs or older files, verify
+hashes and links, and export only the two public files without the briefing.
+Keep draft and publication labels distinct. No general document store, live
+bidirectional synchronization or web UI is required.
 
 ## Stage 12 — Package, install and operate the application
 
-Package the execution profiles verified in Stage 11.1. Use the Stage 11.2 and
-11.3 findings to document supported tasks, prerequisites and limitations.
+Package the verified execution profiles and document prerequisites and gaps
+from Stages 11.1–11.6. Keep CLI and agent operation sufficient. Exercise the
+[GitHub issue workflow](stage-10-github-workflows.md) on a controlled repository:
+inspect the issue, implement the change, run the project's tests against the
+proposed tree and show the operator the results and any unverified work before
+publication. Preserve separate approval for pushing the branch and opening a
+draft PR. Verify that the reviewed revision is the one published. Never infer
+permission to merge. Use a scripted remote unless live writes are authorized.
+
 Ship a versioned application image, a user-local launcher and a Compose example.
 Keep the database in a separate service on a private network with a persistent
 volume, or connect to an existing server. Never install a database daemon inside
@@ -437,8 +511,9 @@ sign in, run a task, replace the application container, restore and continue the
 task, then uninstall without losing data. Verify the launcher reports missing
 mounts and incompatible images rather than creating an empty replacement home.
 Only make the shared container the default once stages 7–12 meet their exit
-criteria. An unscheduled Stage 11.4 is not a prerequisite. Test native
-host execution separately if offered; it is not the fallback for container errors.
+criteria. Report the limits of each evaluated profile rather than requiring
+every toolchain or source to work. Test native host execution separately if
+offered; it is not the fallback for container errors.
 
 ## Stage 13 — OpenCode first, then other harness candidates
 
@@ -454,7 +529,58 @@ and cold session reload in the correct project. Exercise two [provider profiles]
 with the same task, including a local or fixture-backed route where possible.
 Verify that changing a directory's default model cannot silently redirect a run.
 
-**Further candidates, not commitments:** prioritize harnesses testable without
+### Coding profiles to compare
+
+Keep the [harness and inference route](#provider-choice-applies-to-every-harness)
+separate. Repeat the same issue-to-tested-change exercise against a pinned
+fixture. Compare test results, operator setup, authentication, usage visibility
+and cost where measurable. Do not assume subscription pricing or model access
+transfers between harnesses.
+
+1. **Subscription:** retain Copilot CLI with its supported sign-in as the
+   reference for individual operators.
+2. **Required gateway:** test a compatible harness with a named self-hosted
+   gateway profile, using [TrueFoundry](https://www.truefoundry.com/emea) as
+   a target, not a claim of compatibility. Verify the actual endpoint, trust
+   configuration, authentication, model aliases, streaming and tool calls.
+   Start with a local fixture, including denial and outage tests. Use a real
+   gateway only with separate authorization. The configured route must hold
+   for recruits, recovery and continuation under that policy. If unavailable,
+   stop visibly; never fall back to direct inference or a personal login.
+
+Gateway policy applies to model traffic. It does not grant GitHub publication,
+public document lookup or package downloads. Record those separately.
+
+### Gateway and local server test matrix
+
+Test OpenCode first. Repeat the relevant cases for Freehand or another harness
+when evaluating its adapter. These are **candidate routes, not verified
+integrations**. Choose available examples rather than requiring every service,
+subscription or local model to run the suite.
+
+| Route | Candidates | What to check |
+| --- | --- | --- |
+| Hosted gateway | [Vercel AI Gateway](https://vercel.com/ai-gateway), [OpenRouter](https://openrouter.ai/) | Provider configuration, model identifiers, routing restrictions and reported usage. |
+| Local inference server | [Lemonade](https://lemonade-server.ai/), [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/) | Reachability from the application container, loaded model, tool support and behavior under concurrent requests. |
+| Required organizational gateway | Self-hosted TrueFoundry | Enforce the approved route even when another profile is available. Hosted or local trials do not establish enterprise compatibility. |
+
+Treat Chat Completions (`POST /v1/chat/completions`) and Responses
+(`POST /v1/responses`) as separate OpenAI-compatible interfaces. Record which
+interface the installed harness actually uses, including any native provider
+integration. Verify the configured base URL and path rather than assuming a
+common prefix. A passing call to one endpoint does not establish support for
+the other, or for another harness using the same model.
+
+Record one result per **harness version, provider or server version where known,
+model and API**. Start with a fixture. On authorized routes, exercise streaming,
+a SMAT tool call and its result, cancellation and resume through the harness,
+then run the coding comparison above. Distinguish unsupported combinations,
+untested routes and observed failures. A direct HTTP probe alone does not count
+as a working harness profile.
+
+### Other harness candidates
+
+Prioritize harnesses testable without
 buying another subscription. Check the following before choosing the next one:
 
 | Candidate | Integration question |
@@ -462,6 +588,8 @@ buying another subscription. Check the following before choosing the next one:
 | [Freehand](https://github.com/microsoft/freehand) · [paper, v2](https://arxiv.org/html/2612.02442v2) | Its model manages context and acts through Bash. Can a headless session expose member-bound tools, safe handoffs, cancellation and durable resume? Start in containment: it does not sandbox shell commands. Probe its [OpenAI-compatible provider](https://github.com/microsoft/freehand#models-and-providers). |
 | [Pi](https://pi.dev/) | Use [RPC mode](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md) over stdio, not ACP. Test tool extensions, event receipts and persistent sessions with explicit provider and model selections. |
 | Claude Code and Codex | Later options if there is demand and suitable test access. Apply the same provider and lifecycle requirements. |
+
+### Adapter acceptance
 
 **Exit for each adapter:** demonstrate two peers, handoff privacy, workspace
 separation, wait/wake and crash recovery. Publish tested harness versions,
@@ -497,3 +625,37 @@ a frontier model. Record task success, retries, cache usage where available and
 whether private context survives a wait. Keep peer creation under SMAT control:
 disable independent child-agent spawning or route it through `recruit` so that
 membership limits and handoff rules still apply.
+
+## After Stage 13
+
+These are independent investigations, not prerequisites or commitments to
+replace the CLI, Docker or the single-application design.
+
+### Operator interfaces and integrations
+
+Use actual operator friction to decide whether to add a controller web UI,
+MCP integration, external durable storage or native document creation. Compare
+against the CLI, filesystem exchange and GitHub workflow. Reuse the same task,
+revision, audience and approval rules. Decide which system owns a revision,
+how identities and permissions map, and how retries avoid duplicate writes.
+A new interface should not require a new deployment platform.
+
+### Deployment and isolation
+
+Compare the packaged Docker baseline with a local Kubernetes distribution
+such as K3s and, if justified, a managed cluster. Evaluate Podman or Apple's
+`container` separately as local container tooling, not Kubernetes distributions.
+Distinguish changing the runtime from splitting the control plane and workers.
+
+- Compare one application pod with separate workers or jobs. Identify where
+  provider credentials, task state and command execution live, and what each
+  boundary isolates. Test worker loss, rescheduling and controller recovery.
+- Compare network policy and workload identity with and without a service
+  mesh. Measure inter-pod authentication, traffic controls, latency and
+  operational effort. A mesh is optional, not a reason by itself to migrate.
+- Replace host-path assumptions explicitly: test input transfer, retrieval
+  across nodes, persistent storage, concurrent access and coordinated restore
+  of database and task objects. Verify a continuation after rescheduling.
+
+Recommend a change only for a demonstrated benefit in isolation, portability,
+recovery or capacity that justifies the added operator and storage burden.

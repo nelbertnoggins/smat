@@ -8,8 +8,9 @@
 | Assess autonomous teamwork or run a live issue trial | [Nine live trial results](harness/live-trial-results.md) · [Trial runbook](harness/live-testing.md) |
 | Evaluate software research, design and implementation handoff | [Stage 11.2 trials](harness/stage-11-2-software-investigation.md) · [Results](harness/software-investigation-trial-results.md) |
 | Evaluate non-software research, data and document tasks | [Stage 11.3 trials](harness/stage-11-3-general-purpose-tasks.md) · [Offline preflight](harness/stage-11-3-preflight.md) · [Results](harness/general-task-trial-results.md) |
+| Review proposed tooling and public resource access | [Stage 11.4 task environments](harness/stage-11-4-autonomous-task-environments.md) · [Stage 11.5 public resources and research](harness/stage-11-5-public-resources-and-research.md) |
 | Test the disposable application container | [Stage 7 results and limits](harness/stage-7-container-probe.md) · [Run the probe](../probes/harness/README.md) |
-| Review milestones, trade-offs and acceptance checks for the shared application container | [Harness plan, stages 7–13](harness/plan.md) |
+| Review milestones, trade-offs and acceptance checks for the shared application container | [Harness plan](harness/plan.md) · [Coding priorities](harness/plan.md#priorities-after-stage-113) · [After Stage 13](harness/plan.md#after-stage-13) |
 | Compare planned harness and model provider choices | [Provider profiles](harness/plan.md#provider-choice-applies-to-every-harness) · [OpenCode and other candidates](harness/plan.md#stage-13--opencode-first-then-other-harness-candidates) |
 | Assess replacing MySQL | [PostgreSQL port and acceptance checks](harness/plan.md#postgresql-as-a-replacement-for-mysql) |
 | Run the existing controller, Copilot workers or offline checks | [Isolated investigation and implementation, stages 0–6](isolated/README.md) |

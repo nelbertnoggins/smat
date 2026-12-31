@@ -31,6 +31,10 @@ A fresh peer revised three inherited drafts, but neither venue run published the
 See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
 [live results](general-task-trial-results.md).
 
+Next proposals: [task-local tools and offline reuse](stage-11-4-autonomous-task-environments.md)
+and [public resources and research](stage-11-5-public-resources-and-research.md).
+Neither changes the permissions available today.
+
 ## Use the launcher
 
 Follow the [Stage 11 setup and offline walkthrough](stage-11-launcher-skill.md)
@@ -139,7 +143,9 @@ every harness. Support subscription, API-key and custom or local endpoints
 where the harness allows them. Show the effective route before use; never
 silently switch accounts or incur charges on a fallback provider. OpenCode is
 the [first additional adapter](plan.md#stage-13--opencode-first-then-other-harness-candidates),
-followed by investigation of Freehand and Pi.
+followed by investigation of Freehand and Pi. See the planned
+[gateway and local server tests](plan.md#gateway-and-local-server-test-matrix)
+for harness-specific Chat Completions and Responses API checks.
 
 ## Workspace and GitHub workflows
 
