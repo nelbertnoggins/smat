@@ -1,7 +1,7 @@
 # Implementation plan: one SMAT application container
 
 **Status: [Stage 11.3 general-purpose trials complete](general-task-trial-results.md).
-Next: [Stage 11.4 task environments](#stage-114--autonomous-task-environments).**
+In progress: [Stage 11.4 task environments](#stage-114--autonomous-task-environments).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -384,7 +384,7 @@ These are planned evaluations, not new permissions or claims of support.
 
 ## Stage 11.4 — Autonomous task environments
 
-[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
+[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Offline control](stage-11-4-preflight.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
 
 Let peers choose a toolchain under a standing operator policy without installing
 it on the host or in the signed-in application. Separate acquisition, installation,

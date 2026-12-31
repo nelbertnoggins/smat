@@ -157,6 +157,9 @@ limitations. Completion of a study does not enable a profile by default.
 
 ## Stage 11.4 offline preflight
 
+[First checkpoint: offline installation and reuse](stage-11-4-preflight.md).
+The remaining peer, policy and acquisition controls are still required.
+
 - Reproduce the missing tool in the unchanged runner. Use a local response
   fixture behind a test transport, known distributions and a held-out digest
   manifest. Prove a real install and invocation, not just a recorded fetch.
