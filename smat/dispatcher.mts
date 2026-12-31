@@ -20,16 +20,16 @@ if (local) process.stdin.on('end', () => { closing = true; child.stdin.end(); })
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 let id = 0;
 let answer = '';
-// Retain only the quoted notice, never the rest of a tool response. A DM
+// Retain only notice evidence, never command output. A notice
 // remains queued unless Copilot completes the tool and reaches a confirmed turn or wait boundary.
 const notices = new Map<string, object>();
 function collectNotice(update: any) {
   if (update?.sessionUpdate !== 'tool_call_update' || update.status !== 'completed' ||
       typeof update.rawOutput?.content !== 'string') return;
   try {
-    const { request_id, private_notice } = JSON.parse(update.rawOutput.content);
-    if (typeof request_id === 'string' && private_notice?.event_id) {
-      notices.set(request_id, { request_id, private_notice });
+    const { request_id, private_notice, job_read } = JSON.parse(update.rawOutput.content);
+    if (typeof request_id === 'string' && (private_notice?.event_id || job_read?.job)) {
+      notices.set(request_id, { request_id, private_notice, job_read });
     }
   } catch { /* Truncated or non-JSON tool output: leave it in the inbox. */ }
 }

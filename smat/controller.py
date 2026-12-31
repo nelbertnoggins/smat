@@ -482,6 +482,8 @@ class Controller:
                                 )
                 except OriginDenied as exc:
                     reply = board.error("ORIGIN_DENIED", str(exc))
+                    if name == "acquire":
+                        reply["_denied_host"] = exc.host
                 except (OSError, ValueError, subprocess.SubprocessError):
                     reply = board.error(
                         "INVALID_REQUEST",
@@ -583,12 +585,20 @@ class Controller:
                         waits.due(cur, run, now)
                     reply = peers.tool(cur, row, member, name, args)
                 if name in MUTATIONS:
+                    # Private acquisition audit, not part of the peer receipt,
+                    # replay, shared workbench or export. Never record a path.
+                    denied = reply.pop("_denied_host", None)
                     reply["request_id"] = request_id
                     cur.execute(
                         """INSERT INTO receipts(run_id,member_id,request_id,operation,args_hash,response)
                                    VALUES (%s,%s,%s,%s,%s,%s)""",
                         (*key, name, signature, json.dumps(reply)),
                     )
+                    if denied:
+                        cur.execute(
+                            "INSERT INTO denied_origins(run_id,member_id,request_id,hostname) VALUES (%s,%s,%s,%s)",
+                            (*key, denied),
+                        )
                 if name in ("post", "edit", "search") and "result" in reply:
                     peers.approve_board(cur, run, member, name, args, reply["result"])
                 if direct.is_process(row["runtime"]) and "result" in reply:

@@ -244,6 +244,10 @@ streaming path. These are fixed preflight ceilings, not new settings:
   Set `max_bytes` to the known distribution size; the default is 9 MiB.
   JSON is capped at 512 KiB per request and 9 MiB per inspection. Each accepted
   request reserves its maximum against 256 MiB/run, even on failure or cache hit.
+  The transfer deadline is 120 s for binaries and 15 s for JSON. The connection
+  limit is 10 s; sustained speed below 1 KiB/s for 15 s aborts a transfer.
+  A policy refusal records the normalized hostname in the operator database
+  (`denied_origins`), not the path, peer reply or export. Treat it as private.
 - **Storage:** 512 MiB of task objects including partial writes. Each installed
   environment may contain 320 MiB in 32,768 ordinary files. The serialized
   environment counts against storage, not a second download reservation.
@@ -251,7 +255,14 @@ streaming path. These are fixed preflight ceilings, not new settings:
   768 MiB of scratch within 1 GiB RAM. Other jobs retain 192/512 MiB. Allow
   about 1 GiB of additional private temporary space on the **broker host**
   for two simultaneous transfers. Jobs share the two active slots and 128
-  total jobs per run with ordinary commands.
+  total jobs per run with ordinary commands. `BUSY` means wait for a slot
+  and make a new request; `LIMIT` is not a transient slot refusal.
+
+A completion notification can summarize up to 16 consecutive results for
+one peer, including nonzero exits. Read `job` by ID for full details. A
+confirmed terminal read removes only that peer’s pending, unclaimed notice.
+Listing jobs, polling active jobs and losing a tool response do not consume it.
+Claimed batches remain stable on recovery. Receipts remain available.
 
 No root installs, general networked `pip`,
 private registry credentials or automatic package discovery. Rebuild the

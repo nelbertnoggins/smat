@@ -341,6 +341,88 @@ class Workbench(test_tasks.Fixture):
             self.assertFalse(tooling.receipts(cur, self.task, old["run_id"]))
         self.assertEqual(tooling.reconcile(self.task)["removed_objects"], 1)
 
+    def test_grouped_jobs_confirm_only_terminal_reads_and_freeze_on_claim(self):
+        a, b = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)), 2)
+        req = {"url": "https://pypi.org/example", "metadata": True}
+        self.result(b, "send", member_id=a.member, text="start")
+        turn = self.c.claim(a)
+        with patch("smat.jobs.start"):
+            first, second = [self.result(a, "acquire", **req)["job"] for _ in range(2)]
+            busy = self.call(a, "acquire", req)["error"]
+            self.assertEqual(busy["code"], "BUSY")
+            self.assertTrue(busy["retryable"])
+            pending = self.call(a, "job", {"job": first})
+            self.assertNotIn("job_read", pending)
+        with patch("smat.sources._get", return_value=b"{}"):
+            jobs.run_job(self.task, self.run, first)
+            jobs.run_job(self.task, self.run, second)
+        with patch("smat.sources._get", side_effect=tooling.sources.TransferError("Transfer timed out")):
+            third = self.result(a, "acquire", **req)["job"]
+            self.wait(a, third)
+        read = self.call(a, "job", {"job": first})
+        self.assertNotIn("job_read", self.call(a, "job"))
+        self.assertNotIn("job_read", self.call(b, "job", {"job": second}))
+        other = self.call(a, "job", {"job": second})
+        fake = dict(other, job_read=dict(job=second, epoch=a.epoch + 1))
+        self.c.acknowledge(a, turn, confirmed=[pending, fake, read, read, dict(other, request_id=read["request_id"])])
+        event = self.c.claim(a)
+        self.assertNotIn(first, event.text)
+        self.assertIn(second, event.text)
+        self.assertIn(third, event.text)
+        self.assertIn("transfer_timeout", event.text)
+        self.assertNotIn("pypi.org", event.text)
+        with patch("smat.sources._get", return_value=b"{}"):
+            last = self.result(a, "acquire", **req)["job"]
+            self.wait(a, last)
+        recovered = self.c.claim(a, recover=True)
+        self.assertTrue(recovered.text.endswith(event.text))
+        self.assertEqual(recovered.batch_id, event.batch_id)
+        self.c.acknowledge(a, recovered, confirmed=[self.call(a, "job", {"job": last})])
+        self.assertIsNone(self.c.claim(a))
+        self.assertEqual(self.result(a, "job", job=first)["state"], "finished")
+        self.end()
+
+    def test_job_summary_bounds_order_and_safe_details(self):
+        from smat import notices, peers
+        from smat.db import transaction
+
+        (a,) = self.start(Task.new(self.work, self.home))
+        keys = [uuid4().hex for _ in range(19)]
+        with transaction() as cur:
+            for i, key in enumerate(keys):
+                if i == 18:
+                    peers.enqueue(cur, self.run, a.member, "dm", "between")
+                notices.completed_job(cur, self.run, a.member, {"job_id": key}, "finished",
+                                      {"exit_code": 2, "output": "private"})
+        for group in (keys[:16], keys[16:18], [], keys[18:]):
+            delivery = self.c.claim(a)
+            self.assertEqual(delivery.kind, "job" if group else "dm")
+            self.assertEqual([key for key in keys if key in delivery.text], group)
+            if group:
+                self.assertIn("nonzero_exit", delivery.text)
+                self.assertNotIn("private", delivery.text)
+            self.c.acknowledge(a, delivery)
+        self.assertIsNone(self.c.claim(a))
+        self.end()
+
+    def test_private_denial_audit_only_normalized_hostname(self):
+        from smat.db import transaction
+
+        (a,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
+        req = {"url": "https://Blocked.example.org/private", "metadata": True}
+        key = uuid4().hex
+        with patch("smat.sources._chunks") as transfer:
+            reply = self.call(a, "acquire", req, key)
+            self.assertEqual(reply, self.call(a, "acquire", req, key))
+            self.assertEqual(reply["error"]["code"], "ORIGIN_DENIED")
+            self.assertNotIn("blocked.example.org", str(reply).lower())
+            self.assertNotIn("private", str(reply))
+            transfer.assert_not_called()
+        with transaction() as cur:
+            cur.execute("SELECT hostname FROM denied_origins WHERE run_id=%s", (self.run,))
+            self.assertEqual(list(cur.fetchall()), [{"hostname": "blocked.example.org"}])
+        self.assertNotIn("blocked.example.org", str(self.end()).lower())
+
     def test_acquisition_reports_transport_reason_without_server_text(self):
         (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
         with (

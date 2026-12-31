@@ -194,6 +194,12 @@ class Transfers(unittest.TestCase):
         cmd = self.curl.call_args.args[0]
         self.assertIn("files.pythonhosted.org:443:93.184.216.34", cmd)
         self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "5")
+        self.assertEqual(cmd[cmd.index("--max-time") + 1], "120")
+        self.assertEqual(cmd[cmd.index("--speed-time") + 1], "15")
+        self.assertEqual(self.curl.call_args.args[2], 120)
+        self.curl.return_value = [b"ok\n200\ntext/plain"]
+        sources.web("https://example.org/")
+        self.assertEqual(self.curl.call_args.args[2], 15)
         for body in (b"123456\n200\napplication/zip", b"x\n302\napplication/zip"):
             self.curl.return_value = [body]
             with self.assertRaises(ValueError):

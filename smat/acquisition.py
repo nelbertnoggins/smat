@@ -32,6 +32,10 @@ RESOURCES = frozenset({"www.schemastore.org", "json.schemastore.org"})
 class OriginDenied(ValueError):
     """Policy refusal before name resolution. Don't echo peer input."""
 
+    def __init__(self, host):
+        super().__init__("Destination blocked by operator policy; do not retry")
+        self.host = host
+
 
 def hostname(value: str) -> str:
     if (
@@ -79,7 +83,7 @@ class Origins(BaseModel):
     def require(self, host, recommended):
         hosts = self.permitted(recommended)
         if host in self.deny or (hosts is not None and host not in hosts):
-            raise OriginDenied("Destination blocked by operator policy; do not retry")
+            raise OriginDenied(host)
 
 
 class Acquisition(BaseModel):

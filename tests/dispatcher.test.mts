@@ -27,7 +27,8 @@ lines.on('line', line => {
   } else if (method === 'session/prompt' || method === 'session/load') {
     function emit(request_id, status = 'completed', sessionUpdate = 'tool_call_update') {
       const content = JSON.stringify({ request_id, result: 'not part of a notice',
-        private_notice: { event_id: request_id, text: 'PRIVATE' } });
+        ...(request_id === 'job' ? { job_read: { job: 'id', epoch: 1 } } :
+          { private_notice: { event_id: request_id, text: 'PRIVATE' } }) });
       const update = { sessionUpdate, status, rawOutput: { content } };
       console.log(JSON.stringify({ method: 'session/update', params: { sessionId: 'session', update } }));
     }
@@ -35,7 +36,7 @@ lines.on('line', line => {
     else if (params.prompt[0].text === 'first') {
       emit('failed', 'failed');
       emit('not-tool', 'completed', 'agent_thought_chunk');
-      emit('one'); emit('one'); emit('two');
+      emit('one'); emit('one'); emit('two'); emit('job');
     }
     result.stopReason = 'end_turn';
   } else if (method !== 'session/new') process.exit(1);
@@ -80,9 +81,10 @@ test('send only this prompt’s completed notices and keep private text out of r
     for (const [i, text] of ['first', 'second'].entries()) {
       const batchId = `00000000-0000-0000-0000-00000000000${i}`;
       proc.stdin.write(JSON.stringify({ batchId, text, seq: i + 1 }) + '\n');
-      const notices = (i ? [] : ['one', 'two']).map(request_id => ({
+      const notices: object[] = (i ? [] : ['one', 'two']).map(request_id => ({
         request_id, private_notice: { event_id: request_id, text: 'PRIVATE' },
       }));
+      if (!i) notices.push({ request_id: 'job', job_read: { job: 'id', epoch: 1 } });
       assert.deepEqual(await read(), { batchId, answer: '', notices });
       assert.doesNotMatch(await readFile(join(root, batchId + '.json'), 'utf8'), /PRIVATE/);
     }

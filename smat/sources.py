@@ -67,6 +67,9 @@ def _chunks(url, host, limit, types, *, active=None):
         ):
             raise TransferError("Web destination is not public")
         # curl -q first: no user config. No -L, proxies, cookies, auth or compression.
+        # A pinned SDK may take longer than a small JSON response. Bound
+        # stalls independently, retaining cancellation and a hard deadline.
+        seconds = 120 if b"application/octet-stream" in types else 15
         args = [
             "curl",
             "-q",
@@ -80,8 +83,10 @@ def _chunks(url, host, limit, types, *, active=None):
             "*",
             "--resolve",
             f"{host}:443:{addresses[0]}",
-            "--max-time",
-            "15",
+            "--connect-timeout", "10",
+            "--speed-time", "15",
+            "--speed-limit", "1024",
+            "--max-time", str(seconds),
             "--max-filesize",
             str(limit),
             "--write-out",
@@ -91,7 +96,7 @@ def _chunks(url, host, limit, types, *, active=None):
         ]
         size = 0
         tail = b""
-        for chunk in _curl(args, active):
+        for chunk in _curl(args, active, seconds):
             # Keep only curl's bounded status/type trailer (never object-sized).
             tail += chunk
             if len(tail) > 1024:
@@ -121,7 +126,7 @@ def _chunks(url, host, limit, types, *, active=None):
         raise TransferError("Cannot fetch approved web source") from exc
 
 
-def _curl(args, active):
+def _curl(args, active, seconds=15):
     """Drain stdout incrementally; poll cancellation even on a silent connection."""
     if active and not active():
         raise TimeoutError
@@ -130,7 +135,7 @@ def _curl(args, active):
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     ) as proc, selectors.DefaultSelector() as events:
         try:
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + seconds + 5
             poll = time.monotonic() + 0.25
             events.register(proc.stdout, selectors.EVENT_READ)
             while True:

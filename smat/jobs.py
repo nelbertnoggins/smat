@@ -9,7 +9,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import bench, sources, tooling
+from . import bench, notices, sources, tooling
 from .board import error
 from .db import transaction
 from .runner import host
@@ -91,8 +91,12 @@ def apply(cur, run, member, req, reply):
             (run,),
         )
         counts = cur.fetchone()
-        if counts["n"] >= 128 or (counts["active"] or 0) >= 2:
-            return error("LIMIT", "At most 2 active jobs and 128 total per run")
+        if counts["n"] >= 128:
+            return error("LIMIT", "At most 128 total jobs per run")
+        if (counts["active"] or 0) >= 2:
+            reply = error("BUSY", "Two active jobs; retry after a completion")
+            reply["error"]["retryable"] = True
+            return reply
         cur.execute(
             """INSERT INTO command_jobs(run_id,job_id,owner_id,space,head,tree_id,command,cwd,seconds,capture,state)
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'queued')""",
@@ -276,7 +280,6 @@ def publish(objects, run, job, result):
 
 def finish(run, job, state, result):
     from .controller import lock
-    from .peers import enqueue
 
     key = job["job_id"]
     with transaction() as cur:
@@ -294,13 +297,7 @@ def finish(run, job, state, result):
             (run, job["owner_id"]),
         )
         if recipient := cur.fetchone():
-            enqueue(
-                cur,
-                run,
-                recipient["member_id"],
-                "job",
-                json.dumps({"job": key, "state": state, "read_with": "job"}),
-            )
+            notices.completed_job(cur, run, recipient["member_id"], job, state, result)
         return True
 
 

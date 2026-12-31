@@ -88,13 +88,15 @@ def concurrent(peer, environment, command):
         if not (event := peer.controller.claim(peer.lease)):
             time.sleep(0.05)
             continue
-        key, = [key for key in pending if key in event.text]
+        keys = [key for key in pending if key in event.text]
+        check(event.kind == 'job' and keys, 'Unexpected concurrent event')
         peer.controller.acknowledge(peer.lease, event)
-        pending.remove(key)
-        result = peer.call('job', job=key)
-        check(result['state'] == 'finished' and result['exit_code'] == 0
-              and not result['truncated'], f"Concurrent job failed: {result.get('error')}")
-        results.append(result)
+        for key in keys:
+            pending.remove(key)
+            result = peer.call('job', job=key)
+            check(result['state'] == 'finished' and result['exit_code'] == 0
+                  and not result['truncated'], f"Concurrent job failed: {result.get('error')}")
+            results.append(result)
     print('pair wall seconds', round(time.monotonic() - start, 3))
     return results
 
