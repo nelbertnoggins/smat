@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous tooling trials
 
-**In progress.** [Trial design](stage-11-4-autonomous-task-environments.md#three-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
+**Three trials complete.** [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#three-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
 
 ## 1. Harbor v2
 
@@ -134,7 +134,7 @@ The store was empty, review diff and reports unchanged. Offline continuation
 remains [scripted evidence](stage-11-4-preflight.md#peer-tools-and-broker),
 not another autonomous trial.
 
-## After Harbor
+## Interim decision after Harbor
 
 Keep the mediated downloader and offline jobs for now. The team found and
 used compatible wheels without a SMAT resolver or an operator-maintained
@@ -229,3 +229,88 @@ the before/after evidence and distribution limitation. No remote publication.
 - Baseline and integration bundles restored and Git integrity checked. All
   four verified objects released (294,854,963 bytes), empty store, repeat
   purge zero, unchanged diff and reports.
+
+The archived acquisition jobs display `seconds: 20`. This was a placeholder,
+not the enforced curl deadline or elapsed time. After both trials, `bbed79f`
+changed new receipts to report the transfer deadline. No change to transport,
+policy or historical records. The wheel timing above is the difference
+between admission and the second-resolution receipt, including processing.
+
+## 3. Greenfield — warehouse CLI
+
+**Met, unassisted.** One starter, no recruits, one run, 61.0 s to shutdown
+(`turn_complete`). Empty Git repository `da2f559`, no remote, language-neutral
+brief. The agent checked the base runner and chose Python 3.12.16, GNU Make
+4.4.1 and the system `install` utility to create `./stock` in the checkout.
+No dependency, acquisition attempt, policy refusal or environment needed.
+This tests tool selection, **not** autonomous installation.
+
+- Integration `4ca03d5`, tree `dbae712`: source, Makefile, README, tests
+  and ignore rule. The build copies a script, not a standalone binary.
+  The documented minimum Python version was not independently exercised.
+- On that integration two fresh jobs passed concurrently. One built from
+  clean, ran six tests and checked the example. The other compared 16,000
+  mixed-line-ending records over 10,000 codes with a seeded reference, then
+  checked the first error at line 16,001 with no partial output.
+- Repeated both commands unchanged offline (1,139 and 212 ms). A third clean
+  job ran `make` and passed **27/27** prewritten interface cases. Checked
+  exact stdout, stderr and exit status for empty and malformed input, ASCII
+  ordering, signs, leading zeros, zero totals, line endings, final unterminated
+  records and positive and negative totals beyond 32 bits.
+- Three jobs including prerequisite discovery. Three terminal reads confirmed,
+  no completion dispatches. Application peak including preflight 400 MiB,
+  61 tasks, no OOM or PID limit events. Bundle restored, Git integrity passed;
+  no stored objects, both purges zero, unchanged diff and report.
+
+## Exit decision
+
+**Keep opt-in mediated acquisition and offline execution.** All three bounded
+outcomes were met without intervention. Only two required installation, and
+both installed **wheels through pip**. The official Go archive path was a
+scripted control. This is not evidence that native package managers can
+resolve arbitrary dependencies with the network disabled.
+
+| Workload | Unchanged runner | Cold task | Fresh offline use |
+| --- | --- | --- | --- |
+| Harbor | No MkDocs | 43 acquisition jobs, 37 successes, two installs | Two peers used the same revision; independent replay passed |
+| Shiftbook | No Go | Five acquisition jobs, three successes, one install | Same peer tested before and after; evaluator repeated the suite and checked the fix |
+| Stock | Sufficient | No acquisition or installation | Separate builds and held-out CLI checks passed |
+
+One shared policy and runner; no per-project image rebuild, supplied dependency
+list or manual install. Operator work still includes configuring hosts and
+grants, allowing storage, auditing provenance and expiring objects. All three
+runs used approval `never`, one fresh task each and no publication. Private
+archives retain inputs, implementation bundles, receipts, reports, replay and
+cleanup checksums, not installed tools. No inference cost or token data. The
+later runs have smaller workloads than Harbor: zero redundant dispatches is
+observable, but the time or cost saved is not. These runs do not establish a need
+for more job slots or higher peer ceilings.
+
+Cross-peer use was observed in Harbor; offline continuation after removing
+inputs was demonstrated by [scripted controls](stage-11-4-preflight.md#peer-tools-and-broker),
+not live. Reuse is not a claim of globally cached dependencies or support
+across different images. No large lockfile, source build requiring missing
+system libraries, elevated OS installation or private registry was tested.
+
+### What to investigate next
+
+1. **Source selection before wider networking.** A request for a specific
+   version does not pin a publisher. For projects requiring an official SDK,
+   require an approved origin and independently supplied digest or verified
+   upstream evidence; otherwise report a block. Don't silently count a registry
+   repackaging as the official artifact. Stage 11.5 should evaluate how to
+   inspect large indexes and access public release metadata with bounded,
+   validated parameters rather than allowing arbitrary query strings.
+2. **Keep one streaming path.** Retain current limits and separate temporary
+   contention, policy denials, transfer failures and terminal job exhaustion
+   in reports. More job slots alone would not parallelize downloads. Measure
+   queue and transfer time separately before changing the storage lock.
+3. **Defer networked installation.** If routine projects repeatedly fail on
+   native dependency discovery or consume the run budget enumerating packages,
+   compare the same locked project under mediation and a separately authorized
+   installer with externally enforced egress. Measure verification success,
+   provenance, bytes and operator effort. A firewall would need to enforce
+   routing, DNS and destination restrictions and provide logs; SMAT could no
+   longer attest to every downloaded object. Keep credentials and project
+   data out of that installer, and builds and tests offline. No general shell
+   networking or root access follows from that option.

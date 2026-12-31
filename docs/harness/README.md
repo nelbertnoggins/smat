@@ -41,6 +41,9 @@ with MkDocs and compiled and tested a small Go module offline.
 In the [live Harbor trial](stage-11-4-trial-results.md), two peers independently
 verified the same integration using one shared installation. The team found
 no reason to switch from approved links to the rendered candidate.
+The [remaining trials](stage-11-4-trial-results.md#exit-decision) fixed a Go
+regression using a third-party SDK wheel and built a Python CLI without
+acquisition. Keep mediated retrieval opt-in and command jobs offline.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
 
