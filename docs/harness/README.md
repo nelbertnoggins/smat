@@ -45,6 +45,8 @@ The [remaining trials](stage-11-4-trial-results.md#exit-decision) fixed a Go
 regression using a third-party SDK wheel, built a Python CLI without
 acquisition and delivered a [web tracker](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application).
 Its independent browser checks passed, but one team probe did not reproduce.
+[Why Python kept appearing](stage-11-4-technology-selection.md) separates
+observed tooling advantages from untested model and harness preferences.
 Keep mediated retrieval opt-in and command jobs offline.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.

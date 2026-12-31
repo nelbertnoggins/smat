@@ -411,6 +411,12 @@ one resolver per ecosystem. Record root-only OS dependencies separately.
   tools. Independent UI tests passed, but one embedded-browser probe failed
   on replay. A locked JavaScript dependency graph remains untested.
 
+[Technology selection findings](stage-11-4-technology-selection.md) distinguish
+application language, distribution channel and verification tools. Proposed
+follow-ups: compare neutral descriptions and runtime availability, test npm
+integrity and browser prerequisites, then exercise a locked JavaScript project.
+Defer model and harness comparisons to Stage 13.
+
 Keep the opt-in downloader and offline jobs. [Revisit externally enforced
 installer egress](stage-11-4-trial-results.md#what-to-investigate-next) only
 if native resolution blocks ordinary work. No default grants or image changes.

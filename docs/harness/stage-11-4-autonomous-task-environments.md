@@ -70,6 +70,8 @@ requests and use only public or synthetic terms in these trials.
 
 Adopt the operator choice behind [GitHub's recommended allowlist](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference#copilot-in-the-cloud-recommended-allowlist),
 not its whole host list or a [process firewall](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-the-firewall).
+The [Debian-filtered comparison](copilot-destinations-debian.md) records
+GitHub's entries for review, not as additional grants.
 Use [exact host filters](stage-11-launcher-skill.md#limit-peer-destinations)
 before DNS for each request, including index metadata, distribution files and
 transitive dependencies. Tool, document and data policies are independent.

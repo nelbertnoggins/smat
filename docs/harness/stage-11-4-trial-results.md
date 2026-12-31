@@ -282,7 +282,10 @@ starter integrated seven files at `a0c5e7a`, tree `70ab0d6`, after 160 s:
 Python’s HTTP server, SQLite, local HTML, CSS and plain JavaScript, five tests,
 README and ignore rules. The recruit verified without editing. Both reported
 on the same integration. No build or install needed to run the application.
-The team acquired tools **only for verification**.
+The team acquired tools **only for verification**. The separate
+[technology selection findings](stage-11-4-technology-selection.md#what-happened-in-sitekeep)
+reconstruct the QuickJS decision. No admitted Node or Playwright binary
+request failed here; the Node timeout was in Harbor.
 
 ### Downloads and constraints
 
@@ -400,7 +403,9 @@ system libraries, elevated OS installation or private registry was tested.
    a committed lockfile, a documented clean install, build and browser tests.
    Count whether the unchanged suite runs reproducibly, not just downloads.
    The web team had no reason to require npm; registry lookups do not test it.
-   This is a follow-up candidate, not a fifth trial or a new default grant.
+   First [vary tool descriptions and installed runtimes independently](stage-11-4-technology-selection.md#controlled-comparison)
+   to test free choice. These are proposed follow-ups, not a fifth completed
+   trial or a new default grant.
 4. **Defer networked installation.** If routine projects repeatedly fail on
    native dependency discovery or consume the run budget enumerating packages,
    compare the same locked project under mediation and a separately authorized

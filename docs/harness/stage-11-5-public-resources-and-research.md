@@ -59,6 +59,9 @@ Use one controlled fetch path, with distinct media and origin policies for
 reading, data and package distributions. Reuse the [Stage 11.4 destination
 filters](stage-11-launcher-skill.md#limit-peer-destinations) and check each
 reference independently. Discovery and document views are Stage 11.5 additions.
+Use the [Node, browser and GitHub storage cases](stage-11-4-technology-selection.md#destination-and-redirect-review)
+to distinguish an unsupported redirect, a signed URL and a destination denial.
+The comparison does not authorize following redirects or contacting storage hosts.
 
 1. **Validate before contact.** Start with the current credential-free HTTPS
    GET rules: public DNS names, standard port, screened public addresses,
