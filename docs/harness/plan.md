@@ -342,7 +342,8 @@ for any paid inference.
 [five live experiments](stage-11-2-software-investigation.md#five-experiments).
 A fresh team [implemented and verified the accepted links baseline](software-investigation-trial-results.md#5-implementation-handoff).
 The original MkDocs comparison was blocked by tooling; a [scripted render](stage-11-4-preflight.md#buffered-or-streaming)
-now works, but the full comparison still needs a replay.
+and the [full autonomous replay](stage-11-4-trial-results.md) both worked.
+The pilot did not establish an advantage over approved links.
 Tested trial limits: one starter, six concurrent, twelve cumulative and
 1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
 automatically or treat team size as a success criterion.
@@ -396,8 +397,9 @@ filters](stage-11-launcher-skill.md#limit-peer-destinations), not connected shel
 Test whether native resolvers can obtain non-core libraries without maintaining
 one resolver per ecosystem. Record root-only OS dependencies separately.
 
-- Replay the [original Harbor v2 comparison](software-investigation-trial-results.md#retained-tooling-trial-input)
-  with MkDocs, not the reduced links-only implementation.
+- **Completed:** replay the [original Harbor v2 comparison](software-investigation-trial-results.md#retained-tooling-trial-input)
+  with MkDocs, not the reduced links-only implementation. [Results and
+  acquisition limits](stage-11-4-trial-results.md) include significant job notification overhead.
 - Give the team an unfamiliar repository missing its build or test toolchain.
   Compare a failing baseline with the result on the proposed change.
 - Give a fresh team a small application brief without specifying the language.

@@ -6,8 +6,8 @@ without the wheel or another install. The [peer control](#peer-tools-and-broker)
 The [PyYAML control](#public-pypi-control) also used real public downloads.
 The [first Harbor check](#harbor-mkdocs-capacity-check) hit an installation
 size limit. The [repeat and comparison](#buffered-or-streaming) passed for
-MkDocs and the [Go SDK](#go-sdk-control) passed offline tests. No autonomous
-trials yet. Earlier limits below describe their respective checkpoints; use
+MkDocs and the [Go SDK](#go-sdk-control) passed offline tests. See the separate
+[autonomous trial record](stage-11-4-trial-results.md). Earlier limits below describe their respective checkpoints; use
 [the current ceilings](#streaming-preflight-limits) for new runs. See the
 [proposal and exit criteria](stage-11-4-autonomous-task-environments.md).
 

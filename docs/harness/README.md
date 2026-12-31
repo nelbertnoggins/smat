@@ -38,6 +38,9 @@ installation and offline reuse of a [real PyPI wheel](stage-11-4-preflight.md#pu
 not autonomous package discovery. After an initial retention failure,
 [streaming controls](stage-11-4-preflight.md#buffered-or-streaming) rendered a Harbor page
 with MkDocs and compiled and tested a small Go module offline.
+In the [live Harbor trial](stage-11-4-trial-results.md), two peers independently
+verified the same integration using one shared installation. The team found
+no reason to switch from approved links to the rendered candidate.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
 

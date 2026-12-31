@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**In progress: [peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. Autonomous trials pending.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**In progress: [peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [Harbor passed unassisted](stage-11-4-trial-results.md); two live trials remain.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain
@@ -196,7 +196,7 @@ limitations. Completion of a study does not enable a profile by default.
 ## Stage 11.4 offline preflight
 
 [Offline installation, destination and dependency controls](stage-11-4-preflight.md).
-The remaining peer, grant and acquisition controls are still required.
+See [expiry and acquisition evidence](stage-11-4-preflight.md#expiry-and-acquisition-evidence) for the live-run audit procedure.
 
 - Reproduce the missing tool in the unchanged runner. Use a local response
   fixture behind a test transport, known distributions and a held-out digest
