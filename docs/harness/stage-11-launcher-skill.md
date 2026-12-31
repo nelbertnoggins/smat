@@ -133,9 +133,8 @@ Destination filters **restrict permissions; they never grant them**. The
 launcher still defaults to `network = "offline"`. `network = "public"` grants
 only small document lookups. Without a document filter that existing opt-in
 continues to allow any screened public HTTPS host. Tooling and resource
-filters default to `recommended`, but are used only in the [Stage 11.4
-preflight](stage-11-4-preflight.md#destination-and-dependency-controls).
-No peer download or installation tool is enabled yet.
+filters default to `recommended`. Tooling needs a [separate grant](#grant-task-local-tooling);
+resource downloads are not enabled.
 
 For example, add these tables **after** top-level settings in the trusted
 `config.toml`. Set top-level `network = "public"` separately if desired.
@@ -176,8 +175,67 @@ launch. Omitted sections return to their defaults. Chats pin the settings at
 startup; recovery uses the stored run settings. Continuations are new launches.
 Inspect `workbench.acquisition` and `workbench.destinations` in `smat summary`;
 `null` destinations means public subject to `deny`, not an active grant. Check
-`network` too. Operator `--web` snapshots, GitHub and provider access are separate
+`network` and `tooling` too. Operator `--web` snapshots, GitHub and provider access are separate
 from peer requests; these filters are **not** a host or container firewall.
+
+### Grant task-local tooling
+
+**All three grants default to false.** `--network` controls document lookup,
+not tooling. **`acquire = true` permits outbound HTTPS even with `--network
+offline`.** To prohibit all peer-selected external requests, disable both
+lookup and acquisition. Never put credentials, private package names or task
+content in public URLs. A permitted host and a matching digest do not establish
+that the publisher or code is trustworthy.
+
+| `[tooling]` key | Additional authority |
+| --- | --- |
+| `acquire` | Queue a screened HTTPS request for registry JSON or a SHA-256-pinned distribution. Requires a non-offline tooling filter. No runner needed. |
+| `install` | Run an installer against selected distribution receipts in a clean offline job without a checkout. Requires `execution = "isolated"`. |
+| `reuse` | Select an installed environment for an offline `execute` job, including in the same run. With `install`, may also select retained distributions from earlier runs of this task. Requires `execution = "isolated"`. |
+
+For example, to permit only PyPI tooling and no document lookup, use these
+settings in the trusted launcher configuration (not a project file). These
+are standing grants for **all** launches using those defaults, including
+review tasks. Prefer the per-launch override for an experiment.
+
+```toml
+execution = "isolated"
+network = "offline"
+
+[tooling]
+acquire = true
+install = true
+reuse = true
+
+[acquisition.tooling]
+policy = "custom"
+allow = ["pypi.org", "files.pythonhosted.org"]
+```
+
+`--tooling` replaces **all three** grants on `start`, `continue`, `chat` or
+process `run`. Pin the same operator settings for a chat; recovery uses the
+saved run grants. A continuation gets fresh settings, not the previous grants.
+For example, with the runner started separately and a provider configured:
+
+```sh
+smat continue --continue-from RUN_ID --network offline --execution isolated \
+  --tooling '{"reuse":true}' 'Repeat the tests using the installed environment.'
+```
+
+Use `--tooling '{}'` to clear all tooling grants. Inspect `workbench.tooling`,
+`workbench.destinations` and `workbench.jobs` in `smat summary`. Acquisition
+and installation are asynchronous jobs, not evidence of a tested tree. Use the
+execution receipt to check the selected environment, tree and exit status.
+
+This is a [small-package experiment](stage-11-4-preflight.md#peer-tools-and-broker):
+9 MiB per distribution and per set of installation inputs, 512 KiB per
+metadata object, 64 MiB of acquisition reservations per run, 20 MiB of stored
+object payload per task and 8 MiB/2,048 files per installed prefix. Job limits
+are shared with ordinary commands. No root installs, general networked `pip`,
+private registry credentials or automatic package discovery. Objects persist
+in the private task home; automatic expiry is not implemented. Rebuild the
+application and restart the matching host broker together when upgrading; the
+binary transfer protocol changed, not the runner image.
 
 ## Give a team a decision, then continue
 

@@ -31,9 +31,11 @@ A fresh peer revised three inherited drafts, but neither venue run published the
 See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
 [live results](general-task-trial-results.md).
 
-Next proposals: [task-local tools and offline reuse](stage-11-4-autonomous-task-environments.md)
-and [public resources and research](stage-11-5-public-resources-and-research.md).
-Neither changes the permissions available today.
+[Stage 11.4](stage-11-4-autonomous-task-environments.md) adds opt-in task-local
+tooling. [Scripted peer checks](stage-11-4-preflight.md#peer-tools-and-broker)
+cover small packages and offline reuse, not autonomous package discovery.
+[Public resources and research](stage-11-5-public-resources-and-research.md)
+remain proposed.
 
 ## Use the launcher
 

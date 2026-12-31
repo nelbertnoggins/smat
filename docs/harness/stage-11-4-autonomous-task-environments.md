@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**Proposal with [offline controls](stage-11-4-preflight.md); peer installation is not available yet.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**In progress: [small-package peer controls](stage-11-4-preflight.md#peer-tools-and-broker) passed with scripted inputs. Live trials pending.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain
@@ -54,8 +54,8 @@ for each transitive dependency.
 For example, allow acquisition from a public registry and its distribution
 hosts, installation and testing, with general web reading off. Then continue
 with **reuse and isolated execution only**. Conversely a research task can
-read documents with execution disabled. An offline run makes no peer-selected
-external requests. Model access, operator snapshots and [GitHub publication](stage-10-github-workflows.md)
+read documents with execution disabled. For no peer-selected external requests, turn off both document lookup
+and [tool acquisition](stage-11-launcher-skill.md#grant-task-local-tooling). Model access, operator snapshots and [GitHub publication](stage-10-github-workflows.md)
 remain separate. Never fall back to a more permissive route.
 
 These are controls over **operations**, not a guarantee that bytes are inert.

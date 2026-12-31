@@ -2,8 +2,8 @@
 
 **Scripted checkpoints only.** A real Python installer produced a small working
 CLI in the unchanged offline runner. Two new containers ran the installed CLI
-without the wheel or another install. This is a scripted control, not a new
-peer tool, an autonomous trial or evidence that MkDocs or Go works. See the
+without the wheel or another install. The [peer control](#peer-tools-and-broker) now exercises the actual MCP tools.
+Neither is an autonomous trial or evidence that MkDocs or Go works. See the
 [proposal and exit criteria](stage-11-4-autonomous-task-environments.md).
 
 ## Harbor input readiness
@@ -117,18 +117,88 @@ PyYAML wheel and its independently verified SHA-256. The same driver accepts
 job. This was **not run**; there was no local wheel. It is not a substitute for
 a peer identifying the dependency and acquiring it from scratch.
 
-## Remaining gates
+## Peer tools and broker
 
-This checkpoint does **not** authorize live acquisition or inference.
+The [launcher grants](stage-11-launcher-skill.md#grant-task-local-tooling) now
+reach the controller, peer schemas and [job queue](../../smat/jobs.py).
+Existing workbenches migrate with no tooling permissions. The controls below
+use **scripted choices and fixture HTTP responses**, not live inference,
+public DNS or a registry. They check the connections, not the team's ability
+to choose or discover a suitable package.
 
-- Add run-scoped grants and durable receipts, separate from document lookup.
-  The filtered small-object helper is a bounded, buffered preflight, not a
-  streaming SDK path. Check autonomous discovery, run transfer accounting,
-  expiry, cancellation and failed installs through the actual peer tools.
-- Exercise actual broker handoff, independent peers, recovery and a fresh
-  continuation with reuse only. Reopening a temporary store in one process
-  is not evidence of those behaviors. Test task deletion and reclamation.
-- Measure a representative toolchain before setting larger limits. The small
-  control is not a transfer or storage profile for an SDK. Prepare and freeze
-  independent coding fixtures and scoring before the three proposed trials.
-  Obtain separate approval for live network access and inference spend.
+1. `acquire` with `metadata=true` requests bounded registry JSON. Read it with
+   `inventory(metadata=JOB_ID, offset=…)` in 8,192-character untrusted pages.
+   It cannot be selected as an installation input. For distributions, request
+   the exact public HTTPS URL, SHA-256 and preferably the expected `max_bytes`.
+   No redirects, queries or credentials. A registry-provided hash checks
+   consistency, not independent publisher authenticity.
+2. Check `job` on completion. Pass `install` a filename-to-job-ID map and an
+   offline installation command. The broker transfers only those bytes to
+   `/tmp/inputs` in a fresh job. The installer writes `/tmp/smat-tools`.
+   An unsuccessful command or invalid prefix produces no selectable revision.
+   Inputs and installed bytes are **not** transferred in MCP messages.
+3. `inventory` lists permitted receipts newest first, 16 per page. Peers
+   select a successful install job ID explicitly as `execute.environment`.
+   A fresh job restores that prefix outside the checkout with `bin` prepended
+   to `PATH` and the prefix on `PYTHONPATH`. Unselected jobs get no installation.
+   Check the integration tree and actual version or import in that fresh job.
+   For a reuse-only continuation the runner image must match. Missing or
+   damaged bytes fail on use; nothing is fetched implicitly.
+
+### What passed
+
+- [Two scripted peers](../../tests/test_bench.py), disposable MySQL 8.4 and real
+  offline jobs: concurrent identical wheel requests used one transport call.
+  Pip rejected the incompatible dependency, then selected the compatible one
+  from three candidates. The other peer reopened the task and ran the parser
+  after **all wheels were removed**. A fresh reuse-only continuation returned
+  `42` again without reinstalling, seeing earlier job mutations or changing
+  the operator's dirty checkout. A capture matched its starting tree.
+- Owner cancellation fenced a late response. An interrupted installation,
+  oversized prefix, symlink, failed pin, metadata receipt, unrelated task,
+  changed image and damaged or missing store could not supply a usable
+  installation. A continuation could still find an eligible older receipt
+  behind 17 newer ineligible entries. The grant, curl and framing tests cover
+  malformed overrides, transfer cancellation, truncation and size limits.
+- [Scripted MCP scenario](../../probes/harness/tooling_scenario.py): the real
+  Copilot CLI called `acquire`, `job`, `inventory`, `install` and `execute`
+  through the process runtime, MySQL, Unix socket and Docker stdio relay.
+  Registry JSON and the synthetic CLI wheel came from the fixture. Real pip
+  installed the wheel; the next container printed `sample-cli 1.0`. Four
+  receipts, no operator output files. The existing workbench scenario also
+  passed on the same broker. The application used an internal Docker network;
+  command and installation jobs had `--network=none`.
+
+To repeat the two-peer tests, configure a **disposable** MySQL as for the
+[workspace tests](stage-11-1-autonomous-workspaces.md), with a trusted local
+`smat-runner:1`, and run:
+
+```sh
+SMAT_TEST_MYSQL=1 SMAT_TEST_RUNNER=1 python3 -m unittest discover -s tests -p test_bench.py -v
+```
+
+The [launcher probe](../../probes/harness/launcher_test.py) includes both MCP
+scenarios when `SMAT_TEST_RUNNER=1`. Use an application built from the same
+checkout as the host broker. The checkpoint ran the scenarios directly in a
+disposable application with the updated source over the local probe image.
+
+### Limits and remaining gates
+
+- Each request reserves its declared maximum (default 9 MiB, capped at 512 KiB
+  for metadata) against 64 MiB/run, **including failed, cancelled and cached
+  jobs**. This is a conservative payload allowance, not measured network traffic.
+  Two active and 128 total jobs per run include ordinary executions. Writes
+  serialize per task. Each of up to 32 installation inputs must fit the 9 MiB
+  combined limit. The prefix and task object limits above apply independently.
+- MySQL records grants, request parameters, job ownership, inputs, command,
+  result, digest and size on success; installation records the prefix, runner
+  (via the workbench), OS, architecture and Python ABI. Object bytes live
+  under the private task home, outside Git. Inventory is receipt history, not a
+  guarantee that the backing files still exist. Test expiry, orphan reclamation,
+  operator removal and task deletion before relying on unattended retention.
+- The network path is buffered, not a streaming SDK transfer. Measure resource
+  needs before increasing limits. Test real registry behavior and autonomous
+  candidate selection separately; no resolver or privileged OS installation was
+  added. The real PyYAML, Harbor and Go checks remain outstanding.
+- Freeze independent coding fixtures and scoring before the proposed trials.
+  **This checkpoint does not authorize public acquisition or live inference.**
