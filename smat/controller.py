@@ -21,6 +21,7 @@ from . import (
     tasks,
     waits,
 )
+from .acquisition import OriginDenied
 from .db import event, transaction
 from .evaluation import workspace
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
@@ -428,13 +429,13 @@ class Controller:
                     if config and name == "integrate"
                     else None
                 )
+                expected = task.config
                 permitted = (
                     name in tasks.allowed(task.kind, mode, snapshots, config)
                     and mode == task.access
                     and (
-                        not config
-                        or task.config
-                        == {k: config[k] for k in ("layout", "network", "runner")}
+                        (config is None and expected is None)
+                        or (config and expected and expected == {k: config[k] for k in expected})
                     )
                 )
             prepared = None
@@ -451,7 +452,7 @@ class Controller:
                     if name in ("artifacts", "source", "report"):
                         reply = {}
                     elif name == "lookup":
-                        doc = sources.web(req.url)
+                        doc = sources.web(req.url, documents=task.acquisition.documents)
                         text = doc.pop("content")
                         reply = {
                             "result": {
@@ -479,6 +480,8 @@ class Controller:
                                     git(task.repo, "merge-base", shared["head"], head)
                                     == shared["head"]
                                 )
+                except OriginDenied as exc:
+                    reply = board.error("ORIGIN_DENIED", str(exc))
                 except (OSError, ValueError, subprocess.SubprocessError):
                     reply = board.error(
                         "INVALID_REQUEST",

@@ -256,8 +256,8 @@ def guidance(cur, run):
             hint += " Coordinate on the board. Use amend on a current version, re-read diff on conflict."
             if task["kind"] in ("git", "github"):
                 hint += " Use save then integrate for drafts; commit is an alternative for private complete files."
-        if config["network"] == "public":
-            hint += " Use lookup for public HTTPS documentation only; never send private data."
+        if bench.lookup_enabled(config):
+            hint += " Use lookup for public HTTPS documentation only; never send private data. Respect destination denials."
     if config and config["runner"]:
         hint += " Use execute for real tests in disposable offline copies. End your turn for job notifications; read job for results. A timed wait postpones delivery. Use capture then view and amend to adopt file changes when authorized. Native Git refs are temporary. Verify integration after changes; report exact commands, tested tree, outcomes and limitations."
     else:

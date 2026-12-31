@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from . import operator, service
+from .acquisition import Acquisition
 from .controller import Controller, Fenced
 from .db import migrate
 from .defaults import Defaults
@@ -77,6 +78,12 @@ def main():
             "--network",
             choices=["offline", "public"],
             help="Permit credential-free public HTTPS lookup; never connects shells",
+        )
+        cmd.add_argument(
+            "--acquisition",
+            type=Acquisition.model_validate_json,
+            metavar="JSON",
+            help="Replace public destination filters, not permissions (see config.toml)",
         )
         cmd.add_argument(
             "--seconds",
@@ -212,7 +219,7 @@ def main():
             return
         if args.command == "continue" and not args.continue_from:
             cli.error("Use --continue-from RUN_ID")
-        vars(args).update(settings.model_dump())
+        vars(args).update(dict(settings))
         args.runtime = "process"
         args.command = "run"
         service.request("ready")
@@ -353,6 +360,7 @@ def main():
                 or args.execution
                 or args.layout
                 or args.network
+                or args.acquisition
                 or args.refresh_base
             ):
                 cli.error("Task options require --runtime process")
@@ -379,6 +387,7 @@ def main():
                 grants = {
                     "layout": args.layout or "shared",
                     "network": args.network or "offline",
+                    "acquisition": args.acquisition or Acquisition(),
                     "runner": jobs.identify() if args.execution == "isolated" else None,
                 }
 
@@ -429,6 +438,7 @@ def main():
                     remote=github.snapshot(args.github) if args.github else None,
                 )
             print(
+                f"Destination filters (not grants): {task.acquisition.model_dump_json()}; "
                 f"Task: {task.kind}, {task.access}, default draft: {task.layout}; execution: {task.runner or 'none'}; network: {task.network} (commands always offline); deadline: {args.seconds}s; peers: {args.initial}/{args.concurrent}/{args.cumulative if not recovering else record['limits']['cumulative_limit']}; workspace tools: {', '.join(sorted(task.tools))}",
                 file=sys.stderr,
                 flush=True,

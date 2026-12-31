@@ -1,0 +1,146 @@
+"""Stage 11.4 policy and transfer controls. DNS and HTTPS are fixtures."""
+
+import argparse
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from smat import skill, sources
+from smat.acquisition import Acquisition, OriginDenied, Origins
+from smat.defaults import Defaults
+from smat.runner.objects import Store
+
+WHEEL = "https://files.pythonhosted.org/packages/example.whl"
+SCHEMA = "https://www.schemastore.org/github-workflow.json"
+
+
+class Policy(unittest.TestCase):
+    def test_trusted_toml_chat_and_cli_pin_whole_filters(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = root / "config.toml"
+        path.write_text(
+            '''
+provider = "scripted"
+[acquisition.documents]
+policy = "custom"
+allow = ["docs.example.org"]
+[acquisition.tooling]
+policy = "extended"
+allow = ["Wheels.Example.org", "wheels.example.org"]
+deny = ["PyPI.org"]
+'''
+        )
+        with patch("smat.defaults.CONFIG", path):
+            settings = Defaults.load()
+            self.assertEqual(settings.network, "offline")
+            filters = settings.acquisition
+            self.assertEqual(filters.tooling.allow, ("wheels.example.org",))
+            self.assertNotIn("pypi.org", filters.destinations()["tooling"])
+            self.assertIn("files.pythonhosted.org", filters.destinations()["tooling"])
+            self.assertEqual(filters.destinations()["documents"], ["docs.example.org"])
+            args = skill.command(
+                {"name": "submit", "arguments": {"goal": "--acquisition={}"}}, settings
+            )
+            path.write_text('provider="scripted"')
+            (pinned,) = [
+                a.split("=", 1)[1] for a in args if a.startswith("--acquisition=")
+            ]
+            override = Acquisition.model_validate_json(pinned)
+            launch = argparse.Namespace(command="start", acquisition=override)
+            self.assertEqual(Defaults.load().resolve(launch).acquisition, filters)
+
+    def test_reject_malformed_names_and_ambiguous_settings(self):
+        for host in (
+            "localhost", "*.example.com", "https://example.org", "a..org", "a.org.",
+            "a.org/path", "a.b:443", "127.0.0.1", "a-.org", "-a.org", "a.org\n",
+            "a" * 64 + ".com", "a.bé", "a@x.org", 1,
+        ):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                Origins(policy="custom", allow=[host])
+        for config in (
+            {"tools": {}}, {"documents": {"policy": "any"}},
+            {"resources": {"policy": "public", "allow": ["a.org"]}},
+            {"tooling": {"policy": "custom"}},
+            {"tooling": {"policy": "extended", "allow": "example.org"}},
+            {"tooling": {"policy": "offline", "deny": ["a.org"]}},
+            {"tooling": {"policy": "public", "deny": ["a.org"] * 65}},
+            {"documents": {"policy": "public", "proxy": "x"}},
+        ):
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                Acquisition.model_validate(config)
+
+    def test_exact_names_deny_precedence_no_dns_or_curl(self):
+        with (
+            patch("smat.sources.socket.getaddrinfo") as dns,
+            patch("smat.sources.subprocess.run") as curl,
+        ):
+            for policy, name in (
+                (Origins(policy="offline"), "docs.github.com"),
+                (Origins(policy="recommended"), "docs.github.com.example.org"),
+                (Origins(policy="recommended"), "sub.docs.github.com"),
+                (Origins(policy="extended", allow=["a.org"], deny=["a.org"]), "A.org"),
+                (Origins(policy="custom", allow=["a.org"]), "docs.github.com"),
+                (Origins(policy="public", deny=["a.org"]), "A.ORG"),
+            ):
+                with self.assertRaises(OriginDenied):
+                    sources.web(f"https://{name}/", documents=policy)
+            dns.assert_not_called()
+            curl.assert_not_called()
+
+
+class Transfers(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.store = Store(root, "a" * 32, object_limit=100000, task_limit=200000)
+        self.filters = Acquisition()
+        self.dns = self.enterContext(patch("smat.sources.socket.getaddrinfo"))
+        self.dns.return_value = [(None, None, None, None, ("93.184.216.34", 443))]
+        self.curl = self.enterContext(patch("smat.sources.subprocess.run"))
+
+    def test_tooling_and_resources_are_separate_from_lookup_and_each_other(self):
+        body = b"\xff\x00" * 40000
+        digest = hashlib.sha256(body).hexdigest()
+        for kind, url in (("tooling", SCHEMA), ("resources", WHEEL)):
+            with self.assertRaises(OriginDenied):
+                sources.acquire(self.store, self.filters, kind, url, digest)
+        self.dns.assert_not_called()
+        self.curl.return_value.stdout = body + b"\n200\napplication/octet-stream"
+        self.assertTrue(
+            sources.acquire(self.store, self.filters, "tooling", WHEEL, digest)
+        )
+        self.assertEqual(self.store.read(digest), body)
+        self.assertFalse(
+            sources.acquire(self.store, self.filters, "tooling", WHEEL, digest)
+        )
+        denied = Acquisition(tooling=Origins(policy="offline"))
+        with self.assertRaises(OriginDenied):
+            sources.acquire(self.store, denied, "tooling", WHEEL, digest)
+        self.dns.assert_called_once()
+        self.curl.assert_called_once()
+        schema = b" " * 70000 + b"{}"
+        self.curl.return_value.stdout = schema + b"\n200\napplication/json"
+        sources.acquire(
+            self.store, self.filters, "resources", SCHEMA, hashlib.sha256(schema).hexdigest()
+        )
+        with self.assertRaises(ValueError):
+            sources.web(SCHEMA)
+
+    def test_allowlisted_transport_still_rejects_private_addresses_and_bad_files(self):
+        def attempt():
+            with self.assertRaises(ValueError):
+                sources.acquire(self.store, self.filters, "tooling", WHEEL, "0" * 64)
+            self.assertFalse(list(self.store.path.iterdir()))
+
+        self.dns.return_value.append((None, None, None, None, ("10.0.0.1", 443)))
+        attempt()
+        self.curl.assert_not_called()
+        self.dns.return_value.pop()
+        for response in (
+            b"x\n302\napplication/octet-stream", b"x\n200\ntext/html",
+            b"x" * 100001 + b"\n200\napplication/octet-stream",
+            b"wrong hash\n200\napplication/octet-stream",
+        ):
+            self.curl.return_value.stdout = response
+            attempt()

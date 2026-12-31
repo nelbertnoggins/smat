@@ -12,6 +12,7 @@ from uuid import uuid4
 import test_tasks
 
 from smat import bench, jobs, publication
+from smat.acquisition import Acquisition, Origins
 from smat.db import migrate
 from smat.runner import host
 from smat.workspaces import Task, git
@@ -101,6 +102,42 @@ class Workbench(test_tasks.Fixture):
             doc = self.result(a, "lookup", url="https://docs.example.org/")
             self.assertEqual(doc["untrusted_text"], "example")
             web.assert_called_once()
+        self.end()
+
+    def test_lookup_policy_across_peers_recovery_and_continuation(self):
+        filters = Acquisition(
+            documents=Origins(policy="custom", allow=["docs.example.org"])
+        )
+        a, b = self.start(
+            Task.new(self.work, self.home, network="public", acquisition=filters), 2
+        )
+        saved = self.c.export(self.run)
+        self.assertEqual(
+            saved["task"]["workbench"]["destinations"]["documents"], ["docs.example.org"]
+        )
+        self.c.task = Task.reopen(self.work, self.home, saved)
+        self.assertEqual(self.c.task.acquisition, filters)
+        with patch("smat.sources._get") as fetch:
+            for peer in (a, b):
+                reply = self.call(peer, "lookup", {"url": "https://docs.github.com/"})
+                self.assertEqual(reply["error"]["code"], "ORIGIN_DENIED")
+                self.assertFalse(reply["error"]["retryable"])
+            fetch.assert_not_called()
+        with patch("smat.sources._get", return_value=b"ok"):
+            data = self.result(b, "lookup", url="https://DOCS.example.org/")
+            self.assertEqual(data["untrusted_text"], "ok")
+        task = Task.reopen(
+            self.work,
+            self.home,
+            self.end(),
+            continuing=True,
+            network="public",
+            acquisition=Acquisition(documents=Origins(policy="offline")),
+        )
+        (peer,) = self.start(task)
+        self.assertNotIn("lookup", task.tools)
+        self.assertNotIn("Use lookup", self.prompt)
+        self.assertEqual(self.call(peer, "lookup")["error"]["code"], "DENIED")
         self.end()
 
     def test_dirty_draft_survives_parallel_integration(self):

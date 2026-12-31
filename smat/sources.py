@@ -1,4 +1,4 @@
-"""Operator-selected HTTPS inputs. No credential store, redirects or model queries."""
+"""Screened HTTPS reads. No credential store, redirects or query strings."""
 
 import hashlib
 import ipaddress
@@ -8,6 +8,11 @@ import socket
 import subprocess
 import time
 from urllib.parse import urlsplit
+
+from .acquisition import DOCUMENTS, RESOURCES, TOOLING, Origins, hostname
+
+TEXT = (b"text/plain", b"text/markdown", b"text/html", b"application/json")
+DISTRIBUTIONS = (b"application/octet-stream", b"application/zip", b"application/gzip")
 
 
 def digest(value):
@@ -27,8 +32,8 @@ def summary(snapshots):
     ]
 
 
-def web(url):
-    """Fetch one public URL. Pin a screened IPv4 address but verify TLS by name."""
+def destination(url, origins, recommended):
+    """Check exact destination before DNS, including on object cache hits."""
     if (
         not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9._~%/+,-]*)?", url)
         or len(url) > 512
@@ -36,10 +41,13 @@ def web(url):
         raise ValueError(
             "Supply a plain HTTPS URL without query, credentials, port or fragment"
         )
-    u = urlsplit(url)
-    host = u.hostname
-    if not re.fullmatch(r"(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}", host):
-        raise ValueError("Expected a public DNS name")
+    host = hostname(urlsplit(url).hostname)
+    origins.require(host, recommended)
+    return host
+
+
+def _get(url, host, limit, types):
+    """Pin a screened IPv4 address but verify TLS by name."""
     try:
         addresses = [
             ipaddress.IPv4Address(a[4][0])
@@ -67,7 +75,7 @@ def web(url):
                 "--max-time",
                 "15",
                 "--max-filesize",
-                "65536",
+                str(limit),
                 "--write-out",
                 "\n%{response_code}\n%{content_type}",
                 "--url",
@@ -81,18 +89,48 @@ def web(url):
         body, status, mime = proc.stdout.rsplit(b"\n", 2)
         if (
             status != b"200"
-            or len(body) > 65536
-            or mime.split(b";")[0].lower()
-            not in (b"text/plain", b"text/markdown", b"text/html", b"application/json")
+            or len(body) > limit
+            or mime.split(b";")[0].lower() not in types
         ):
             raise ValueError(
-                "Expected a small UTF-8 text, HTML, Markdown or JSON response without redirects"
+                "Expected a complete response of a permitted size and type without redirects"
             )
+        return body
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Cannot fetch approved web source") from exc
+
+
+def web(url, *, documents=Origins(policy="public")):
+    """Explicit operator snapshots stay independent of peer lookup filters."""
+    host = destination(url, documents, DOCUMENTS)
+    body = _get(url, host, 65536, TEXT)
+    try:
         return {
             "kind": "web",
             "url": url,
             "fetched_at": int(time.time()),
             "content": body.decode(),
         }
-    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+    except UnicodeError as exc:
         raise ValueError("Cannot fetch approved web source") from exc
+
+
+def acquire(store, filters, kind, url, sha256):
+    """Stage 11.4 small-object preflight only, not a peer grant or SDK transfer.
+
+    The caller must authorize the operation separately. Never start a job here.
+    Require the destination even on a hit; offline reuse is a separate operation.
+    """
+    if kind == "tooling":
+        host = destination(url, filters.tooling, TOOLING)
+        types = DISTRIBUTIONS + (b"application/json",)
+    elif kind == "resources":
+        host = destination(url, filters.resources, RESOURCES)
+        types = TEXT
+    else:
+        raise ValueError("Unknown acquisition kind")
+
+    def chunks():
+        yield _get(url, host, min(store.limit, 9 * 1024 * 1024), types)
+
+    return store.put(sha256, chunks())

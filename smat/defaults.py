@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from .acquisition import Acquisition
 from .direct import LOGIN, Effort, ModelID
 
 CONFIG = Path("/smat-home/config.toml")
@@ -22,6 +23,7 @@ class Defaults(BaseModel):
     layout: Literal["shared", "mine"] = "shared"
     execution: Literal["none", "isolated"] = "none"
     network: Literal["offline", "public"] = "offline"
+    acquisition: Acquisition = Acquisition()
     seconds: int = Field(120, ge=1, le=3600)
     initial: int = Field(1, ge=1)
     concurrent: int = Field(2, ge=1)

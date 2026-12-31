@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import bench, sources, tasks
+from .acquisition import Acquisition
 from .board import error
 from .db import transaction
 from .git import components, git
@@ -110,6 +111,7 @@ class Task:
     runner: str | None = None
     network: str = "offline"
     initial_tree: str | None = None
+    acquisition: Acquisition = Acquisition()
 
     @property
     def config(self):
@@ -118,6 +120,7 @@ class Task:
                 "layout": self.layout,
                 "runner": self.runner,
                 "network": self.network,
+                "acquisition": self.acquisition.model_dump(mode="json"),
             }
 
     @property
@@ -149,6 +152,7 @@ class Task:
         layout="shared",
         runner=None,
         network="offline",
+        acquisition=Acquisition(),
     ):
         if kind == "auto":
             kind = "git" if os.path.lexists(work / ".git") else "directory"
@@ -178,6 +182,7 @@ class Task:
             layout=layout,
             runner=runner,
             network=network,
+            acquisition=acquisition,
         )
         task.validate()
         task.root.mkdir(mode=0o700, parents=True)
@@ -230,6 +235,7 @@ class Task:
         layout="shared",
         runner=None,
         network="offline",
+        acquisition=Acquisition(),
     ):
         data = record.get("task")
         if not data:
@@ -238,6 +244,7 @@ class Task:
             mode, snapshots = tasks.inputs(cur, record["run_id"])
             config = bench.policy(cur, record["run_id"])
         if config and not continuing:
+            acquisition = Acquisition.model_validate(config["acquisition"])
             layout, runner, network = (
                 config["layout"],
                 config["runner"],
@@ -267,6 +274,7 @@ class Task:
             runner,
             network,
             config["integrated_tree"] if config else None,
+            acquisition,
         )
         task.validate()
         if (

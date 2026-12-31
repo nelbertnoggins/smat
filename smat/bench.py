@@ -11,6 +11,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from .acquisition import Acquisition
 from .board import Arguments, Identifier, error
 from .db import transaction
 from .git import GIT_ENV, components, git
@@ -93,8 +94,24 @@ CONTRACTS = {"view": View, "amend": Amend, "save": Save, "execute": Execute, "jo
 
 
 def policy(cur, run):
-    cur.execute("SELECT * FROM workbenches WHERE run_id=%s", (run,))
-    return cur.fetchone()
+    cur.execute(
+        "SELECT w.*,a.filters FROM workbenches w LEFT JOIN run_acquisition a USING(run_id) WHERE w.run_id=%s",
+        (run,),
+    )
+    row = cur.fetchone()
+    if row:
+        if not row.get("filters"):
+            raise ValueError("Missing acquisition policy")
+        filters = Acquisition.model_validate_json(row.pop("filters"))
+        row["acquisition"] = filters.model_dump(mode="json")
+    return row
+
+
+def lookup_enabled(config):
+    return (
+        config["network"] == "public"
+        and config["acquisition"]["documents"]["policy"] != "offline"
+    )
 
 
 def tools(config, access, kind):
@@ -107,7 +124,7 @@ def tools(config, access, kind):
             names.add("save")
     if config["runner"]:
         names.update(("execute", "job"))
-    if config["network"] == "public":
+    if lookup_enabled(config):
         names.add("lookup")
     return names
 
@@ -455,6 +472,10 @@ def attach(cur, run, task):
         "INSERT INTO workbenches(run_id,layout,runner,network,integrated_tree) VALUES (%s,%s,%s,%s,%s)",
         (run, task.layout, task.runner, task.network, task.initial_tree),
     )
+    cur.execute(
+        "INSERT INTO run_acquisition(run_id,filters) VALUES (%s,%s)",
+        (run, task.acquisition.model_dump_json()),
+    )
     prior = get(cur, task.previous, "shared") if task.previous else None
     put(cur, run, "shared", prior or state(task.revision, task.initial_tree))
 
@@ -471,7 +492,10 @@ def export(cur, run, config):
     for job in commands:
         job["matches_integration"] = job["tree_id"] == config["integrated_tree"]
         job["matches_shared"] = job["tree_id"] == spaces["shared"]["tree_id"]
-    return dict(config, spaces=spaces, jobs=commands)
+    filters = Acquisition.model_validate(config["acquisition"])
+    return dict(
+        config, destinations=filters.destinations(), spaces=spaces, jobs=commands
+    )
 
 
 def apply(cur, run, member, req, reply):
