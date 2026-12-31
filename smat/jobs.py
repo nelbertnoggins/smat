@@ -1,5 +1,6 @@
 """Run-scoped command receipts. No local fallback when the broker is absent."""
 
+import hashlib
 import json
 import re
 import select
@@ -9,12 +10,13 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import bench
+from . import bench, tooling
 from .board import error
 from .db import transaction
+from .runner import host
+from .runner.objects import ObjectError
 
 SOCKET = "/tmp/smat-runner.sock"
-MAX = 48 * 1024 * 1024
 
 
 @contextmanager
@@ -52,13 +54,20 @@ def captured(cur, run, key):
 
 def list_jobs(cur, run, key=None, *, detail=False, limit=128):
     cur.execute(
-        """SELECT job_id,owner_id,space,head,tree_id,command,cwd,seconds,state,result FROM command_jobs
+        """SELECT job_id,owner_id,space,head,tree_id,command,cwd,seconds,state,result,
+        operation,parameters,reserved_bytes FROM command_jobs
+        LEFT JOIN tool_requests USING(run_id,job_id)
         WHERE run_id=%s AND (%s IS NULL OR job_id=%s) ORDER BY seq DESC LIMIT %s""",
         (run, key, key, limit),
     )
     items = list(cur.fetchall())
     for item in items:
         result = json.loads(item.pop("result") or "{}")
+        if item["operation"]:
+            item["parameters"] = json.loads(item["parameters"])
+        else:
+            for field in ("operation", "parameters", "reserved_bytes"):
+                del item[field]
         if not detail:
             result.pop("output", None)
         item.update(result)
@@ -66,7 +75,17 @@ def list_jobs(cur, run, key=None, *, detail=False, limit=128):
 
 
 def apply(cur, run, member, req, reply):
-    if isinstance(req, bench.Execute):
+    if not isinstance(req, bench.Job):
+        tool = reply.pop("_tool", None)
+        if tool and "error" in tool:
+            return tool
+        if tool and tool["reserved"]:
+            cur.execute(
+                "SELECT COALESCE(SUM(reserved_bytes),0) AS used FROM tool_requests WHERE run_id=%s",
+                (run,),
+            )
+            if cur.fetchone()["used"] + tool["reserved"] > tooling.RUN_BYTES:
+                return error("LIMIT", "Acquisition reservations exceed run byte limit")
         row = reply["result"]
         cur.execute(
             "SELECT COUNT(*) AS n,SUM(state IN ('queued','running')) AS active FROM command_jobs WHERE run_id=%s",
@@ -82,15 +101,21 @@ def apply(cur, run, member, req, reply):
                 run,
                 row["job"],
                 member,
-                row["space"],
-                row["head"],
-                row["tree_id"],
-                req.command,
-                req.cwd,
-                req.seconds,
-                req.capture,
+                row.get("space", "tooling"),
+                row.get("head", ""),
+                row.get("tree_id", ""),
+                getattr(req, "command", ""),
+                req.cwd if isinstance(req, bench.Execute) else "",
+                getattr(req, "seconds", 20),
+                isinstance(req, bench.Execute) and req.capture,
             ),
         )
+        if tool:
+            cur.execute(
+                """INSERT INTO tool_requests(run_id,job_id,operation,parameters,reserved_bytes)
+                VALUES (%s,%s,%s,%s,%s)""",
+                (run, row["job"], tool["operation"], json.dumps(tool["parameters"]), tool["reserved"]),
+            )
         return reply
     if req.cancel:
         cur.execute(
@@ -103,6 +128,7 @@ def apply(cur, run, member, req, reply):
     if not req.job:
         for job in rows:
             job["command"] = job["command"][:256]
+            job.pop("parameters", None)
         return {"result": {"jobs": rows}}
     return {"result": rows[0]} if rows else error("NOT_FOUND", "Unknown job")
 
@@ -115,8 +141,10 @@ def interrupt(cur, run):
 
 
 def payload(task, run, job):
-    files = bench.export_files(task, job["tree_id"])
     data = {k: job[k] for k in ("command", "cwd", "seconds", "capture")}
+    if job["operation"] == "install":
+        return data
+    files = bench.export_files(task, job["tree_id"])
     data.update(files=files, head=None)
     if task.kind in ("git", "github"):
         with transaction() as cur:
@@ -147,37 +175,52 @@ def payload(task, run, job):
 def active(run, key):
     with transaction() as cur:
         cur.execute(
-            "SELECT state FROM command_jobs WHERE run_id=%s AND job_id=%s", (run, key)
+            """SELECT j.state,r.deadline_ms FROM command_jobs j JOIN runs r USING(run_id)
+            WHERE run_id=%s AND job_id=%s AND r.state='running'""", (run, key)
         )
-        return cur.fetchone()["state"] == "running"
+        row = cur.fetchone()
+        return bool(
+            row and row["state"] == "running"
+            and row["deadline_ms"] > time.time_ns() // 1_000_000
+        )
 
 
 def request(task, run, job):
     data = payload(task, run, job)
-    message = json.dumps(data).encode() + b"\n"
-    if len(message) > MAX:
-        raise ValueError("Too large")
+    attachment = b""
+    if job["operation"]:
+        params, attachment = tooling.inputs(task, job)
+        data.update(params)
+    message, attachment = host.frame(data, attachment)
     with connect() as (image, sock, stream):
         if task.runner != image or not active(run, job["job_id"]):
             raise ValueError("Changed runner or cancelled")
         sock.sendall(message)
+        sock.sendall(attachment)
         until = time.monotonic() + job["seconds"] + 55
         while not select.select([sock], [], [], 0.2)[0]:
             if time.monotonic() > until or not active(run, job["job_id"]):
                 raise TimeoutError
-        result = json.loads(stream.readline(MAX + 1))
+        line, installed = host.receive(stream)
+        result = json.loads(line)
+    expect_prefix = (
+        job["operation"] == "install"
+        and result["state"] == "finished"
+        and result.get("exit_code") == 0
+    )
+    if bool(installed) != expect_prefix:
+        raise ValueError("Unexpected installation result")
     if "files" in result:
         if task.access != "edit" or not job["capture"]:
             raise ValueError("Unexpected capture")
         result["output_tree"] = bench.import_files(
             task, result.pop("files"), data["files"]
         )
-    return result
+    return result, installed
 
 
 def run_job(task, run, key):
     from .controller import lock
-    from .peers import enqueue
 
     with transaction() as cur:
         lock(cur, run)
@@ -188,22 +231,64 @@ def run_job(task, run, key):
         if not cur.rowcount:
             return
         cur.execute(
-            "SELECT * FROM command_jobs WHERE run_id=%s AND job_id=%s", (run, key)
+            """SELECT j.*,r.operation,r.parameters FROM command_jobs j
+            LEFT JOIN tool_requests r USING(run_id,job_id)
+            WHERE run_id=%s AND job_id=%s""",
+            (run, key),
         )
         job = cur.fetchone()
     try:
-        result = request(task, run, job)
+        if job["operation"] == "acquire":
+            objects = tooling.store(task)
+
+            def current():
+                return active(run, key)
+
+            with objects.locked(active=current):
+                result, data = tooling.download(task, run, job, objects, current)
+                publish(objects, run, job, result, data)
+            return
+        result, installed = request(task, run, job)
         state = result.pop("state")
+        if installed:
+            objects = tooling.store(task)
+            with objects.locked(active=lambda: active(run, key)):
+                result["environment"] = key
+                publish(objects, run, job, result, installed)
+            return
+    except ObjectError as exc:
+        state = "failed"
+        result = {"error": str(exc)}
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        state, result = (
-            "failed",
-            {
-                "error": "Runner, snapshot or capture failed. Check size, file types and working directory."
-            },
-        )
+        state = "failed"
+        if job["operation"] == "acquire":
+            result = {"error": "Transfer failed. Check destination, type and byte limit."}
+        elif job["operation"]:
+            result = {"error": "Runner, capture or tooling failed. Check stored objects, integrity, size and quota."}
+        else:
+            result = {"error": "Runner, snapshot or capture failed. Check size, file types and working directory."}
+    finish(run, job, state, result)
+
+
+def publish(objects, run, job, result, data):
+    """The object lock spans publication so cancellation can discard new bytes."""
+    if not active(run, job["job_id"]):
+        return
+    digest = hashlib.sha256(data).hexdigest()
+    created = objects.put_locked(digest, [data])
+    result.update(sha256=digest, size=len(data), stored=created)
+    if not finish(run, job, "finished", result) and created:
+        objects.target(digest).unlink()
+
+
+def finish(run, job, state, result):
+    from .controller import lock
+    from .peers import enqueue
+
+    key = job["job_id"]
     with transaction() as cur:
         row = lock(cur, run)
-        if row["state"] != "running":
+        if row["state"] != "running" or row["deadline_ms"] <= time.time_ns() // 1_000_000:
             return
         cur.execute(
             "UPDATE command_jobs SET state=%s,result=%s WHERE run_id=%s AND job_id=%s AND state='running'",
@@ -223,6 +308,7 @@ def run_job(task, run, key):
                 "job",
                 json.dumps({"job": key, "state": state, "read_with": "job"}),
             )
+        return True
 
 
 def start(task, run, key):

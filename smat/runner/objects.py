@@ -1,4 +1,4 @@
-"""Bounded offline object storage for the task environment preflight.
+"""Bounded opaque object storage for task environments.
 
 The caller selects an operator-owned private directory and trusted task ID.
 No network, unpacking, executable files or peer-provided filesystem paths.
@@ -9,9 +9,14 @@ import hashlib
 import os
 import re
 import tempfile
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+
+
+class ObjectError(ValueError):
+    """Safe to include in a receipt: never interpolate a path or user input."""
 
 
 class Store:
@@ -29,11 +34,21 @@ class Store:
             raise ValueError("Expected a private task directory")
 
     @contextmanager
-    def locked(self):
+    def locked(self, *, active=None):
         # One staged object per task; even independent processes share this lock.
         fd = os.open(self.path, os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            if active is None:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            else:
+                while active():
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        time.sleep(0.2)
+                else:
+                    raise TimeoutError
             for partial in self.path.glob(".pending-*"):
                 partial.unlink()
             yield
@@ -50,30 +65,34 @@ class Store:
         with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as f:
             data = f.read(self.limit + 1)
         if len(data) > self.limit or hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError("Object integrity check failed")
+            raise ObjectError("Object integrity check failed")
         return data
 
     def put(self, digest, chunks):
         """Verify a stream before atomic publication. A hit never opens the source."""
-        path = self.target(digest)
         with self.locked():
-            if path.exists():
-                self.read(digest)
-                return False
-            remaining = self.quota - sum(f.stat().st_size for f in self.path.iterdir())
-            hashed = hashlib.sha256()
-            with tempfile.NamedTemporaryFile(dir=self.path, prefix=".pending-") as f:
-                for chunk in chunks:
-                    if f.tell() + len(chunk) > min(self.limit, remaining):
-                        raise ValueError("Object or task byte limit exceeded")
-                    f.write(chunk)
-                    hashed.update(chunk)
-                if not f.tell() or hashed.hexdigest() != digest:
-                    raise ValueError("Object integrity check failed")
-                f.flush()
-                os.fsync(f.fileno())
-                os.link(f.name, path)
-            return True
+            return self.put_locked(digest, chunks)
+
+    def put_locked(self, digest, chunks):
+        """Caller holds locked() through durable receipt publication."""
+        path = self.target(digest)
+        if path.exists():
+            self.read(digest)
+            return False
+        remaining = self.quota - sum(f.stat().st_size for f in self.path.iterdir())
+        hashed = hashlib.sha256()
+        with tempfile.NamedTemporaryFile(dir=self.path, prefix=".pending-") as f:
+            for chunk in chunks:
+                if f.tell() + len(chunk) > min(self.limit, remaining):
+                    raise ObjectError("Object or task byte limit exceeded")
+                f.write(chunk)
+                hashed.update(chunk)
+            if not f.tell() or hashed.hexdigest() != digest:
+                raise ObjectError("Object integrity check failed")
+            f.flush()
+            os.fsync(f.fileno())
+            os.link(f.name, path)
+        return True
 
     def remove(self, digest):
         with self.locked():

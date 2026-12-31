@@ -46,7 +46,7 @@ def destination(url, origins, recommended):
     return host
 
 
-def _get(url, host, limit, types):
+def _get(url, host, limit, types, *, active=None):
     """Pin a screened IPv4 address but verify TLS by name."""
     try:
         addresses = [
@@ -58,35 +58,58 @@ def _get(url, host, limit, types):
         ):
             raise ValueError("Web destination is not public")
         # curl -q first: no user config. No -L, proxies, cookies, auth or compression.
-        proc = subprocess.run(
-            [
-                "curl",
-                "-q",
-                "--silent",
-                "--path-as-is",
-                "--globoff",
-                "--fail",
-                "--proto",
-                "=https",
-                "--noproxy",
-                "*",
-                "--resolve",
-                f"{host}:443:{addresses[0]}",
-                "--max-time",
-                "15",
-                "--max-filesize",
-                str(limit),
-                "--write-out",
-                "\n%{response_code}\n%{content_type}",
-                "--url",
-                url,
-            ],
-            env={"PATH": "/usr/bin:/bin"},
-            capture_output=True,
-            timeout=20,
-            check=True,
-        )
-        body, status, mime = proc.stdout.rsplit(b"\n", 2)
+        args = [
+            "curl",
+            "-q",
+            "--silent",
+            "--path-as-is",
+            "--globoff",
+            "--fail",
+            "--proto",
+            "=https",
+            "--noproxy",
+            "*",
+            "--resolve",
+            f"{host}:443:{addresses[0]}",
+            "--max-time",
+            "15",
+            "--max-filesize",
+            str(limit),
+            "--write-out",
+            "\n%{response_code}\n%{content_type}",
+            "--url",
+            url,
+        ]
+        env = {"PATH": "/usr/bin:/bin"}
+        if active is None:
+            output = subprocess.run(
+                args, env=env, capture_output=True, timeout=20, check=True
+            ).stdout
+        else:
+            if not active():
+                raise TimeoutError
+            with subprocess.Popen(
+                args,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            ) as proc:
+                try:
+                    deadline = time.monotonic() + 20
+                    while True:
+                        try:
+                            output, _ = proc.communicate(timeout=0.25)
+                            break
+                        except subprocess.TimeoutExpired:
+                            if time.monotonic() >= deadline or not active():
+                                raise TimeoutError
+                    if proc.returncode:
+                        raise ValueError("Public transfer failed or exceeded size limit")
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+        body, status, mime = output.rsplit(b"\n", 2)
         if (
             status != b"200"
             or len(body) > limit

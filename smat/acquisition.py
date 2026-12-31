@@ -86,7 +86,7 @@ class Acquisition(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
     # Preserve the existing opt-in --network public document permission.
-    # Neither of the other two operations is exposed to peers yet.
+    # Tooling has separate grants. Resource downloads are not enabled.
     documents: Origins = Origins(policy="public")
     tooling: Origins = Origins(policy="recommended")
     resources: Origins = Origins(policy="recommended")
@@ -97,3 +97,27 @@ class Acquisition(BaseModel):
             "tooling": self.tooling.permitted(TOOLING),
             "resources": self.resources.permitted(RESOURCES),
         }
+
+
+class Tooling(BaseModel):
+    """Independent opt-ins, not implied by lookup, execution or origin filters."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    acquire: bool = False
+    install: bool = False
+    reuse: bool = False
+
+    def check(self, isolated, filters):
+        if self.acquire and filters.tooling.policy == "offline":
+            raise ValueError("Tool acquisition needs a non-offline tooling filter")
+        if (self.install or self.reuse) and not isolated:
+            raise ValueError("Tool installation and reuse require isolated execution")
+
+    def describe(self):
+        if not any(self.model_dump().values()):
+            return "tooling: disabled"
+        return (
+            f"tooling: {self.model_dump_json()} (acquire permits outbound HTTPS); "
+            "9 MiB/object, 64 MiB/run acquisition reservations, 20 MiB/task, "
+            "8 MiB/2048 files installed, 2 active/128 total jobs"
+        )

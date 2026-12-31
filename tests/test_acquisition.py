@@ -2,13 +2,14 @@
 
 import argparse
 import hashlib
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from smat import skill, sources
-from smat.acquisition import Acquisition, OriginDenied, Origins
+from smat.acquisition import Acquisition, OriginDenied, Origins, Tooling
 from smat.defaults import Defaults
 from smat.runner.objects import Store
 
@@ -50,6 +51,31 @@ deny = ["PyPI.org"]
             override = Acquisition.model_validate_json(pinned)
             launch = argparse.Namespace(command="start", acquisition=override)
             self.assertEqual(Defaults.load().resolve(launch).acquisition, filters)
+
+    def test_grants_are_explicit_pinned_and_replaceable(self):
+        self.assertEqual(Defaults(network="public").tooling, Tooling())
+        for settings in (
+            {"install": True}, {"reuse": True}, {"acquire": 1}, {"execute": True}
+        ):
+            with self.assertRaises(ValueError):
+                Defaults(tooling=settings)
+        with self.assertRaises(ValueError):
+            Defaults(
+                tooling={"acquire": True},
+                acquisition={"tooling": {"policy": "offline"}},
+            )
+        settings = Defaults(
+            provider="scripted", execution="isolated",
+            tooling=Tooling(acquire=True, install=True, reuse=True),
+        )
+        args = skill.command(
+            {"name": "submit", "arguments": {"goal": "--tooling={}"}}, settings
+        )
+        (pinned,) = [a.split("=", 1)[1] for a in args if a.startswith("--tooling=")]
+        self.assertEqual(Tooling.model_validate_json(pinned), settings.tooling)
+        for replacement in (Tooling(), Tooling(reuse=True)):
+            override = argparse.Namespace(command="continue", tooling=replacement)
+            self.assertEqual(settings.resolve(override).tooling, replacement)
 
     def test_reject_malformed_names_and_ambiguous_settings(self):
         for host in (
@@ -98,6 +124,33 @@ class Transfers(unittest.TestCase):
         self.dns = self.enterContext(patch("smat.sources.socket.getaddrinfo"))
         self.dns.return_value = [(None, None, None, None, ("93.184.216.34", 443))]
         self.curl = self.enterContext(patch("smat.sources.subprocess.run"))
+
+    def test_cancellable_download_verifies_response_and_terminates_curl(self):
+        def fetch(active):
+            return sources._get(
+                WHEEL, "files.pythonhosted.org", 5, sources.DISTRIBUTIONS, active=active
+            )
+
+        with patch("smat.sources.subprocess.Popen") as popen:
+            proc = popen.return_value.__enter__.return_value
+            proc.returncode = 0
+            proc.communicate.return_value = (b"abc\n200\napplication/octet-stream", None)
+            self.assertEqual(fetch(lambda: True), b"abc")
+            cmd = popen.call_args.args[0]
+            self.assertIn("files.pythonhosted.org:443:93.184.216.34", cmd)
+            self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "5")
+            self.assertEqual(popen.call_args.kwargs["env"], {"PATH": "/usr/bin:/bin"})
+            for body in (b"123456\n200\napplication/zip", b"x\n302\napplication/zip"):
+                proc.communicate.return_value = (body, None)
+                with self.assertRaises(ValueError):
+                    fetch(lambda: True)
+            proc.communicate.side_effect = subprocess.TimeoutExpired(cmd, 0.25)
+            proc.poll.return_value = None
+            running = iter([True, False])
+            with self.assertRaises(ValueError):
+                fetch(lambda: next(running))
+            proc.kill.assert_called_once()
+        self.curl.assert_not_called()
 
     def test_tooling_and_resources_are_separate_from_lookup_and_each_other(self):
         body = b"\xff\x00" * 40000

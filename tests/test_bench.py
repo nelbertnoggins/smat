@@ -1,24 +1,39 @@
 """Shared workspace mechanics; opt-in disposable Docker jobs, never inference."""
 
-import json
+import hashlib
+import io
 import os
 import socketserver
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from uuid import uuid4
 
 import test_tasks
 
-from smat import bench, jobs, publication
-from smat.acquisition import Acquisition, Origins
+from probes.harness.dependency_test import sample
+from smat import bench, jobs, publication, tooling
+from smat.acquisition import Acquisition, Origins, Tooling
 from smat.db import migrate
 from smat.runner import host
 from smat.workspaces import Task, git
 
 
 class Boundary(test_tasks.Fixture):
+    def test_binary_broker_frames(self):
+        payload = b"\n\x00\xff" * 65536
+        header, data = host.frame({"capture": False}, payload)
+        stream = io.BytesIO(header + data + b'0 {}\n')
+        self.assertEqual(host.receive(stream), (b'{"capture": false}\n', payload))
+        self.assertEqual(host.receive(stream), (b'{}\n', b''))
+        for invalid in (b"-1 {}\n", b"1 {}\n", b"0 {}", b"9437185 {}\n"):
+            with self.assertRaises(ValueError):
+                host.receive(io.BytesIO(invalid))
+        with self.assertRaises(ValueError):
+            host.frame({}, bytes(host.ATTACHMENT + 1))
+
     def test_untrusted_capture(self):
         task = Task.new(self.work, self.home)
         for files in (
@@ -217,10 +232,12 @@ class Workbench(test_tasks.Fixture):
         class Handler(socketserver.StreamRequestHandler):
             def handle(self):
                 self.wfile.write(self.server.image.encode() + b"\n")
-                if line := self.rfile.readline(host.MAX + 1):
-                    response = host.serve(self.connection, self.server.image, line)
+                if header := self.rfile.readline(host.MAX + 12):
+                    line, data = host.receive(self.rfile, header)
+                    response = host.serve(self.connection, self.server.image, line, data)
                     try:
-                        self.wfile.write(json.dumps(response).encode() + b"\n")
+                        for part in host.frame(response, response.pop("attachment", b"")):
+                            self.wfile.write(part)
                     except BrokenPipeError:
                         pass
 
@@ -241,6 +258,223 @@ class Workbench(test_tasks.Fixture):
                 return info
             time.sleep(0.1)
         self.fail("Job did not finish")
+
+    def test_controlled_download_without_execution(self):
+        (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
+        for name in ("execute", "install", "lookup"):
+            self.assertEqual(self.call(peer, name)["error"]["code"], "DENIED")
+        self.assertIn("acquire", self.task.tools)
+        req = {"url": "https://pypi.org/pypi/sample/json", "metadata": True}
+        data = b'{' + b' ' * 8192 + b'"version": "1.0"}'
+        with patch("smat.sources._get", return_value=data) as fetch:
+            for override, reason in (
+                ({"url": "https://blocked.example.org/"}, "ORIGIN_DENIED"),
+                ({"metadata": False}, "INVALID_REQUEST"),
+                ({"url": "https://pypi.org/?secret"}, "INVALID_REQUEST"),
+            ):
+                reply = self.call(peer, "acquire", req | override)
+                self.assertEqual(reply["error"]["code"], reason)
+            fetch.assert_not_called()
+            key = uuid4().hex
+            request = self.call(peer, "acquire", req, key)
+            self.assertEqual(request, self.call(peer, "acquire", req, key))
+            item = self.wait(peer, request["result"]["job"])
+            self.assertEqual(item["state"], "finished", item)
+            self.assertEqual(item["reserved_bytes"], tooling.METADATA)
+            fetch.assert_called_once()
+            first = self.result(peer, "inventory", metadata=item["job_id"])
+            last = self.result(peer, "inventory", metadata=item["job_id"], offset=first["next_offset"])
+            self.assertEqual(first["untrusted_text"] + last["untrusted_text"], data.decode())
+            with patch("smat.tooling.RUN_BYTES", tooling.METADATA + 12):
+                bad = self.result(peer, "acquire", **req, max_bytes=12)
+                self.assertEqual(self.wait(peer, bad["job"])["state"], "failed")
+                self.assertEqual(self.call(peer, "acquire", req)["error"]["code"], "LIMIT")
+        self.assertEqual(len(self.result(peer, "inventory")["receipts"]), 1)
+        self.end()
+
+    def test_cancel_download_and_fence_late_result(self):
+        task = Task.new(self.work, self.home, tooling=Tooling(acquire=True))
+        a, b = self.start(task, 2)
+        entered = threading.Event()
+        release = threading.Event()
+        done = threading.Event()
+        req = {"url": "https://pypi.org/pypi/x/json", "metadata": True}
+
+        def delayed(*args, **kwargs):
+            entered.set()
+            release.wait(5)
+            done.set()
+            return b"{}"
+
+        objects = tooling.store(task)
+        with patch("smat.sources._get", side_effect=delayed):
+            key = self.result(a, "acquire", **req)["job"]
+            try:
+                self.assertTrue(entered.wait(5))
+                cancel = {"job": key, "cancel": True}
+                self.assertEqual(self.call(b, "job", cancel)["error"]["code"], "DENIED")
+                self.assertEqual(self.result(a, "job", **cancel)["state"], "cancelled")
+            finally:
+                release.set()
+            self.assertTrue(done.wait(5))
+        with objects.locked():
+            self.assertFalse(list(objects.path.iterdir()))
+        self.assertEqual(self.result(b, "inventory")["receipts"], [])
+        self.assertEqual(self.wait(b, key)["state"], "cancelled")
+        self.end()
+
+    def test_receipt_visibility_and_invalid_installations(self):
+        image = self.broker()
+        grants = Tooling(acquire=True, install=True, reuse=True)
+        (peer,) = self.start(Task.new(self.work, self.home, runner=image, tooling=grants))
+        req = {"url": "https://files.pythonhosted.org/a", "max_bytes": 2}
+
+        def run(tool, **args):
+            return self.wait(peer, self.result(peer, tool, **args)["job"])
+
+        with patch("smat.sources._get", return_value=b"{}"):
+            failed = run("acquire", **req, sha256="0" * 64)
+            self.assertEqual(failed["state"], "failed")
+            self.assertIn("SHA-256 mismatch", failed["error"])
+            good = run("acquire", **req, sha256=hashlib.sha256(b"{}").hexdigest())
+            files = {"input": good["job_id"]}
+            prefix = "mkdir /tmp/smat-tools && cd /tmp/smat-tools && "
+            for command in ("truncate -s 8388609 large", "ln -s /etc/passwd link"):
+                result = run("install", files=files, command=prefix + command)
+                self.assertEqual(result["state"], "failed", result)
+                self.assertNotIn("sha256", result)
+            install = run("install", files=files, command=prefix + "echo ok > test")
+            self.assertEqual(install["state"], "finished", install)
+            for _ in range(17):
+                meta = run("acquire", **req, metadata=True)
+            first = self.result(peer, "inventory")
+            self.assertEqual(first["next_offset"], 16)
+            second = self.result(peer, "inventory", offset=first["next_offset"])
+            self.assertEqual(len(second["receipts"]), 3)
+            self.assertIsNone(second["next_offset"])
+            for job in (failed, meta, install):
+                reply = self.call(peer, "install", {
+                    "files": {"data": job["job_id"]}, "command": "true"
+                })
+                self.assertEqual(reply["error"]["code"], "NOT_FOUND")
+        record = self.end()
+        (peer,) = self.start(Task.reopen(
+            self.work, self.home, record, continuing=True, runner=image,
+            tooling=Tooling(install=True, reuse=True),
+        ))
+        items = self.result(peer, "inventory")["receipts"]
+        self.assertEqual([r["job_id"] for r in items], [install["job_id"], good["job_id"]])
+        self.assertEqual(self.call(peer, "inventory", {"metadata": meta["job_id"]})["error"]["code"], "NOT_FOUND")
+        key = self.result(peer, "install", files=files, command=prefix + "touch tmp; sleep 20")["job"]
+        time.sleep(0.5)
+        self.c.interrupt(self.run)
+        job = self.c.export(self.run)["task"]["workbench"]["jobs"][0]
+        self.assertEqual((job["job_id"], job["state"]), (key, "interrupted"))
+        self.assertNotIn("environment", job)
+        self.end()
+
+    def test_two_peer_install_recovery_and_reuse(self):
+        image = self.broker()
+        grants = Tooling(acquire=True, install=True, reuse=True)
+        self.init()
+        a, b = self.start(Task.new(self.work, self.home, runner=image, tooling=grants), 2)
+        self.assertNotIn("lookup", self.task.tools)
+        reader, number, other = (
+            sample("sample_reader", "1.0", "from sample_number import parse\n", "sample-number>=1,<2"),
+            sample("sample_number", "1.0", "parse = int\n"),
+            sample("sample_number", "2.0", "def parse(s): return -1\n"),
+        )
+        files = dict([reader, number, other])
+
+        def download(url, *args, **kwargs):
+            return files[url.rsplit("/", 1)[1]]
+
+        def acquire(peer, name):
+            return self.result(peer, "acquire", url="https://files.pythonhosted.org/" + name,
+                               sha256=hashlib.sha256(files[name]).hexdigest(), max_bytes=len(files[name]))["job"]
+
+        def run(peer, tool, **kwargs):
+            return self.wait(peer, self.result(peer, tool, **kwargs)["job"])
+
+        with patch("smat.sources._get", side_effect=download) as fetch:
+            with ThreadPoolExecutor(2) as pool:
+                keys = list(pool.map(lambda peer: acquire(peer, reader[0]), (a, b)))
+            results = [self.wait(a, key) for key in keys]
+            self.assertEqual([j["state"] for j in results], ["finished"] * 2, results)
+            self.assertEqual(sum(j["stored"] for j in results), 1)
+            self.assertIn(next(j["cached_from"] for j in results if not j["stored"]), keys)
+            fetch.assert_called_once()
+            refs = {reader[0]: keys[0], other[0]: acquire(b, other[0])}
+            self.wait(a, refs[other[0]])
+            install = """set -e
+                test ! -e /tmp/task && test ! -w /usr && test ! -e /smat-home
+                test "$(id -u)" = 10001
+                test "$(ls /sys/class/net)" = lo
+                python -I -m pip --isolated install --no-index --find-links=. --only-binary=:all: --no-cache-dir --no-compile --target /tmp/smat-tools sample-reader
+            """
+            failed = run(a, "install", files=refs, command=install)
+            self.assertEqual(failed["state"], "failed", failed)
+            self.assertIn("No matching distribution", failed["output"])
+            self.assertNotIn("environment", failed)
+            refs[number[0]] = acquire(a, number[0])
+            self.wait(b, refs[number[0]])
+            installed = run(b, "install", files=refs, command=install)
+            self.assertEqual(installed["state"], "finished", installed)
+            env = installed["environment"]
+            self.assertEqual(installed["platform"]["system"], "Linux")
+            self.assertEqual(installed["parameters"]["files"], refs)
+            self.assertEqual(fetch.call_count, 3)
+        saved = self.c.export(self.run)
+        self.assertFalse(any(j["matches_integration"] for j in saved["task"]["workbench"]["jobs"]))
+        self.c.task = Task.reopen(self.work, self.home, saved)
+        self.assertEqual(self.c.task.tooling, grants)
+        objects = tooling.store(self.task)
+        for digest in installed["parameters"]["digests"].values():
+            objects.remove(digest)
+        command = """set -e
+            test ! -e /tmp/inputs
+            test ! -e /tmp/smat-tools/previous
+            python -c 'from sample_reader import parse; print(parse("42"))'
+            touch /tmp/smat-tools/previous
+            rm /tmp/smat-tools/sample_number.py
+        """
+        args = {"command": command, "environment": env, "space": "integration"}
+        with patch("smat.sources._get") as fetch:
+            first = run(a, "execute", **args, capture=True)
+            self.assertEqual(first.get("output"), "42\n", first)
+            self.assertEqual(first["output_tree"], first["tree_id"])
+            self.assertEqual(first["parameters"]["digests"][env], installed["sha256"])
+            self.assertEqual(git(self.work, "show", ":a"), "staged")
+            self.assertEqual((self.work / "a").read_text(), "dirty")
+            record = self.end()
+            (c,) = self.start(Task.reopen(self.work, self.home, record, continuing=True,
+                                          runner=image, tooling=Tooling(reuse=True)))
+            for tool in ("install", "acquire", "lookup"):
+                self.assertEqual(self.call(c, tool)["error"]["code"], "DENIED")
+            self.assertEqual([r["job_id"] for r in self.result(c, "inventory")["receipts"]], [env])
+            second = run(c, "execute", **args)
+            self.assertEqual(second.get("output"), "42\n", second)
+            self.assertEqual(second["exit_code"], 0)
+            self.assertEqual(second["tree_id"], first["tree_id"])
+            objects.target(installed["sha256"]).write_bytes(b"changed")
+            self.assertIn("integrity", run(c, "execute", **args)["error"])
+            objects.remove(installed["sha256"])
+            self.assertIn("missing", run(c, "execute", **args)["error"])
+            self.assertFalse(list(objects.path.iterdir()))
+            record = self.end()
+            (c,) = self.start(Task.reopen(self.work, self.home, record, continuing=True, runner=image))
+            self.assertNotIn("inventory", self.task.tools)
+            self.assertEqual(self.call(c, "execute", args)["error"]["code"], "DENIED")
+            record = self.end()
+            (c,) = self.start(Task.reopen(self.work, self.home, record, continuing=True,
+                                          runner="sha256:" + "0"*64, tooling=Tooling(reuse=True)))
+            self.assertEqual(self.call(c, "execute", args)["error"]["code"], "NOT_FOUND")
+            self.end()
+            (c,) = self.start(Task.new(self.work, self.home, runner=image, tooling=grants))
+            self.assertEqual(self.call(c, "execute", args)["error"]["code"], "NOT_FOUND")
+            self.assertEqual(self.call(c, "install", {"files": refs, "command": install})["error"]["code"], "NOT_FOUND")
+            self.end()
+            fetch.assert_not_called()
 
     def test_real_build_repair_integration(self):
         image = self.broker()
@@ -318,6 +552,8 @@ class Workbench(test_tasks.Fixture):
         command = """set -e
 printf changed >a
 python - <<'PYTHON'
+import hashlib
+import io
 import os, subprocess
 assert os.getuid()==10001
 assert not any(v for k,v in os.environ.items() if k.upper().endswith('_PROXY'))

@@ -10,10 +10,37 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from uuid import uuid4
 
 MAX = 48 * 1024 * 1024
 LIMIT = 16384
+ATTACHMENT = 9 * 1024 * 1024
+
+
+def frame(message, attachment=b""):
+    """Length + bounded JSON line, then exactly that many opaque bytes."""
+    line = json.dumps(message).encode() + b"\n"
+    if len(line) > MAX or len(attachment) > ATTACHMENT:
+        raise ValueError("Oversized runner message")
+    return str(len(attachment)).encode() + b" " + line, attachment
+
+
+def receive(stream, header=None):
+    header = stream.readline(MAX + 12) if header is None else header
+    size, line = header.split(b" ", 1)
+    if (
+        not size.isdigit()
+        or len(size) > 8
+        or int(size) > ATTACHMENT
+        or len(line) > MAX
+        or not line.endswith(b"\n")
+    ):
+        raise ValueError("Invalid runner frame")
+    data = stream.read(int(size))
+    if len(data) != int(size):
+        raise ValueError("Truncated runner frame")
+    return line, data
 
 
 def docker(*args):
@@ -135,7 +162,25 @@ def disposable(image):
         )
 
 
-def execute(conn, image, job):
+RECEIVE = """
+import json, os, platform, sys
+os.mkdir('/tmp/inputs')
+for name, length in json.loads(sys.argv[1]):
+    data = sys.stdin.buffer.read(length)
+    if len(data) != length:
+        raise ValueError
+    with open('/tmp/inputs/' + name, 'xb') as f:
+        f.write(data)
+print(json.dumps(dict(system=platform.system(), architecture=platform.machine(),
+                      abi=sys.implementation.cache_tag)))
+"""
+
+
+def helper(mode):
+    return ["python", "-I", "-c", Path(__file__).with_name("prefix.py").read_text(), mode]
+
+
+def execute(conn, image, job, attachment=b""):
     command, seconds, cwd = job.pop("command"), job.pop("seconds"), job["cwd"]
     if (
         not isinstance(command, str)
@@ -145,16 +190,43 @@ def execute(conn, image, job):
         or not isinstance(cwd, str)
     ):
         raise ValueError
+    install = job.pop("install", None)
+    restore = job.pop("restore", False)
+    if bool(attachment) != bool(install or restore) or len(attachment) > ATTACHMENT:
+        raise ValueError
+    if install is not None:
+        if (
+            restore
+            or not isinstance(install, list)
+            or not 1 <= len(install) <= 32
+            or job["capture"]
+            or set(job) != {"cwd", "capture"}
+        ):
+            raise ValueError
+        for name, size in install:
+            if (
+                not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}", name)
+                or type(size) is not int
+                or size <= 0
+            ):
+                raise ValueError
+        if sum(size for _, size in install) != len(attachment):
+            raise ValueError
     with disposable(image) as cid:
         guest = ["python", "-I", "/guest.py"]
-        code, _, _ = pipe(
-            conn,
-            cid,
-            [*guest, "setup"],
-            time.monotonic() + 15,
-            LIMIT,
-            json.dumps(job).encode(),
-        )
+        deadline = time.monotonic() + 20
+        if install:
+            setup = ["python", "-I", "-c", RECEIVE, json.dumps(install)]
+            code, platform, _ = pipe(conn, cid, setup, deadline, LIMIT, attachment)
+            directory = "/tmp/inputs"
+        else:
+            code, _, _ = pipe(
+                conn, cid, [*guest, "setup"], deadline, LIMIT, json.dumps(job).encode()
+            )
+            directory = "/tmp/task/" + cwd
+            if not code and restore:
+                code, _, _ = pipe(conn, cid, helper("restore"), deadline, LIMIT, attachment)
+                command = 'export PATH="/tmp/smat-tools/bin:$PATH" PYTHONPATH=/tmp/smat-tools; ' + command
         if code:
             raise ValueError
         start = time.monotonic()
@@ -167,7 +239,7 @@ def execute(conn, image, job):
                     "-c",
                     'cd -- "$1" && exec /bin/sh -c "$2"',
                     "smat",
-                    "/tmp/task/" + cwd,
+                    directory,
                     command,
                 ],
                 start + seconds,
@@ -182,6 +254,18 @@ def execute(conn, image, job):
             "truncated": truncated,
             "elapsed_ms": int((time.monotonic() - start) * 1000),
         }
+        if install:
+            result["platform"] = json.loads(platform)
+            if code:
+                result.update(state="failed", error="Installer exited nonzero; no environment saved")
+            else:
+                status, data, large = pipe(
+                    conn, cid, helper("freeze"), time.monotonic() + 15, ATTACHMENT
+                )
+                if status or large:
+                    result.update(state="failed", error="Missing, unsafe or oversized /tmp/smat-tools prefix")
+                else:
+                    result["attachment"] = data
         if job["capture"]:
             status, files, large = pipe(
                 conn, cid, [*guest, "collect"], time.monotonic() + 15, MAX
@@ -192,9 +276,9 @@ def execute(conn, image, job):
         return result
 
 
-def serve(conn, image, line):
+def serve(conn, image, line, attachment=b""):
     try:
-        return execute(conn, image, json.loads(line))
+        return execute(conn, image, json.loads(line), attachment)
     except (
         OSError,
         Cancelled,
@@ -228,31 +312,36 @@ def main():
     ) as app:
 
         def respond(key, result):
+            attachment = result.pop("attachment", b"")
+            line, data = frame(result, attachment)
             with write:
-                app.stdin.write(key + b" " + json.dumps(result).encode() + b"\n")
+                app.stdin.write(key + b" " + line)
+                app.stdin.write(data)
                 app.stdin.flush()
 
-        def run(key, conn, body):
+        def run(key, conn, body, data):
             try:
                 with conn:
-                    respond(key, serve(conn, image, body))
+                    respond(key, serve(conn, image, body, data))
             finally:
                 pending.pop(key).close()
 
         print("SMAT offline runner:", image, flush=True)
         try:
-            while line := app.stdout.readline(MAX + 40):
+            while line := app.stdout.readline(MAX + 48):
                 key, body = line.split(b" ", 1)
                 if not re.fullmatch(b"[a-f0-9]{32}", key) or not line.endswith(b"\n"):
                     raise ValueError("Invalid request")
                 if body == b"cancel\n":
                     if control := pending.get(key):
                         control.close()
-                elif key in pending or len(pending) >= 2:
+                    continue
+                body, data = receive(app.stdout, body)
+                if key in pending or len(pending) >= 2:
                     respond(key, {"state": "busy"})
                 else:
                     pending[key], conn = socket.socketpair()
-                    threading.Thread(target=run, args=(key, conn, body)).start()
+                    threading.Thread(target=run, args=(key, conn, body, data)).start()
         finally:
             for control in list(pending.values()):
                 control.close()

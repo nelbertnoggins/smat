@@ -19,6 +19,8 @@ MUTATIONS = {
     "amend",
     "save",
     "execute",
+    "acquire",
+    "install",
     "job",
     "report",
     "push",

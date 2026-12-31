@@ -95,18 +95,19 @@ def run(network, password):
             cli("up")
             if runner:
                 broker = subprocess.Popen([LAUNCHER, "runner"], env=env)
-                subprocess.run(
-                    [
-                        "docker",
-                        "exec",
-                        network,
-                        "python",
-                        "-m",
-                        "probes.harness.workbench_scenario",
-                    ],
-                    timeout=55,
-                    check=True,
-                )
+                for scenario in ("workbench_scenario", "tooling_scenario"):
+                    subprocess.run(
+                        [
+                            "docker",
+                            "exec",
+                            network,
+                            "python",
+                            "-m",
+                            "probes.harness." + scenario,
+                        ],
+                        timeout=55,
+                        check=True,
+                    )
             config = home / "config.toml"
             config.write_text(
                 'provider = "scripted"\naccess = "edit"\napproval = "manual"\nconcurrent = 3\n'
