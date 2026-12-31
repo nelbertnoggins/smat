@@ -185,6 +185,20 @@ class Transfers(unittest.TestCase):
             proc.kill.assert_called_once()
         self.curl.assert_not_called()
 
+    def test_pypi_binary_type_only_for_pinned_distributions(self):
+        body = b"example"
+        sha = hashlib.sha256(body).hexdigest()
+        self.curl.return_value.stdout = body + b"\n200\nbinary/octet-stream"
+        with self.assertRaises(ValueError):
+            sources.web(WHEEL)
+        with self.assertRaises(ValueError):
+            sources._get(WHEEL, "files.pythonhosted.org", 100, (b"application/json",))
+        with self.assertRaises(ValueError):
+            sources.acquire(self.store, self.filters, "tooling", WHEEL, "0" * 64)
+        self.assertFalse(list(self.store.path.iterdir()))
+        self.assertTrue(sources.acquire(self.store, self.filters, "tooling", WHEEL, sha))
+        self.assertEqual(self.store.read(sha), body)
+
     def test_tooling_and_resources_are_separate_from_lookup_and_each_other(self):
         body = b"\xff\x00" * 40000
         digest = hashlib.sha256(body).hexdigest()

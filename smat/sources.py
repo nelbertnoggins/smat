@@ -12,7 +12,10 @@ from urllib.parse import urlsplit
 from .acquisition import DOCUMENTS, RESOURCES, TOOLING, Origins, hostname
 
 TEXT = (b"text/plain", b"text/markdown", b"text/html", b"application/json")
-DISTRIBUTIONS = (b"application/octet-stream", b"application/zip", b"application/gzip")
+# PyPI serves some pinned wheels as binary/octet-stream, others as application/*.
+DISTRIBUTIONS = (
+    b"application/octet-stream", b"binary/octet-stream", b"application/zip", b"application/gzip"
+)
 
 
 def digest(value):
