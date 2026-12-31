@@ -239,8 +239,8 @@ metadata access to [inventory pages](stage-11-4-preflight.md#peer-tools-and-brok
 
 This is a [small-package experiment](stage-11-4-preflight.md#peer-tools-and-broker):
 9 MiB per distribution and per set of inspection or installation inputs, 512 KiB per
-metadata object, 64 MiB of acquisition reservations per run, 20 MiB of stored
-object payload per task and 8 MiB/2,048 files per installed prefix. Job limits
+metadata object, 64 MiB of acquisition reservations per run, 32 MiB of stored
+object payload per task and 16 MiB/2,048 files per installed prefix. Job limits
 are shared with ordinary commands. No root installs, general networked `pip`,
 private registry credentials or automatic package discovery. Objects persist
 in the private task home; automatic expiry is not implemented. Rebuild the

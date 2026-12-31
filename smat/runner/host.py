@@ -16,7 +16,8 @@ from uuid import uuid4
 MAX = 48 * 1024 * 1024
 LIMIT = 16384
 INSPECT_LIMIT = 4096
-ATTACHMENT = 9 * 1024 * 1024
+INPUTS = 9 * 1024 * 1024
+ATTACHMENT = 17 * 1024 * 1024
 
 
 def frame(message, attachment=b""):
@@ -213,7 +214,7 @@ def execute(conn, image, job, attachment=b""):
                 or size <= 0
             ):
                 raise ValueError
-        if sum(size for _, size in inputs) != len(attachment):
+        if len(attachment) > INPUTS or sum(size for _, size in inputs) != len(attachment):
             raise ValueError
     with disposable(image) as cid:
         guest = ["python", "-I", "/guest.py"]

@@ -418,3 +418,27 @@ docker exec "${SMAT_APP:-smat-app}" python -u -m probes.harness.mkdocs_scenario 
 verified, not that MkDocs is usable. Omit `--expect-prefix-limit` to require a
 saved installation and a fresh-job version check. Neither mode implements or
 scores the private pilot. Tear down all disposable resources afterwards.
+
+### Split budgets and buffered render
+
+The blocked-case flag above applies to `d6b542f`. At this checkpoint use
+`--allow-pypi` **without** `--expect-prefix-limit`. Keep the 9 MiB distribution
+and combined input bounds, 512 KiB JSON and 64 MiB run reservation ceiling;
+raise installed content to 16 MiB, its encoded frame to 17 MiB and task objects
+to 32 MiB. The 467 files produced exactly 11,786,803 encoded bytes and
+17,566,176 retained bytes including all downloads. No change to the image.
+
+The [scripted control](../../probes/harness/mkdocs_scenario.py) removed all
+32 downloads, then restored the same prefix in two concurrent offline jobs.
+Each used a temporary minimal config and a single current-edition source
+from the unmodified v2 handoff. Both strict builds passed the title check;
+the first attempt gave different page hashes. With `SOURCE_DATE_EPOCH=1700000000`
+both pages matched (`43a06f52cfa92406efd759f869c00831347140cc64136a95cf3d2bfd95c6c962`).
+Each site was 1,880,747 bytes. This is a render check, not the pilot or a
+comparison of every generated file. Nothing was captured or published.
+
+Cold fetch and inspections took 15.00 s, pip and measurement 875 ms, render
+pair 2.142 s wall including an intentional one-second overlap hold in each
+job. Job cgroup peaks sampled after rendering: 40,198,144 and 39,923,712 bytes;
+`/tmp` then held 15,147,008 bytes each. Peak Linux process RSS (KiB, not whole
+containers): scripted controller 91,436; host broker 41,792. Cache cleared.

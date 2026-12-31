@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import resource
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -54,6 +55,48 @@ print(json.dumps(dict(versions=versions, files=len(files),
                       payload=sum(p.stat().st_size for p in files),
                       paths=sum(len(p.relative_to(root).as_posix().encode()) for p in files))))
 PYTHON'''
+
+
+RENDER = OFFLINE + '''python -m mkdocs --version
+mkdir -p /tmp/pilot/docs
+cp product-docs/current/exports.md /tmp/pilot/docs/index.md
+cd /tmp/pilot
+printf 'site_name: Offline control\\nplugins: []\\n' > mkdocs.yml
+SOURCE_DATE_EPOCH=1700000000 python -m mkdocs build --strict
+python - <<'PYTHON'
+import hashlib, json, pathlib, os
+root = pathlib.Path('site')
+page = (root/'index.html').read_bytes()
+title = pathlib.Path('docs/index.md').read_text().splitlines()[0].removeprefix('# ')
+assert title and title.encode() in page
+stats = os.statvfs('/tmp')
+print(json.dumps(dict(page=hashlib.sha256(page).hexdigest(),
+    site=sum(p.stat().st_size for p in root.rglob('*') if p.is_file()),
+    scratch=(stats.f_blocks-stats.f_bfree)*stats.f_frsize,
+    memory_peak=int(pathlib.Path('/sys/fs/cgroup/memory.peak').read_text()))))
+PYTHON
+sleep 1'''
+
+
+def concurrent(peer, environment, command):
+    start = time.monotonic()
+    pending = {peer.call('execute', environment=environment, command=command, seconds=90)['job']
+               for _ in range(2)}
+    results = []
+    while pending:
+        check(time.monotonic() - start < 110, 'Missing concurrent job')
+        if not (event := peer.controller.claim(peer.lease)):
+            time.sleep(0.05)
+            continue
+        key, = [key for key in pending if key in event.text]
+        peer.controller.acknowledge(peer.lease, event)
+        pending.remove(key)
+        result = peer.call('job', job=key)
+        check(result['state'] == 'finished' and result['exit_code'] == 0
+              and not result['truncated'], f"Concurrent job failed: {result.get('error')}")
+        results.append(result)
+    print('pair wall seconds', round(time.monotonic() - start, 3))
+    return results
 
 
 def validate(batch, output):
@@ -159,6 +202,8 @@ def check_install(result, cached, objects, expect_limit):
         + len(prefix.MAGIC)
         + (1 + metrics["files"]) * prefix.HEADER.size
     )
+    if not expect_limit:
+        check(result.get("size") == encoded, "Unexpected retained size")
     print("projected prefix bytes", encoded, "cached bytes", sum(cached.values()))
     if expect_limit:
         check(
@@ -218,13 +263,20 @@ def run(task, objects, expect_limit):
             )
             print("BLOCKED: prefix size; only pinned wheel receipts are selectable")
         else:
-            version = peer.job(
-                "execute",
-                environment=result["environment"],
-                command=OFFLINE + "python -m mkdocs --version",
-            )
-            check("mkdocs, version 1.6.1 " in version["output"], "MkDocs version mismatch")
-            print("PASS: fresh job ran MkDocs 1.6.1; no pilot content rendered")
+            retained = snapshot(objects)
+            check(retained == cached | {result['sha256']: result['size']}, 'Unexpected cache')
+            print('retained', sum(retained.values()), 'prefix', result['sha256'])
+            for digest in cached:
+                objects.remove(digest)
+            pages = set()
+            for render in concurrent(peer, result['environment'], RENDER):
+                check('mkdocs, version 1.6.1 ' in render['output'], 'Wrong MkDocs version')
+                metrics = json.loads(render['output'].splitlines()[-1])
+                pages.add(metrics['page'])
+                print('render', render['elapsed_ms'], metrics)
+            check(len(pages) == 1, 'Rendered pages differ')
+            print('PASS: offline render pair; controller peak KiB',
+                  resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     finally:
         peer.stop()
 

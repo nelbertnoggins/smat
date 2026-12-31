@@ -12,7 +12,7 @@ from pathlib import Path
 
 PREFIX = Path("/tmp/smat-tools")
 MAX_FILES = 2048
-MAX_BYTES = 8 * 1024 * 1024
+MAX_BYTES = 16 * 1024 * 1024
 HEADER = struct.Struct("!HBI")
 MAGIC = b"SMAT-prefix-1\n"
 

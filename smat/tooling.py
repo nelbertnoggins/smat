@@ -11,12 +11,12 @@ from . import sources
 from .acquisition import TOOLING
 from .board import Arguments, Identifier, error
 from .db import transaction
-from .runner.host import ATTACHMENT
+from .runner.host import ATTACHMENT, INPUTS
 from .runner.objects import ObjectError, Store
 
 MIB = 1024 * 1024
-OBJECT = ATTACHMENT
-QUOTA = 20 * MIB
+OBJECT = INPUTS
+QUOTA = 32 * MIB
 RUN_BYTES = 64 * MIB
 METADATA = 512 * 1024
 Filename = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}$")]
@@ -50,7 +50,7 @@ class InputCommand(Arguments):
 
 
 class Install(InputCommand):
-    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (9 MiB combined). Run command there to populate /tmp/smat-tools (8 MiB, 2048 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
+    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (9 MiB combined). Run command there to populate /tmp/smat-tools (16 MiB, 2048 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
 
 
 class InspectMetadata(InputCommand):
@@ -70,7 +70,7 @@ def store(task):
     root.mkdir(mode=0o700, exist_ok=True)
     if root.is_symlink():
         raise ObjectError("Invalid task tooling directory")
-    return Store(root, task.id, object_limit=OBJECT, task_limit=QUOTA)
+    return Store(root, task.id, object_limit=ATTACHMENT, task_limit=QUOTA)
 
 
 def read_object(objects, digest):
@@ -175,7 +175,7 @@ def prepare(task, run, req):
             or item.get("metadata", False) != metadata
         ):
             return error("NOT_FOUND", "No compatible task tooling receipt")
-    if sum(items[k]["size"] for k in keys) > OBJECT:
+    if sum(items[k]["size"] for k in keys) > (INPUTS if isinstance(req, InputCommand) else ATTACHMENT):
         return error("LIMIT", "At most 9 MiB combined tooling inputs")
     params["digests"] = {k: item["sha256"] for k, item in items.items()}
     return {"operation": operation, "parameters": params, "reserved": 0}

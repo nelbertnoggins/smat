@@ -28,7 +28,7 @@ class Boundary(test_tasks.Fixture):
         stream = io.BytesIO(header + data + b'0 {}\n')
         self.assertEqual(host.receive(stream), (b'{"capture": false}\n', payload))
         self.assertEqual(host.receive(stream), (b'{}\n', b''))
-        for invalid in (b"-1 {}\n", b"1 {}\n", b"0 {}", b"9437185 {}\n"):
+        for invalid in (b"-1 {}\n", b"1 {}\n", b"0 {}", b"17825793 {}\n"):
             with self.assertRaises(ValueError):
                 host.receive(io.BytesIO(invalid))
         with self.assertRaises(ValueError):
