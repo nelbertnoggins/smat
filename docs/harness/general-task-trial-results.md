@@ -260,7 +260,7 @@ peaks, provider throttling, usage and cost are unknown.
   separate grant and is not a browser or internet-connected shell. Retain
   both the task home and database for continuation. No trial required a new
   executable or package installation; task-local acquisition remains untested.
-- **Delivery is the first follow-up.** Four runs published five files; two
+- **Delivery is the main usability gap.** Four runs published five files; two
   left six file revisions only in drafts. Even published files required
   operator access for retrieval. A user needs to see whether each file is a
   draft or a publication, which run it comes from and how to retrieve it.
@@ -272,6 +272,7 @@ peaks, provider throttling, usage and cost are unknown.
   eligibility as well as arithmetic. These results do not justify enabling
   network access for command jobs or expanding the default runner image.
 
-Proceed to [Stage 12 packaging](plan.md#stage-12--package-install-and-operate-the-application)
-with those boundaries explicit. Do not present a completed run or successful
-command as proof that the user received the requested files.
+The [roadmap](plan.md#priorities-after-stage-113) prioritizes tooling and
+public resources for coding, then minimal file exchange before packaging.
+Do not present a completed run or successful command as proof that the user
+received the requested files.

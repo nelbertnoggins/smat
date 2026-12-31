@@ -104,7 +104,7 @@ mattered, whether a peer found a viable alternative, quality lost, repeated
 setup and operator work required. Distinguish a missing executable from an inaccessible
 source, file-format limit, expired deadline or unsupported export.
 
-**Conditional Stage 11.4, not a commitment:** evaluate an opt-in way for
+**[Stage 11.4 follow-up](plan.md#stage-114--autonomous-task-environments):** evaluate an opt-in way for
 peers to acquire and reuse task-local tools from the internet within an operator's
 standing policy. A future test should let a team obtain and install a missing
 toolchain, record its source and version, and let another peer reuse it in a

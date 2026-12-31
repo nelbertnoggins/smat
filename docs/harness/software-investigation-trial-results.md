@@ -240,7 +240,7 @@ private. The `harbor-v2-tooling-replay.zip` kit includes that exact ZIP, a
 self-contained Git bundle, checksums and restore instructions. A clean restore
 matched the child revision and every file hash.
 
-For a [task-local tooling trial](plan.md#conditional-stage-114--autonomous-task-environments),
+For a [task-local tooling trial](plan.md#stage-114--autonomous-task-environments),
 start from this input, **not** C's result or its reduced goal. Keep the missing
 MkDocs baseline. With separate permission, test acquisition of MkDocs 1.6.1
 and its dependencies into an isolated task cache. Then use the cache offline
