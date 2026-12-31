@@ -1,6 +1,6 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.4 reopened for a web application](stage-11-4-autonomous-task-environments.md#four-live-trials).
+**Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
 Next: [Stage 11.5 public resources and research](#stage-115--public-resources-and-research).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
@@ -397,7 +397,7 @@ filters](stage-11-launcher-skill.md#limit-peer-destinations), not connected shel
 Test whether native resolvers can obtain non-core libraries without maintaining
 one resolver per ecosystem. Record root-only OS dependencies separately.
 
-**Web trial pending.** [Three unassisted outcomes](stage-11-4-trial-results.md#exit-decision):
+**Evaluation complete.** [Four unassisted product outcomes](stage-11-4-trial-results.md#exit-decision):
 
 - Harbor rendered with MkDocs and shared an installation between peers.
   Completion batching and confirmed reads now avoid redundant turns.
@@ -406,6 +406,10 @@ one resolver per ecosystem. Record root-only OS dependencies separately.
   controls do not establish publisher identity.
 - The language-neutral CLI passed using the runner’s Python and Make. No
   acquisition needed. Offline continuation is scripted evidence only.
+- The [web tracker](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application)
+  ran without dependencies beyond the runner. The team acquired verification
+  tools. Independent UI tests passed, but one embedded-browser probe failed
+  on replay. A locked JavaScript dependency graph remains untested.
 
 Keep the opt-in downloader and offline jobs. [Revisit externally enforced
 installer egress](stage-11-4-trial-results.md#what-to-investigate-next) only

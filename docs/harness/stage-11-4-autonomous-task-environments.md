@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**Reopened for a fourth trial.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [First three live trials passed unassisted](stage-11-4-trial-results.md#exit-decision); two required acquisition. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**Evaluation complete.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [Four product briefs met unassisted](stage-11-4-trial-results.md#exit-decision); three teams acquired tools. One [web verification probe](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application) failed on replay. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain

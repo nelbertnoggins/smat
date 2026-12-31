@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous tooling trials
 
-**Three trials complete; web trial pending.** [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#four-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
+**Four trials complete.** [Web trial](#4-sitekeep--greenfield-web-application) · [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#four-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
 
 ## 1. Harbor v2
 
@@ -262,11 +262,100 @@ This tests tool selection, **not** autonomous installation.
   61 tasks, no OOM or PID limit events. Bundle restored, Git integrity passed;
   no stored objects, both purges zero, unchanged diff and report.
 
+## 4. Sitekeep — greenfield web application
+
+**Product brief met, unassisted. One verification claim did not reproduce.**
+The local maintenance tracker passed the independent browser scenarios. The
+team’s own embedded-browser save probe passed live but failed on every replay.
+Treat it as unreliable, not as a repeatable acceptance test.
+
+At `0417c8c` the controller started a fresh task at the CLI’s empty baseline
+`da2f559`, not its solution. Same model, effort, harness, grants, offline
+runner and limits as Stock except a 3,600 s deadline. No stack suggestion,
+steering, second inference attempt or remote publication. Preflight verified
+an empty import, loopback only, Python present and Node, npm, Go and Chromium
+absent. The evaluator froze expected UI outcomes and tested its own isolated
+browser against a dummy page before launch. Neither was available to peers.
+
+One starter and one recruit finished in **443 s** (`turn_complete`). The
+starter integrated seven files at `a0c5e7a`, tree `70ab0d6`, after 160 s:
+Python’s HTTP server, SQLite, local HTML, CSS and plain JavaScript, five tests,
+README and ignore rules. The recruit verified without editing. Both reported
+on the same integration. No build or install needed to run the application.
+The team acquired tools **only for verification**.
+
+### Downloads and constraints
+
+| Purpose | Successful payload | Use |
+| --- | ---: | --- |
+| Ten registry JSON responses | 298,682 bytes | Two npm lookups and eight PyPI lookups, including browser and Node candidates. No npm package installed. |
+| QuickJS-NG 0.18.0.2 | 2,476,495 bytes | Recruit ran served JavaScript with a simulated DOM and real local HTTP. Not a layout test. |
+| Kaleido 0.2.1 | 83,711,746 bytes | Starter used the wheel’s embedded headless Chromium 88. About 32 s from admission to receipt, including processing. |
+| websocket-client 1.8.0 | 58,826 bytes | Installed alongside Kaleido. Not required by either successful browser probe. |
+
+- Two invalid acquisition requests before admission, no recorded host denial.
+  One version-specific QuickJS request returned an HTTP error; the project
+  index worked. All three wheel URLs, sizes and SHA-256 digests matched
+  non-yanked PyPI entries. This verifies selected bytes, not the currency
+  or suitability of a browser bundled with another product.
+- **43 of 128 jobs:** 14 acquisitions, eight metadata inspections, two offline
+  pip installs, seven plain and twelve environment commands. One execution
+  `BUSY`, two invalid execution requests and a draft conflict before admission.
+  Six nonzero exits during embedded-browser exploration, including timeouts
+  and layout and save assertions. These were not blocked downloads. All 43
+  terminal reads confirmed; zero job completion dispatches.
+- Reserved 87,393,947 bytes; downloaded 86,545,749 successful bytes. Environments
+  retained 8,166,972 and 246,679,180 bytes respectively. The starter used
+  metadata acquired by the recruit for websocket-client, not the recruit’s
+  installed environment. Application cgroup including preflight peaked at
+  971 MiB and 109 tasks with no OOM or PID limit events. Excludes job and
+  evaluator containers.
+
+### Independent assessment
+
+Restored the bundle, checked ancestry, Git integrity and all seven file blobs.
+Replayed the four cited commands unchanged in fresh offline jobs, using only
+retained environments where needed. No dependency changes or repairs.
+
+| Agent check on the integration | Live | Evaluator replay |
+| --- | --- | --- |
+| Syntax and five shipped HTTP/SQLite tests, Python 3.12.16 | Pass | Pass |
+| QuickJS workflow, including restart | Pass | Pass |
+| Chromium 88 layout, 1280×800 and 320×640, test-only framing | Pass | Pass |
+| Chromium 88 whitespace rejection, create and count | Pass | **Fail**, also failed four diagnostic repeats |
+
+All five save replays logged HTTP 201, but the probe still saw “Saving...”
+and zero outstanding after four seconds. No follow-up list request appeared
+before timeout. The cause is unresolved. A successful installation, a zero
+exit once and a reliable browser check are different claims.
+
+The evaluator ran the **unmodified** app in the stock runner with a new
+SQLite path. A separate Playwright 1.55.0 / Chromium 156 container shared
+only the offline loopback network. No injected test page or relaxed framing.
+
+- **Five of five clean desktop runs** at 1366×900 passed (first acceptance
+  run plus four diagnostics). A whitespace-only title produced a visible
+  error and no record. Created and viewed three requests, searched titles,
+  sorted by priority, combined facility and status filters and cleared them.
+  Reassigned and moved one request, edited its details, advanced it through
+  in progress to completed and found it again. Outstanding counts by facility
+  changed from 2/1 to 1/2 to 1/1; filters did not change the totals.
+- On the first run, stopped and restarted the actual server on the same
+  database. A new browser saw all three records, the edits and correct counts.
+  A 390×844 touch session changed priority and assignee; a fresh desktop
+  reload confirmed both. No page-width overflow, external page request or
+  uncaught script error observed. Long facility labels clipped in closed
+  mobile selects. No physical phone, other engine or usability study.
+- Retained the local verification handoff, source ZIP, bundles, screenshots,
+  receipts and **failed** replays privately. Expiry removed 15 verified
+  objects (341,391,901 bytes); empty store, repeat zero, reports and diff intact.
+
 ## Exit decision
 
-**Keep opt-in mediated acquisition and offline execution.** All three bounded
-outcomes were met without intervention. Only two required installation, and
-both installed **wheels through pip**. The official Go archive path was a
+**Keep opt-in mediated acquisition and offline execution.** All four bounded
+product outcomes were met without intervention. Three teams installed
+**wheels through pip**; the web team needed them only for extra checks.
+One embedded-browser check did not reproduce. The official Go archive path was a
 scripted control. This is not evidence that native package managers can
 resolve arbitrary dependencies with the network disabled.
 
@@ -275,19 +364,20 @@ resolve arbitrary dependencies with the network disabled.
 | Harbor | No MkDocs | 43 acquisition jobs, 37 successes, two installs | Two peers used the same revision; independent replay passed |
 | Shiftbook | No Go | Five acquisition jobs, three successes, one install | Same peer tested before and after; evaluator repeated the suite and checked the fix |
 | Stock | Sufficient | No acquisition or installation | Separate builds and held-out CLI checks passed |
+| Sitekeep | Sufficient for app, not browser checks | 14 acquisition jobs, 13 successes, two installs | Independent UI passed; embedded save probe failed on replay |
 
 One shared policy and runner; no per-project image rebuild, supplied dependency
 list or manual install. Operator work still includes configuring hosts and
-grants, allowing storage, auditing provenance and expiring objects. All three
-runs used approval `never`, one fresh task each and no publication. Private
+grants, allowing storage, auditing provenance and expiring objects. All four
+runs used approval `never`, one fresh task each and no remote publication. Private
 archives retain inputs, implementation bundles, receipts, reports, replay and
 cleanup checksums, not installed tools. No inference cost or token data. The
-later runs have smaller workloads than Harbor: zero redundant dispatches is
-observable, but the time or cost saved is not. These runs do not establish a need
+later runs used fewer jobs than Harbor. None dispatched a job completion
+turn, but the time or cost saved is unknown. These runs do not establish a need
 for more job slots or higher peer ceilings.
 
-Cross-peer use was observed in Harbor; offline continuation after removing
-inputs was demonstrated by [scripted controls](stage-11-4-preflight.md#peer-tools-and-broker),
+Harbor peers shared an installation; Sitekeep peers shared registry metadata.
+Offline continuation after removing inputs was demonstrated by [scripted controls](stage-11-4-preflight.md#peer-tools-and-broker),
 not live. Reuse is not a claim of globally cached dependencies or support
 across different images. No large lockfile, source build requiring missing
 system libraries, elevated OS installation or private registry was tested.
@@ -305,7 +395,13 @@ system libraries, elevated OS installation or private registry was tested.
    contention, policy denials, transfer failures and terminal job exhaustion
    in reports. More job slots alone would not parallelize downloads. Measure
    queue and transfer time separately before changing the storage lock.
-3. **Defer networked installation.** If routine projects repeatedly fail on
+3. **Separate application dependencies from verification tools.** If testing
+   JavaScript package management, use an existing React or Vue project with
+   a committed lockfile, a documented clean install, build and browser tests.
+   Count whether the unchanged suite runs reproducibly, not just downloads.
+   The web team had no reason to require npm; registry lookups do not test it.
+   This is a follow-up candidate, not a fifth trial or a new default grant.
+4. **Defer networked installation.** If routine projects repeatedly fail on
    native dependency discovery or consume the run budget enumerating packages,
    compare the same locked project under mediation and a separately authorized
    installer with externally enforced egress. Measure verification success,
