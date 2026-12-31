@@ -49,11 +49,12 @@ password securely. Docker administrators can inspect the app and database
 environments. Never publish database ports. Optional overrides: `SMAT_DB_USER`,
 `SMAT_DB_NAME`, `SMAT_DB_PORT`, `SMAT_IMAGE` (default `smat-harness-probe:1.0.129`,
 resolved to an immutable local ID), `SMAT_APP` (default `smat-app`). `up` runs
-migrations through 013. Finish existing runs using their original image and
+migrations through 014. Finish existing runs using their original image and
 back up the database before upgrading. Migration 011 removes the old separate
 scope and constraints columns, retaining each goal and publication policy.
 Migration 013 records destination filters for each workbench; existing runs
-keep their original lookup permission. Older process runs aren't resumable on a different image.
+keep their original lookup permission. Migration 014 adds tooling receipts
+and starts existing workbenches with no tooling grants. Older process runs aren't resumable on a different image.
 
 `up` mounts only the selected directories and a temporary filesystem. `/work`
 is read-only unless `SMAT_WORK_RW=1` at startup. [Report output](stage-9-task-workspaces.md)

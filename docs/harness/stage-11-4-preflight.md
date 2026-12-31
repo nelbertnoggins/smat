@@ -1,9 +1,10 @@
-# Stage 11.4 — Offline installation and reuse control
+# Stage 11.4 — Acquisition, offline installation and reuse controls
 
 **Scripted checkpoints only.** A real Python installer produced a small working
 CLI in the unchanged offline runner. Two new containers ran the installed CLI
 without the wheel or another install. The [peer control](#peer-tools-and-broker) now exercises the actual MCP tools.
-Neither is an autonomous trial or evidence that MkDocs or Go works. See the
+The [PyYAML control](#public-pypi-control) also used real public downloads.
+These are not autonomous trials or evidence that MkDocs or Go works. See the
 [proposal and exit criteria](stage-11-4-autonomous-task-environments.md).
 
 ## Harbor input readiness
@@ -114,14 +115,13 @@ python3 -m probes.harness.dependency_test
 For an optional real-module check, supply a **separately approved**, compatible
 PyYAML wheel and its independently verified SHA-256. The same driver accepts
 `--pyyaml-wheel FILE --sha256 DIGEST` and exercises `yaml.safe_load` in a fresh
-job. This was **not run**; there was no local wheel. It is not a substitute for
-a peer identifying the dependency and acquiring it from scratch.
+job. This local-file option was not used for the [public PyPI control](#public-pypi-control).
 
 ## Peer tools and broker
 
 The [launcher grants](stage-11-launcher-skill.md#grant-task-local-tooling) now
 reach the controller, peer schemas and [job queue](../../smat/jobs.py).
-Existing workbenches migrate with no tooling permissions. The controls below
+Existing workbenches migrate with no tooling permissions. The controls in this section
 use **scripted choices and fixture HTTP responses**, not live inference,
 public DNS or a registry. They check the connections, not the team's ability
 to choose or discover a suitable package.
@@ -197,8 +197,76 @@ disposable application with the updated source over the local probe image.
   guarantee that the backing files still exist. Test expiry, orphan reclamation,
   operator removal and task deletion before relying on unattended retention.
 - The network path is buffered, not a streaming SDK transfer. Measure resource
-  needs before increasing limits. Test real registry behavior and autonomous
-  candidate selection separately; no resolver or privileged OS installation was
-  added. The real PyYAML, Harbor and Go checks remain outstanding.
+  needs before increasing limits. Autonomous candidate selection, Harbor and
+  Go remain outstanding; no resolver or privileged OS installation was added.
 - Freeze independent coding fixtures and scoring before the proposed trials.
-  **This checkpoint does not authorize public acquisition or live inference.**
+  Public acquisition and live inference require separate approval.
+
+## Public PyPI control
+
+**Passed with scripted decisions, real public HTTPS and no paid inference.**
+The [opt-in probe](../../probes/harness/pyyaml_scenario.py) used the Copilot
+CLI 1.0.129 with a local scripted provider, real MCP tools, disposable MySQL
+8.4 and the Docker broker. Only the application's tooling requests to
+`pypi.org` and `files.pythonhosted.org` were enabled. Document lookup stayed
+off. The installer and executions ran as UID 10001 with only loopback, no
+writable `/usr` and the unchanged arm64 runner above.
+
+1. An ordinary job confirmed `yaml` was absent on CPython 3.12. The script
+   requested [PyYAML 6.0.3 release metadata](https://pypi.org/pypi/PyYAML/6.0.3/json).
+   It took the wheel URL and size from the matching, non-yanked release entry,
+   checked the expected filename and hash, then requested the pinned wheel.
+   The pin came from PyPI, not a separate publisher verification.
+2. Real pip installed `PyYAML==6.0.3` from the wheel in an offline job without
+   a checkout. A fresh job imported the task-local module. Both `safe_load`
+   and the native `CSafeLoader` parsed a nested mapping with port `8080` and
+   a true boolean. The native extension worked without installing OS packages.
+3. The probe removed **both the wheel and metadata**, stopped using the first
+   run's grants and continued with only `reuse` and an offline tooling filter.
+   The new peer found exactly one environment via `inventory`. One execution,
+   no installation or transfer, reproduced both checks on the same tree and
+   prefix. The probe removed the remaining object and verified the object
+   store and operator workspace were empty.
+
+| Receipt | Payload bytes | SHA-256 |
+| --- | ---: | --- |
+| Release JSON | 66,402 | `b64458b2c33352f24741eb4a972c9d5578b199fd7d376ada2acf2638899cd33a` |
+| CPython 3.12 manylinux arm64 wheel | 775,116 | `9149cad251584d5fb4981be1ecde53a1ca46c891a79788c0df828d2f166bda28` |
+| Frozen installation | 2,925,585 | `5623558f524406f2a0ae9e04312b67e5382b1463cd2ffe16c494721f515c3b0f` |
+
+Two clean runs produced the same three hashes. Peak retained object payload
+was 3,767,103 bytes, not a measurement of total disk or RAM. Final command
+times were 672 ms for pip and 91 ms for each parser check, excluding Docker
+startup, transfer and prefix handling.
+
+**Finding: download size and model context are separate limits.** The JSON
+exceeded ordinary lookup by 866 bytes but fit the tooling allowance. The first
+attempt to read all nine pages through MCP failed before wheel acquisition:
+the scripted endpoint rejected a Copilot `tool_choice: none` request and the
+probe lost its expected reply sequence. This does not establish a specific
+live model limit. Stopping at the complete matching record took three pages
+(24,576 characters) and passed without changing the gateway or permissions.
+The probe now stops after at most four pages. It knows the version, wheel and
+pin in advance. It is neither a general resolver nor evidence of autonomous
+package discovery. Before larger dependency sets, evaluate a bounded way to
+select entries without returning every platform's metadata to the model.
+
+### Repeat with public access approved
+
+Use a **fresh disposable** [launcher setup](stage-11-launcher-skill.md#start-a-disposable-offline-example)
+with an empty workspace, no sign-ins and a separate disposable database.
+For this control only, create its dedicated Docker network **without**
+`--internal` to allow application HTTPS. Do not publish any ports. Use a
+matching application image and [trusted runner](stage-11-1-autonomous-workspaces.md#configure-a-task)
+with CPython 3.12 on Linux arm64. After `smat up`, leave `smat runner` running
+in a second terminal, then run:
+
+```sh
+docker exec "${SMAT_APP:-smat-app}" python -u -m probes.harness.pyyaml_scenario --allow-pypi
+```
+
+This is not part of the offline suite. It downloads and executes third-party
+software in disposable jobs. Tear down the dedicated application, database,
+network and test storage afterwards. The recorded runs used temporary Docker
+volumes and the current sources over the local probe image, not a signed-in
+launcher home.
