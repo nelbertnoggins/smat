@@ -27,22 +27,21 @@ class Sources(unittest.TestCase):
                 "smat.sources.socket.getaddrinfo",
                 return_value=[(None, None, None, None, ("93.184.216.34", 443))],
             ),
-            patch("smat.sources.subprocess.run") as process,
+            patch("smat.sources._curl") as process,
         ):
-            process.return_value.stdout = b"Hello\n200\ntext/plain; charset=utf-8"
+            process.return_value = [b"Hello\n200\ntext/plain; charset=utf-8"]
             result = sources.web(URL)
             self.assertEqual(result["content"], "Hello")
             args = process.call_args.args[0]
             self.assertIn("example.org:443:93.184.216.34", args)
             self.assertEqual(args[-1], URL)
             self.assertNotIn("-L", args)
-            self.assertEqual(list(process.call_args.kwargs["env"]), ["PATH"])
             for response in (
                 b"x\n302\ntext/html",
                 b"x\n200\napplication/octet-stream",
                 b"a" * 65537 + b"\n200\ntext/plain",
             ):
-                process.return_value.stdout = response
+                process.return_value = [response]
                 with self.assertRaises(ValueError):
                     sources.web(URL)
         with self.assertRaises(ValueError):
@@ -50,7 +49,7 @@ class Sources(unittest.TestCase):
 
     def test_private_dns_mixed_answers_and_invalid_urls_never_start_curl(self):
         with (
-            patch("smat.sources.subprocess.run") as process,
+            patch("smat.sources._curl") as process,
             patch("smat.sources.socket.getaddrinfo") as dns,
         ):
             for u in (

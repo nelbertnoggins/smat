@@ -1,8 +1,8 @@
-"""Small, task-scoped tooling. SQL receipts, not content hashes, confer selection."""
+"""Task-scoped tooling. SQL receipts, not content hashes, confer selection."""
 
-import hashlib
 import json
 import time
+from contextlib import ExitStack, contextmanager
 from typing import Annotated
 
 from pydantic import Field, model_validator
@@ -11,24 +11,23 @@ from . import sources
 from .acquisition import TOOLING
 from .board import Arguments, Identifier, error
 from .db import transaction
-from .runner.host import ATTACHMENT, INPUTS
+from .runner.host import INPUTS, INSPECTION, MAX_ENCODED, chunks
 from .runner.objects import ObjectError, Store
 
 MIB = 1024 * 1024
-OBJECT = INPUTS
-QUOTA = 32 * MIB
-RUN_BYTES = 64 * MIB
+QUOTA = 512 * MIB
+RUN_BYTES = 256 * MIB
 METADATA = 512 * 1024
 Filename = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}$")]
 
 
 class Acquire(Arguments):
-    """Queue a public HTTPS distribution pinned by sha256, or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size if known; each request reserves this much run budget even on failure."""
+    """Queue a public HTTPS distribution pinned by sha256, or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size (default 9 MiB, up to 128 MiB; JSON capped at 512 KiB). This reserves that much of 256 MiB/run even on failure or cache hit."""
 
     url: str = Field(min_length=1, max_length=512)
     sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     metadata: bool = False
-    max_bytes: int = Field(OBJECT, ge=1, le=OBJECT)
+    max_bytes: int = Field(9 * MIB, ge=1, le=INPUTS)
 
     @model_validator(mode="after")
     def check(self):
@@ -50,7 +49,7 @@ class InputCommand(Arguments):
 
 
 class Install(InputCommand):
-    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (9 MiB combined). Run command there to populate /tmp/smat-tools (16 MiB, 2048 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
+    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (128 MiB combined). Run command there to populate /tmp/smat-tools (320 MiB, 32768 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
 
 
 class InspectMetadata(InputCommand):
@@ -70,14 +69,7 @@ def store(task):
     root.mkdir(mode=0o700, exist_ok=True)
     if root.is_symlink():
         raise ObjectError("Invalid task tooling directory")
-    return Store(root, task.id, object_limit=ATTACHMENT, task_limit=QUOTA)
-
-
-def read_object(objects, digest):
-    try:
-        return objects.read(digest)
-    except FileNotFoundError:
-        raise ObjectError("Stored object missing; no automatic download") from None
+    return Store(root, task.id, object_limit=MAX_ENCODED, task_limit=QUOTA)
 
 
 def receipts(cur, task, run, *, keys=None, offset=0):
@@ -175,23 +167,36 @@ def prepare(task, run, req):
             or item.get("metadata", False) != metadata
         ):
             return error("NOT_FOUND", "No compatible task tooling receipt")
-    if sum(items[k]["size"] for k in keys) > (INPUTS if isinstance(req, InputCommand) else ATTACHMENT):
-        return error("LIMIT", "At most 9 MiB combined tooling inputs")
+    if isinstance(req, InputCommand):
+        limit = INSPECTION if metadata else INPUTS
+        if sum(items[k]["size"] for k in keys) > limit:
+            return error("LIMIT", f"At most {limit // MIB} MiB combined tooling inputs")
     params["digests"] = {k: item["sha256"] for k, item in items.items()}
     return {"operation": operation, "parameters": params, "reserved": 0}
 
 
+@contextmanager
 def inputs(task, job):
+    """Verify all selected files before sending anything to the offline runner."""
+    if not job["operation"]:
+        yield {}, 0, ()
+        return
     params = json.loads(job["parameters"])
     objects = store(task)
-    if job["operation"] == "execute":
-        return {"restore": True}, read_object(objects, params["digests"][params["environment"]])
-    parts, files = [], []
-    for name, key in params["files"].items():
-        part = read_object(objects, params["digests"][key])
-        files.append([name, len(part)])
-        parts.append(part)
-    return {job["operation"]: files}, b"".join(parts)
+    restore = job["operation"] == "execute"
+    names = {"": params["environment"]} if restore else params["files"]
+    with ExitStack() as stack:
+        streams = []
+        files = []
+        for name, key in names.items():
+            try:
+                source, size = stack.enter_context(objects.verified(params["digests"][key]))
+            except FileNotFoundError:
+                raise ObjectError("Stored object missing; no automatic download") from None
+            streams.append(chunks(source, size))
+            files.append([name, size])
+        args = {"restore": True} if restore else {job["operation"]: files}
+        yield args, sum(n for _, n in files), (part for stream in streams for part in stream)
 
 
 def download(task, run, job, objects, active):
@@ -211,21 +216,26 @@ def download(task, run, job, objects, active):
             )
             prior = cur.fetchone()
         if prior:
-            return {
-                "cached_from": prior["job_id"],
-                "fetched_at": json.loads(prior["result"])["fetched_at"],
-            }, read_object(objects, req.sha256)
+            try:
+                with objects.verified(req.sha256) as (_, size):
+                    return dict(cached_from=prior["job_id"], sha256=req.sha256, size=size,
+                                fetched_at=json.loads(prior["result"])["fetched_at"], stored=False)
+            except FileNotFoundError:
+                raise ObjectError("Stored object missing; no automatic download") from None
     if not active():
         raise TimeoutError
-    types = (b"application/json",) if req.metadata else sources.DISTRIBUTIONS
-    data = sources._get(req.url, host, req.reservation, types, active=active)
-    if not data or len(data) > req.reservation:
-        raise ObjectError("Empty or oversized transfer")
-    if req.sha256 and hashlib.sha256(data).hexdigest() != req.sha256:
-        raise ObjectError("SHA-256 mismatch; bytes discarded")
+    if req.reservation > objects.remaining():
+        raise ObjectError("Insufficient task storage for requested byte limit")
     if req.metadata:
+        data = sources._get(req.url, host, req.reservation, (b"application/json",), active=active)
+        if not data or len(data) > req.reservation:
+            raise ObjectError("Empty or oversized transfer")
         try:
             json.loads(data.decode())
         except (RecursionError, ValueError):
             raise ObjectError("Invalid or deeply nested registry JSON") from None
-    return {"fetched_at": int(time.time())}, data
+        stream = (data,)
+    else:
+        stream = sources._chunks(req.url, host, req.reservation, sources.DISTRIBUTIONS, active=active)
+    receipt = objects.ingest_locked(stream, req.sha256)
+    return dict(receipt, fetched_at=int(time.time()))

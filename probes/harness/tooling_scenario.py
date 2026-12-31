@@ -93,7 +93,7 @@ def main():
         INDEX: json.dumps({"url": URL, "sha256": WHEEL_SHA256, "max_bytes": len(wheel)}).encode(),
         URL: wheel,
     }
-    with patch("smat.sources._get", side_effect=lambda url, *a, **kw: responses.pop(url)):
+    with patch("smat.sources._chunks", side_effect=lambda url, *a, **kw: [responses.pop(url)]):
         record = asyncio.run(run_process(controller, run, runtime, script, recover=False))
     receipts = record["task"]["workbench"]["jobs"]
     check(

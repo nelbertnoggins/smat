@@ -4,6 +4,7 @@ import hashlib
 import ipaddress
 import json
 import re
+import selectors
 import socket
 import subprocess
 import time
@@ -14,7 +15,8 @@ from .acquisition import DOCUMENTS, RESOURCES, TOOLING, Origins, hostname
 TEXT = (b"text/plain", b"text/markdown", b"text/html", b"application/json")
 # PyPI serves some pinned wheels as binary/octet-stream, others as application/*.
 DISTRIBUTIONS = (
-    b"application/octet-stream", b"binary/octet-stream", b"application/zip", b"application/gzip"
+    b"application/octet-stream", b"binary/octet-stream", b"application/zip", b"application/gzip",
+    b"application/x-gzip",
 )
 
 
@@ -49,7 +51,7 @@ def destination(url, origins, recommended):
     return host
 
 
-def _get(url, host, limit, types, *, active=None):
+def _chunks(url, host, limit, types, *, active=None):
     """Pin a screened IPv4 address but verify TLS by name."""
     try:
         addresses = [
@@ -83,47 +85,66 @@ def _get(url, host, limit, types, *, active=None):
             "--url",
             url,
         ]
-        env = {"PATH": "/usr/bin:/bin"}
-        if active is None:
-            output = subprocess.run(
-                args, env=env, capture_output=True, timeout=20, check=True
-            ).stdout
-        else:
-            if not active():
-                raise TimeoutError
-            with subprocess.Popen(
-                args,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            ) as proc:
-                try:
-                    deadline = time.monotonic() + 20
-                    while True:
-                        try:
-                            output, _ = proc.communicate(timeout=0.25)
-                            break
-                        except subprocess.TimeoutExpired:
-                            if time.monotonic() >= deadline or not active():
-                                raise TimeoutError
-                    if proc.returncode:
-                        raise ValueError("Public transfer failed or exceeded size limit")
-                finally:
-                    if proc.poll() is None:
-                        proc.kill()
-        body, status, mime = output.rsplit(b"\n", 2)
+        size = 0
+        tail = b""
+        for chunk in _curl(args, active):
+            # Keep only curl's bounded status/type trailer (never object-sized).
+            tail += chunk
+            if len(tail) > 1024:
+                size += len(tail) - 1024
+                if size > limit:
+                    raise ValueError("Oversized response")
+                yield tail[:-1024]
+                tail = tail[-1024:]
+        last, status, mime = tail.rsplit(b"\n", 2)
         if (
             status != b"200"
-            or len(body) > limit
+            or size + len(last) > limit
             or mime.split(b";")[0].lower() not in types
         ):
             raise ValueError(
                 "Expected a complete response of a permitted size and type without redirects"
             )
-        return body
+        yield last
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError("Cannot fetch approved web source") from exc
+
+
+def _curl(args, active):
+    """Drain stdout incrementally; poll cancellation even on a silent connection."""
+    if active and not active():
+        raise TimeoutError
+    with subprocess.Popen(
+        args, env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    ) as proc, selectors.DefaultSelector() as events:
+        try:
+            deadline = time.monotonic() + 20
+            poll = time.monotonic() + 0.25
+            events.register(proc.stdout, selectors.EVENT_READ)
+            while True:
+                now = time.monotonic()
+                if now >= deadline:
+                    raise TimeoutError
+                if now >= poll:
+                    if active and not active():
+                        raise TimeoutError
+                    poll = now + 0.25
+                if events.select(0.25):
+                    chunk = proc.stdout.read1(65536)
+                    if not chunk:
+                        break
+                    yield chunk
+            if proc.wait(timeout=1):
+                raise ValueError("Public transfer failed or exceeded size limit")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def _get(url, host, limit, types, *, active=None):
+    """Only bounded text/JSON callers need the complete response to parse."""
+    return b"".join(_chunks(url, host, limit, types, active=active))
 
 
 def web(url, *, documents=Origins(policy="public")):
@@ -142,7 +163,7 @@ def web(url, *, documents=Origins(policy="public")):
 
 
 def acquire(store, filters, kind, url, sha256):
-    """Stage 11.4 small-object preflight only, not a peer grant or SDK transfer.
+    """Stage 11.4 preflight only, not a peer grant.
 
     The caller must authorize the operation separately. Never start a job here.
     Require the destination even on a hit; offline reuse is a separate operation.
@@ -156,7 +177,4 @@ def acquire(store, filters, kind, url, sha256):
     else:
         raise ValueError("Unknown acquisition kind")
 
-    def chunks():
-        yield _get(url, host, min(store.limit, 9 * 1024 * 1024), types)
-
-    return store.put(sha256, chunks())
+    return store.put(sha256, _chunks(url, host, store.limit, types))

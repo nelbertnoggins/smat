@@ -127,7 +127,7 @@ class Peer:
         self.controller = c = Controller()
         profile = Profile(os.environ["SMAT_IMAGE_ID"], "scripted")
         self.run = c.create(
-            "MkDocs control", task.revision, profile.name, profile.provider, task=task, seconds=180
+            "Offline tooling control", task.revision, profile.name, profile.provider, task=task, seconds=180
         )
         lease = c.launch(self.run)
         task.checkout(lease.member)
@@ -223,7 +223,11 @@ def check_install(result, cached, objects, expect_limit):
 
 
 def snapshot(objects):
-    return {p.name: len(objects.read(p.name)) for p in objects.path.iterdir()}
+    sizes = {}
+    for path in objects.path.iterdir():
+        with objects.verified(path.name) as (_, size):
+            sizes[path.name] = size
+    return sizes
 
 
 def run(task, objects, expect_limit):

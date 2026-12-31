@@ -17,22 +17,50 @@ from probes.harness.dependency_test import sample
 from smat import bench, jobs, publication, tooling
 from smat.acquisition import Acquisition, Origins, Tooling
 from smat.db import migrate
-from smat.runner import host
+from smat.runner import host, prefix as encoding
 from smat.workspaces import Task, git
 
 
 class Boundary(test_tasks.Fixture):
     def test_binary_broker_frames(self):
         payload = b"\n\x00\xff" * 65536
-        header, data = host.frame({"capture": False}, payload)
-        stream = io.BytesIO(header + data + b'0 {}\n')
-        self.assertEqual(host.receive(stream), (b'{"capture": false}\n', payload))
-        self.assertEqual(host.receive(stream), (b'{}\n', b''))
-        for invalid in (b"-1 {}\n", b"1 {}\n", b"0 {}", b"17825793 {}\n"):
+        header = host.frame({"capture": False}, len(payload))
+        stream = io.BytesIO(header + payload + b'0 {}\n')
+        line, size = host.receive(stream.readline())
+        self.assertEqual(line, b'{"capture": false}\n')
+        self.assertEqual(b"".join(host.chunks(stream, size)), payload)
+        self.assertEqual(host.receive(stream.readline()), (b'{}\n', 0))
+        for invalid in (b"-1 {}\n", b"0 {}", b"999999999 {}\n"):
             with self.assertRaises(ValueError):
-                host.receive(io.BytesIO(invalid))
+                host.receive(invalid)
         with self.assertRaises(ValueError):
-            host.frame({}, bytes(host.ATTACHMENT + 1))
+            host.frame({}, host.MAX_ENCODED + 1)
+        self.assertEqual(host.receive(host.frame({}, host.MAX_ENCODED))[1], host.MAX_ENCODED)
+        with self.assertRaises(ValueError):
+            list(host.chunks(io.BytesIO(b"a"), 2))
+
+    def test_aborted_stream_preserves_next_frame(self):
+        first = bytes(host.CHUNK)
+        for end, complete in ((b"-", False), (b"+x", True)):
+            stream = io.BytesIO(b"+" + first + end + b"0 {}\n")
+            sink = io.BytesIO()
+            self.assertEqual(host.stage(stream, len(first) + 1, sink), complete)
+            self.assertEqual(sink.getvalue(), first + (b"x" if complete else b""))
+            self.assertEqual(host.receive(stream.readline()), (b"{}\n", 0))
+        with self.assertRaises(ValueError):
+            host.stage(io.BytesIO(b"?"), 1, None)
+
+    def test_binary_and_install_budgets_are_independent_of_prefix_size(self):
+        req = dict(url="https://dl.google.com/go/sdk.tar.gz", sha256="a" * 64)
+        self.assertEqual(tooling.Acquire(**req, max_bytes=host.INPUTS).reservation, host.INPUTS)
+        with self.assertRaises(ValueError):
+            tooling.Acquire(**req, max_bytes=host.INPUTS + 1)
+        self.assertGreater(host.MAX_ENCODED, host.INPUTS)
+        job = dict(command="true", seconds=1, capture=False, cwd="",
+                   install=[["a", host.INPUTS], ["b", 1]])
+        with patch.object(host, "disposable") as runner, self.assertRaises(ValueError):
+            host.execute(None, None, job, io.BytesIO(), host.INPUTS + 1, io.BytesIO())
+        runner.assert_not_called()
 
     def test_metadata_broker_rejects_mixed_modes(self):
         job = {
@@ -46,7 +74,7 @@ class Boundary(test_tasks.Fixture):
                 {"inspect_metadata": [["x.json", 3]]},
             ):
                 with self.subTest(extra=extra), self.assertRaises(ValueError):
-                    host.execute(None, None, job | extra, b"{}")
+                    host.execute(None, None, job | extra, io.BytesIO(b"{}"), 2)
             runner.assert_not_called()
 
     def test_untrusted_capture(self):
@@ -147,7 +175,7 @@ class Workbench(test_tasks.Fixture):
         )
         self.c.task = Task.reopen(self.work, self.home, saved)
         self.assertEqual(self.c.task.acquisition, filters)
-        with patch("smat.sources._get") as fetch:
+        with patch("smat.sources._chunks") as fetch:
             for peer in (a, b):
                 reply = self.call(peer, "lookup", {"url": "https://docs.github.com/"})
                 self.assertEqual(reply["error"]["code"], "ORIGIN_DENIED")
@@ -248,11 +276,16 @@ class Workbench(test_tasks.Fixture):
             def handle(self):
                 self.wfile.write(self.server.image.encode() + b"\n")
                 if header := self.rfile.readline(host.MAX + 12):
-                    line, data = host.receive(self.rfile, header)
-                    response = host.serve(self.connection, self.server.image, line, data)
-                    try:
-                        for part in host.frame(response, response.pop("attachment", b"")):
+                    line, size = host.receive(header)
+                    data = io.BytesIO(self.rfile.read(size))
+
+                    def respond(header, parts):
+                        self.wfile.write(header)
+                        for part in parts:
                             self.wfile.write(part)
+
+                    try:
+                        host.serve(self.connection, self.server.image, line, data, size, respond)
                     except BrokenPipeError:
                         pass
 
@@ -317,7 +350,7 @@ class Workbench(test_tasks.Fixture):
         self.assertNotIn("lookup", self.task.tools)
 
         def acquire(data, metadata=True):
-            with patch("smat.sources._get", return_value=data):
+            with patch("smat.sources._chunks", return_value=[data]):
                 key = self.result(
                     a, "acquire", url="https://pypi.org/pypi/sample/json",
                     metadata=metadata, sha256=hashlib.sha256(data).hexdigest(),
@@ -355,7 +388,7 @@ class Workbench(test_tasks.Fixture):
         reply = self.call(b, "inspect_metadata", req | {"files": excessive})
         self.assertEqual(reply["error"]["code"], "LIMIT")
         key = uuid4().hex
-        with patch("smat.sources._get") as fetch:
+        with patch("smat.sources._chunks") as fetch:
             reply = self.call(b, "inspect_metadata", req, key)
             self.assertEqual(reply, self.call(b, "inspect_metadata", req, key))
             job = self.wait(a, reply["result"]["job"])
@@ -383,7 +416,7 @@ class Workbench(test_tasks.Fixture):
         self.assertTrue(failed["truncated"])
         self.assertEqual(len(failed["output"]), host.INSPECT_LIMIT)
         objects.target(second["sha256"]).write_bytes(b"changed")
-        with patch("smat.sources._get") as fetch:
+        with patch("smat.sources._chunks") as fetch:
             damaged = self.result(b, "inspect_metadata", **req)
             failure = self.wait(b, damaged["job"])
             self.assertEqual(failure["state"], "failed")
@@ -403,19 +436,25 @@ class Workbench(test_tasks.Fixture):
         entered = threading.Event()
         release = threading.Event()
         done = threading.Event()
-        req = {"url": "https://pypi.org/pypi/x/json", "metadata": True}
+        data = b"x" * host.CHUNK
+        req = {"url": "https://files.pythonhosted.org/x", "sha256": hashlib.sha256(data).hexdigest(),
+               "max_bytes": len(data)}
 
         def delayed(*args, **kwargs):
+            yield data[:32768]
             entered.set()
             release.wait(5)
             done.set()
-            return b"{}"
+            yield data[32768:]
 
         objects = tooling.store(task)
-        with patch("smat.sources._get", side_effect=delayed):
+        with patch("smat.sources._chunks", side_effect=delayed):
             key = self.result(a, "acquire", **req)["job"]
             try:
                 self.assertTrue(entered.wait(5))
+                partial, = objects.path.iterdir()
+                self.assertTrue(partial.name.startswith(".pending-"))
+                self.assertEqual(partial.stat().st_size, 32768)
                 cancel = {"job": key, "cancel": True}
                 self.assertEqual(self.call(b, "job", cancel)["error"]["code"], "DENIED")
                 self.assertEqual(self.result(a, "job", **cancel)["state"], "cancelled")
@@ -437,14 +476,14 @@ class Workbench(test_tasks.Fixture):
         def run(tool, **args):
             return self.wait(peer, self.result(peer, tool, **args)["job"])
 
-        with patch("smat.sources._get", return_value=b"{}"):
+        with patch("smat.sources._chunks", return_value=[b"{}"]):
             failed = run("acquire", **req, sha256="0" * 64)
             self.assertEqual(failed["state"], "failed")
             self.assertIn("SHA-256 mismatch", failed["error"])
             good = run("acquire", **req, sha256=hashlib.sha256(b"{}").hexdigest())
             files = {"input": good["job_id"]}
             prefix = "mkdir /tmp/smat-tools && cd /tmp/smat-tools && "
-            for command in ("truncate -s 8388609 large", "ln -s /etc/passwd link"):
+            for command in (f"truncate -s {encoding.MAX_BYTES + 1} large", "ln -s /etc/passwd link"):
                 result = run("install", files=files, command=prefix + command)
                 self.assertEqual(result["state"], "failed", result)
                 self.assertNotIn("sha256", result)
@@ -492,7 +531,7 @@ class Workbench(test_tasks.Fixture):
         files = dict([reader, number, other])
 
         def download(url, *args, **kwargs):
-            return files[url.rsplit("/", 1)[1]]
+            return [files[url.rsplit("/", 1)[1]]]
 
         def acquire(peer, name):
             return self.result(peer, "acquire", url="https://files.pythonhosted.org/" + name,
@@ -501,7 +540,7 @@ class Workbench(test_tasks.Fixture):
         def run(peer, tool, **kwargs):
             return self.wait(peer, self.result(peer, tool, **kwargs)["job"])
 
-        with patch("smat.sources._get", side_effect=download) as fetch:
+        with patch("smat.sources._chunks", side_effect=download) as fetch:
             with ThreadPoolExecutor(2) as pool:
                 keys = list(pool.map(lambda peer: acquire(peer, reader[0]), (a, b)))
             results = [self.wait(a, key) for key in keys]
@@ -544,7 +583,7 @@ class Workbench(test_tasks.Fixture):
             rm /tmp/smat-tools/sample_number.py
         """
         args = {"command": command, "environment": env, "space": "integration"}
-        with patch("smat.sources._get") as fetch:
+        with patch("smat.sources._chunks") as fetch:
             first = run(a, "execute", **args, capture=True)
             self.assertEqual(first.get("output"), "42\n", first)
             self.assertEqual(first["output_tree"], first["tree_id"])

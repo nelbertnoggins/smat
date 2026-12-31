@@ -10,34 +10,49 @@ from pathlib import Path
 from uuid import uuid4
 
 from smat.jobs import SOCKET
-from smat.runner.host import MAX, receive
+from smat.runner.host import CHUNK, MAX, chunks, receive
 
 clients = {}
 lock = threading.Lock()
 
 
-def send(key, data, attachment=b""):
+def send(key, header, source=None, size=0):
     with lock:
-        sys.stdout.buffer.write(key + b" " + data)
-        sys.stdout.buffer.write(attachment)
-        sys.stdout.buffer.flush()
+        out = sys.stdout.buffer
+        out.write(key + b" " + header)
+        while size:
+            length = min(size, CHUNK)
+            try:
+                part = source.read(length)
+            except OSError:
+                part = b""
+            if len(part) != length:
+                out.write(b"-")
+                out.flush()
+                return False
+            out.write(b"+")
+            out.write(part)
+            size -= length
+        out.flush()
+        return True
 
 
 class Client(socketserver.StreamRequestHandler):
     def handle(self):
-        self.connection.settimeout(15)
+        self.connection.settimeout(45)
         self.wfile.write(sys.argv[1].encode() + b"\n")
         line = self.rfile.readline(MAX + 12)
         if not line:  # identity probe
             return
         try:
-            _, data = receive(self.rfile, line)
+            _, size = receive(line)
         except (ValueError, OSError):
             return
         key = uuid4().hex.encode()
         clients[key] = self
         try:
-            send(key, line, data)
+            if not send(key, line, self.rfile, size):
+                return
             while key in clients:
                 if select.select([self.connection], [], [], 0.1)[0]:
                     send(key, b"cancel\n")
@@ -49,15 +64,20 @@ class Client(socketserver.StreamRequestHandler):
 def read():
     while line := sys.stdin.buffer.readline(MAX + 48):
         key, body = line.split(b" ", 1)
-        _, data = receive(sys.stdin.buffer, body)
-        if client := clients.get(key):
-            try:
+        _, size = receive(body)
+        client = clients.get(key)
+        parts = chunks(sys.stdin.buffer, size)
+        try:
+            if client:
                 client.wfile.write(body)
-                client.wfile.write(data)
-            except OSError:
+                for part in parts:
+                    client.wfile.write(part)
+        except OSError:
+            pass
+        finally:
+            clients.pop(key, None)
+            for _ in parts:  # Drain a cancelled response before the next header.
                 pass
-            finally:
-                clients.pop(key, None)
     server.shutdown()
 
 

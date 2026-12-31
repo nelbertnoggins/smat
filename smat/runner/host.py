@@ -1,48 +1,59 @@
 """Host-only, stdlib Docker broker. No API for mounts, flags, images or network."""
 
+import io
 import json
 import os
 import re
+import runpy
 import selectors
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+# bin/smat uses python -I; load the same stdlib-only helper sent to the guest.
+MAX_ENCODED = runpy.run_path(str(Path(__file__).with_name("prefix.py")))["MAX_ENCODED"]
 MAX = 48 * 1024 * 1024
 LIMIT = 16384
 INSPECT_LIMIT = 4096
-INPUTS = 9 * 1024 * 1024
-ATTACHMENT = 17 * 1024 * 1024
+INPUTS = 128 * 1024 * 1024
+INSPECTION = 9 * 1024 * 1024
+CHUNK = 65536
 
 
-def frame(message, attachment=b""):
-    """Length + bounded JSON line, then exactly that many opaque bytes."""
+def frame(message, size=0):
+    """A bounded JSON line and the length of the opaque stream that follows."""
     line = json.dumps(message).encode() + b"\n"
-    if len(line) > MAX or len(attachment) > ATTACHMENT:
+    if len(line) > MAX or not 0 <= size <= MAX_ENCODED:
         raise ValueError("Oversized runner message")
-    return str(len(attachment)).encode() + b" " + line, attachment
+    return str(size).encode() + b" " + line
 
 
-def receive(stream, header=None):
-    header = stream.readline(MAX + 12) if header is None else header
+def receive(header):
     size, line = header.split(b" ", 1)
     if (
         not size.isdigit()
-        or len(size) > 8
-        or int(size) > ATTACHMENT
+        or len(size) > 9
+        or int(size) > MAX_ENCODED
         or len(line) > MAX
         or not line.endswith(b"\n")
     ):
         raise ValueError("Invalid runner frame")
-    data = stream.read(int(size))
-    if len(data) != int(size):
-        raise ValueError("Truncated runner frame")
-    return line, data
+    return line, int(size)
+
+
+def chunks(stream, size):
+    while size:
+        data = stream.read(min(size, CHUNK))
+        if not data:
+            raise ValueError("Truncated runner frame")
+        size -= len(data)
+        yield data
 
 
 def docker(*args):
@@ -53,8 +64,11 @@ class Cancelled(Exception):
     pass
 
 
-def pipe(conn, cid, args, deadline, limit, data=b""):
+def pipe(conn, cid, args, deadline, limit, data=b"", *, sink=None):
     """Bound both output and time, even for hooks, daemons and noisy children."""
+    if isinstance(data, bytes):
+        data = io.BytesIO(data)
+    pending = memoryview(data.read(CHUNK))
     proc = subprocess.Popen(
         ["docker", "exec", "-i", cid, *args],
         stdin=subprocess.PIPE,
@@ -62,13 +76,13 @@ def pipe(conn, cid, args, deadline, limit, data=b""):
         stderr=subprocess.STDOUT,
     )
     out = bytearray()
-    sent = 0
+    count = 0
     truncated = False
     try:
         with selectors.DefaultSelector() as sel:
             sel.register(conn, selectors.EVENT_READ)
             sel.register(proc.stdout, selectors.EVENT_READ)
-            if data:
+            if pending:
                 sel.register(proc.stdin, selectors.EVENT_WRITE)
             else:
                 proc.stdin.close()
@@ -80,16 +94,22 @@ def pipe(conn, cid, args, deadline, limit, data=b""):
                     if key.fileobj is conn:
                         raise Cancelled
                     if key.fileobj is proc.stdin:
-                        sent += os.write(proc.stdin.fileno(), data[sent : sent + 4096])
-                        if sent == len(data):
+                        n = os.write(proc.stdin.fileno(), pending[:4096])
+                        pending = pending[n:] or memoryview(data.read(CHUNK))
+                        if not pending:
                             sel.unregister(proc.stdin)
                             proc.stdin.close()
                     else:
                         part = os.read(proc.stdout.fileno(), 65536)
                         if not part:
                             return proc.wait(timeout=3), bytes(out), truncated
-                        truncated |= len(part) + len(out) > limit
-                        out.extend(part[: limit - len(out)])
+                        keep = part[:limit - count]
+                        truncated |= len(keep) != len(part)
+                        if sink is None:
+                            out.extend(keep)
+                        else:
+                            sink.write(keep)
+                        count += len(keep)
     finally:
         if proc.poll() is None:
             proc.kill()
@@ -99,7 +119,7 @@ def pipe(conn, cid, args, deadline, limit, data=b""):
 
 
 @contextmanager
-def disposable(image):
+def disposable(image, *, environment=False):
     """Use the same fixed offline boundary for jobs and installation probes."""
     name = "smat-job-" + uuid4().hex
     try:
@@ -116,11 +136,11 @@ def disposable(image):
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             "--pids-limit=96",
-            "--memory=512m",
-            "--memory-swap=512m",
+            "--memory=1024m" if environment else "--memory=512m",
+            "--memory-swap=1024m" if environment else "--memory-swap=512m",
             "--cpus=1",
             "--log-driver=none",
-            "--tmpfs=/tmp:rw,exec,nosuid,nodev,size=192m,mode=1777",
+            f"--tmpfs=/tmp:rw,exec,nosuid,nodev,size={768 if environment else 192}m,mode=1777",
             "-e",
             "HOME=/tmp",
             # Docker CLI proxy defaults can contain credentials. Clear both
@@ -149,7 +169,7 @@ def disposable(image):
             "GIT_COMMITTER_EMAIL=smat@localhost",
             "--entrypoint=/usr/bin/sleep",
             image,
-            "345",
+            "405" if environment else "345",
         )
         if not re.fullmatch("[0-9a-f]{64}", cid):
             raise ValueError
@@ -168,11 +188,13 @@ RECEIVE = """
 import json, os, platform, sys
 os.mkdir('/tmp/inputs')
 for name, length in json.loads(sys.argv[1]):
-    data = sys.stdin.buffer.read(length)
-    if len(data) != length:
-        raise ValueError
     with open('/tmp/inputs/' + name, 'xb') as f:
-        f.write(data)
+        while length:
+            data = sys.stdin.buffer.read(min(length, 65536))
+            if not data:
+                raise ValueError
+            f.write(data)
+            length -= len(data)
 print(json.dumps(dict(system=platform.system(), architecture=platform.machine(),
                       abi=sys.implementation.cache_tag)))
 """
@@ -182,7 +204,7 @@ def helper(mode):
     return ["python", "-I", "-c", Path(__file__).with_name("prefix.py").read_text(), mode]
 
 
-def execute(conn, image, job, attachment=b""):
+def execute(conn, image, job, attachment=None, size=0, sink=None):
     command, seconds, cwd = job.pop("command"), job.pop("seconds"), job["cwd"]
     if (
         not isinstance(command, str)
@@ -195,7 +217,7 @@ def execute(conn, image, job, attachment=b""):
     inspect = "inspect_metadata" in job
     staged = inspect or "install" in job
     restore = job.pop("restore", False)
-    if bool(attachment) != bool(staged or restore) or len(attachment) > ATTACHMENT:
+    if bool(size) != bool(staged or restore) or not 0 <= size <= MAX_ENCODED:
         raise ValueError
     if staged:
         inputs = job.pop("inspect_metadata" if inspect else "install")
@@ -207,18 +229,20 @@ def execute(conn, image, job, attachment=b""):
             or set(job) != {"cwd", "capture"}
         ):
             raise ValueError
-        for name, size in inputs:
+        for name, length in inputs:
             if (
                 not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}", name)
-                or type(size) is not int
-                or size <= 0
+                or type(length) is not int
+                or length <= 0
             ):
                 raise ValueError
-        if len(attachment) > INPUTS or sum(size for _, size in inputs) != len(attachment):
+        if not inspect and sink is None:
             raise ValueError
-    with disposable(image) as cid:
+        if size > (INSPECTION if inspect else INPUTS) or sum(n for _, n in inputs) != size:
+            raise ValueError
+    with disposable(image, environment=restore or (staged and not inspect)) as cid:
         guest = ["python", "-I", "/guest.py"]
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + (45 if staged or restore else 20)
         if staged:
             setup = ["python", "-I", "-c", RECEIVE, json.dumps(inputs)]
             code, platform, _ = pipe(conn, cid, setup, deadline, LIMIT, attachment)
@@ -264,13 +288,12 @@ def execute(conn, image, job, attachment=b""):
             if code:
                 result.update(state="failed", error="Installer exited nonzero; no environment saved")
             else:
-                status, data, large = pipe(
-                    conn, cid, helper("freeze"), time.monotonic() + 15, ATTACHMENT
+                status, _, large = pipe(
+                    conn, cid, helper("freeze"), time.monotonic() + 45, MAX_ENCODED, sink=sink
                 )
                 if status or large:
                     result.update(state="failed", error="Missing, unsafe or oversized /tmp/smat-tools prefix")
-                else:
-                    result["attachment"] = data
+
         if job["capture"]:
             status, files, large = pipe(
                 conn, cid, [*guest, "collect"], time.monotonic() + 15, MAX
@@ -281,18 +304,34 @@ def execute(conn, image, job, attachment=b""):
         return result
 
 
-def serve(conn, image, line, attachment=b""):
-    try:
-        return execute(conn, image, json.loads(line), attachment)
-    except (
-        OSError,
-        Cancelled,
-        ValueError,
-        KeyError,
-        TypeError,
-        subprocess.SubprocessError,
-    ):
-        return {"state": "failed", "error": "Runner or capture failed"}
+def serve(conn, image, line, attachment, size, reply):
+    """Spool only in the broker; private files die with the job or process."""
+    with tempfile.TemporaryFile() as sink:
+        try:
+            result = execute(conn, image, json.loads(line), attachment, size, sink)
+        except (
+            OSError, Cancelled, ValueError, KeyError, TypeError, subprocess.SubprocessError,
+        ):
+            result = {"state": "failed", "error": "Runner or capture failed"}
+        length = sink.tell() if result["state"] == "finished" else 0
+        sink.seek(0)
+        reply(frame(result, length), chunks(sink, length))
+
+
+def stage(stream, size, dest):
+    """Relay marks each fixed-size chunk so a disconnected sender can abort."""
+    while size:
+        marker = stream.read(1)
+        if marker == b"-":
+            return False
+        if marker != b"+":
+            raise ValueError("Invalid chunk marker")
+        length = min(CHUNK, size)
+        for part in chunks(stream, length):
+            if dest is not None:
+                dest.write(part)
+        size -= length
+    return True
 
 
 def main():
@@ -316,18 +355,19 @@ def main():
         stdout=subprocess.PIPE,
     ) as app:
 
-        def respond(key, result):
-            attachment = result.pop("attachment", b"")
-            line, data = frame(result, attachment)
+        def respond(key, header, parts=()):
             with write:
-                app.stdin.write(key + b" " + line)
-                app.stdin.write(data)
+                app.stdin.write(key + b" " + header)
+                for part in parts:
+                    app.stdin.write(part)
                 app.stdin.flush()
 
-        def run(key, conn, body, data):
+        def run(key, conn, body, data, size):
             try:
-                with conn:
-                    respond(key, serve(conn, image, body, data))
+                with conn, data:
+                    data.seek(0)
+                    serve(conn, image, body, data, size,
+                          lambda header, parts: respond(key, header, parts))
             finally:
                 pending.pop(key).close()
 
@@ -341,12 +381,17 @@ def main():
                     if control := pending.get(key):
                         control.close()
                     continue
-                body, data = receive(app.stdout, body)
+                body, size = receive(body)
                 if key in pending or len(pending) >= 2:
-                    respond(key, {"state": "busy"})
-                else:
-                    pending[key], conn = socket.socketpair()
-                    threading.Thread(target=run, args=(key, conn, body, data)).start()
+                    stage(app.stdout, size, None)
+                    respond(key, frame({"state": "busy"}))
+                    continue
+                data = tempfile.TemporaryFile()
+                if not stage(app.stdout, size, data):
+                    data.close()
+                    continue
+                pending[key], conn = socket.socketpair()
+                threading.Thread(target=run, args=(key, conn, body, data, size)).start()
         finally:
             for control in list(pending.values()):
                 control.close()

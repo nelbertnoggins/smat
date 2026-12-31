@@ -3,7 +3,7 @@
 import argparse
 import hashlib
 import json
-import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -157,7 +157,7 @@ deny = ["PyPI.org"]
     def test_exact_names_deny_precedence_no_dns_or_curl(self):
         with (
             patch("smat.sources.socket.getaddrinfo") as dns,
-            patch("smat.sources.subprocess.run") as curl,
+            patch("smat.sources._curl") as curl,
         ):
             for policy, name in (
                 (Origins(policy="offline"), "docs.github.com"),
@@ -180,39 +180,49 @@ class Transfers(unittest.TestCase):
         self.filters = Acquisition()
         self.dns = self.enterContext(patch("smat.sources.socket.getaddrinfo"))
         self.dns.return_value = [(None, None, None, None, ("93.184.216.34", 443))]
-        self.curl = self.enterContext(patch("smat.sources.subprocess.run"))
+        self.real_curl = sources._curl
+        self.curl = self.enterContext(patch("smat.sources._curl"))
 
     def test_cancellable_download_verifies_response_and_terminates_curl(self):
-        def fetch(active):
+        def fetch():
             return sources._get(
-                WHEEL, "files.pythonhosted.org", 5, sources.DISTRIBUTIONS, active=active
+                WHEEL, "files.pythonhosted.org", 5, sources.DISTRIBUTIONS, active=lambda: True
             )
 
-        with patch("smat.sources.subprocess.Popen") as popen:
-            proc = popen.return_value.__enter__.return_value
-            proc.returncode = 0
-            proc.communicate.return_value = (b"abc\n200\napplication/octet-stream", None)
-            self.assertEqual(fetch(lambda: True), b"abc")
-            cmd = popen.call_args.args[0]
-            self.assertIn("files.pythonhosted.org:443:93.184.216.34", cmd)
-            self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "5")
-            self.assertEqual(popen.call_args.kwargs["env"], {"PATH": "/usr/bin:/bin"})
-            for body in (b"123456\n200\napplication/zip", b"x\n302\napplication/zip"):
-                proc.communicate.return_value = (body, None)
-                with self.assertRaises(ValueError):
-                    fetch(lambda: True)
-            proc.communicate.side_effect = subprocess.TimeoutExpired(cmd, 0.25)
-            proc.poll.return_value = None
-            running = iter([True, False])
+        self.curl.return_value = [b"ab", b"c\n200\napplication/octet-stream"]
+        self.assertEqual(fetch(), b"abc")
+        cmd = self.curl.call_args.args[0]
+        self.assertIn("files.pythonhosted.org:443:93.184.216.34", cmd)
+        self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "5")
+        for body in (b"123456\n200\napplication/zip", b"x\n302\napplication/zip"):
+            self.curl.return_value = [body]
             with self.assertRaises(ValueError):
-                fetch(lambda: next(running))
-            proc.kill.assert_called_once()
-        self.curl.assert_not_called()
+                fetch()
+        running = iter([True, False])
+        args = [sys.executable, "-I", "-c", "import time; time.sleep(5)"]
+        with self.assertRaises(TimeoutError):
+            list(self.real_curl(args, lambda: next(running)))
+        args[-1] = "import os; assert set(os.environ) <= {'PATH','LC_CTYPE'}; print('x'*200000)"
+        parts = list(self.real_curl(args, None))
+        self.assertEqual(sum(map(len, parts)), 200001)
+        self.assertLessEqual(max(map(len, parts)), 65536)
+
+    def test_stream_rejects_late_errors_before_publication(self):
+        data = b"abc\x00\n" * 16000
+        sha = hashlib.sha256(data).hexdigest()
+        for trailer in (b"\n302\napplication/x-gzip", b"\n200\ntext/html", b"incomplete"):
+            self.curl.return_value = [data[:64000], data[64000:], trailer]
+            with self.assertRaises(ValueError):
+                sources.acquire(self.store, self.filters, "tooling", WHEEL, sha)
+            self.assertFalse(list(self.store.path.iterdir()))
+        self.curl.return_value = [data, b"\n200\napplication/x-gzip"]
+        self.assertTrue(sources.acquire(self.store, self.filters, "tooling", WHEEL, sha))
+        self.assertEqual(self.store.read(sha), data)
 
     def test_pypi_binary_type_only_for_pinned_distributions(self):
         body = b"example"
         sha = hashlib.sha256(body).hexdigest()
-        self.curl.return_value.stdout = body + b"\n200\nbinary/octet-stream"
+        self.curl.return_value = [body + b"\n200\nbinary/octet-stream"]
         with self.assertRaises(ValueError):
             sources.web(WHEEL)
         with self.assertRaises(ValueError):
@@ -230,7 +240,7 @@ class Transfers(unittest.TestCase):
             with self.assertRaises(OriginDenied):
                 sources.acquire(self.store, self.filters, kind, url, digest)
         self.dns.assert_not_called()
-        self.curl.return_value.stdout = body + b"\n200\napplication/octet-stream"
+        self.curl.return_value = [body + b"\n200\napplication/octet-stream"]
         self.assertTrue(
             sources.acquire(self.store, self.filters, "tooling", WHEEL, digest)
         )
@@ -244,7 +254,7 @@ class Transfers(unittest.TestCase):
         self.dns.assert_called_once()
         self.curl.assert_called_once()
         schema = b" " * 70000 + b"{}"
-        self.curl.return_value.stdout = schema + b"\n200\napplication/json"
+        self.curl.return_value = [schema + b"\n200\napplication/json"]
         sources.acquire(
             self.store, self.filters, "resources", SCHEMA, hashlib.sha256(schema).hexdigest()
         )
@@ -266,5 +276,5 @@ class Transfers(unittest.TestCase):
             b"x" * 100001 + b"\n200\napplication/octet-stream",
             b"wrong hash\n200\napplication/octet-stream",
         ):
-            self.curl.return_value.stdout = response
+            self.curl.return_value = [response]
             attempt()

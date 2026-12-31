@@ -1,6 +1,5 @@
 """Run-scoped command receipts. No local fallback when the broker is absent."""
 
-import hashlib
 import json
 import re
 import select
@@ -185,38 +184,37 @@ def active(run, key):
         )
 
 
+@contextmanager
 def request(task, run, job):
     data = payload(task, run, job)
-    attachment = b""
-    if job["operation"]:
-        params, attachment = tooling.inputs(task, job)
-        data.update(params)
-    message, attachment = host.frame(data, attachment)
     with connect() as (image, sock, stream):
-        if task.runner != image or not active(run, job["job_id"]):
-            raise ValueError("Changed runner or cancelled")
-        sock.sendall(message)
-        sock.sendall(attachment)
-        until = time.monotonic() + job["seconds"] + 55
+        sock.settimeout(45)
+        with tooling.inputs(task, job) as (params, size, parts):
+            if task.runner != image or not active(run, job["job_id"]):
+                raise ValueError("Changed runner or cancelled")
+            sock.sendall(host.frame(data | params, size))
+            for part in parts:
+                sock.sendall(part)
+        until = time.monotonic() + job["seconds"] + 115
         while not select.select([sock], [], [], 0.2)[0]:
             if time.monotonic() > until or not active(run, job["job_id"]):
                 raise TimeoutError
-        line, installed = host.receive(stream)
+        line, size = host.receive(stream.readline(host.MAX + 12))
         result = json.loads(line)
-    expect_prefix = (
-        job["operation"] == "install"
-        and result["state"] == "finished"
-        and result.get("exit_code") == 0
-    )
-    if bool(installed) != expect_prefix:
-        raise ValueError("Unexpected installation result")
-    if "files" in result:
-        if task.access != "edit" or not job["capture"]:
-            raise ValueError("Unexpected capture")
-        result["output_tree"] = bench.import_files(
-            task, result.pop("files"), data["files"]
+        expect_prefix = (
+            job["operation"] == "install"
+            and result["state"] == "finished"
+            and result.get("exit_code") == 0
         )
-    return result, installed
+        if bool(size) != expect_prefix:
+            raise ValueError("Unexpected installation result")
+        if "files" in result:
+            if task.access != "edit" or not job["capture"]:
+                raise ValueError("Unexpected capture")
+            result["output_tree"] = bench.import_files(
+                task, result.pop("files"), data["files"]
+            )
+        yield result, host.chunks(stream, size) if size else None
 
 
 def run_job(task, run, key):
@@ -238,24 +236,24 @@ def run_job(task, run, key):
         )
         job = cur.fetchone()
     try:
+        def current():
+            return active(run, key)
+
         if job["operation"] == "acquire":
             objects = tooling.store(task)
-
-            def current():
-                return active(run, key)
-
             with objects.locked(active=current):
-                result, data = tooling.download(task, run, job, objects, current)
-                publish(objects, run, job, result, data)
+                result = tooling.download(task, run, job, objects, current)
+                publish(objects, run, job, result)
             return
-        result, installed = request(task, run, job)
-        state = result.pop("state")
-        if installed:
-            objects = tooling.store(task)
-            with objects.locked(active=lambda: active(run, key)):
-                result["environment"] = key
-                publish(objects, run, job, result, installed)
-            return
+        with request(task, run, job) as (result, installed):
+            state = result.pop("state")
+            if installed:
+                objects = tooling.store(task)
+                with objects.locked(active=current):
+                    result["environment"] = key
+                    result.update(objects.ingest_locked(installed))
+                    publish(objects, run, job, result)
+                return
     except ObjectError as exc:
         state = "failed"
         result = {"error": str(exc)}
@@ -270,15 +268,10 @@ def run_job(task, run, key):
     finish(run, job, state, result)
 
 
-def publish(objects, run, job, result, data):
+def publish(objects, run, job, result):
     """The object lock spans publication so cancellation can discard new bytes."""
-    if not active(run, job["job_id"]):
-        return
-    digest = hashlib.sha256(data).hexdigest()
-    created = objects.put_locked(digest, [data])
-    result.update(sha256=digest, size=len(data), stored=created)
-    if not finish(run, job, "finished", result) and created:
-        objects.target(digest).unlink()
+    if not finish(run, job, "finished", result) and result["stored"]:
+        objects.target(result["sha256"]).unlink()
 
 
 def finish(run, job, state, result):

@@ -11,17 +11,19 @@ import sys
 from pathlib import Path
 
 PREFIX = Path("/tmp/smat-tools")
-MAX_FILES = 2048
-MAX_BYTES = 16 * 1024 * 1024
+MAX_PATH = 256
+MAX_FILES = 32768
+MAX_BYTES = 320 * 1024 * 1024
 HEADER = struct.Struct("!HBI")
 MAGIC = b"SMAT-prefix-1\n"
+MAX_ENCODED = MAX_BYTES + MAX_FILES * (MAX_PATH + HEADER.size) + len(MAGIC) + HEADER.size
 
 
 def check(name, count, total):
     if count > MAX_FILES or total > MAX_BYTES:
         raise ValueError("Installed environment exceeds limits")
     if (
-        len(name.encode()) > 256
+        len(name.encode()) > MAX_PATH
         or any(p in ("", ".", "..") for p in name.split("/"))
         or "\\" in name
         or not name.isprintable()
@@ -58,7 +60,7 @@ def freeze(root, output):
                 executable = bool(info.st_mode & 0o100)
                 output.write(HEADER.pack(len(path), executable, info.st_size))
                 output.write(path)
-                output.write(exact(f, info.st_size))
+                copy(f, output, info.st_size)
     if not count:
         raise ValueError("Empty installation")
     output.write(HEADER.pack(0, 0, 0))
@@ -69,6 +71,13 @@ def exact(stream, length):
     if len(data) != length:
         raise ValueError("Truncated environment")
     return data
+
+
+def copy(source, output, length):
+    while length:
+        chunk = exact(source, min(length, 65536))
+        output.write(chunk)
+        length -= len(chunk)
 
 
 def restore(root, source):
@@ -82,7 +91,7 @@ def restore(root, source):
             if not count or executable or size or source.read(1):
                 raise ValueError("Invalid environment terminator")
             return
-        if length > 256 or executable > 1:
+        if length > MAX_PATH or executable > 1:
             raise ValueError("Invalid environment entry")
         name = exact(source, length).decode()
         count += 1
@@ -91,7 +100,7 @@ def restore(root, source):
         dest = root / name
         dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with dest.open("xb") as out:
-            out.write(exact(source, size))
+            copy(source, out, size)
         dest.chmod(0o700 if executable else 0o600)
 
 

@@ -47,7 +47,7 @@ def retain(store, wheels):
     for name, data in wheels:
         digest = hashlib.sha256(data).hexdigest()
         url = "https://files.pythonhosted.org/fixture/" + name
-        with patch("smat.sources._get", return_value=data) as transport:
+        with patch("smat.sources._chunks", return_value=[data]) as transport:
             try:
                 sources.acquire(store, deny, "tooling", url, digest)
             except OriginDenied:

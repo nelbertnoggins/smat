@@ -108,6 +108,15 @@ class Objects(unittest.TestCase):
             receipt.load(self.store, "replacement")
         self.assertEqual(receipt.load(self.open(), "original"), b"data")
 
+    def test_verified_input_pinned_until_transfer_closes(self):
+        key = digest(b"sample")
+        self.store.put(key, [b"sample"])
+        with self.store.verified(key) as (source, size):
+            self.store.remove(key)
+            self.assertEqual(source.read(size), b"sample")
+        self.assertTrue(source.closed)
+        self.assertFalse(self.store.target(key).exists())
+
     def test_reject_paths_and_symlinks(self):
         for invalid in ("../", "", "1" * 64, "../" + "a" * 29):
             with self.assertRaises(ValueError):
