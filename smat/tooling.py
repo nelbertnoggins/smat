@@ -37,6 +37,11 @@ class Acquire(Arguments):
         return self
 
     @property
+    def seconds(self):
+        # The receipt describes the transfer deadline, not time waiting for the store.
+        return sources.TEXT_SECONDS if self.metadata else sources.BINARY_SECONDS
+
+    @property
     def reservation(self):
         return min(self.max_bytes, METADATA) if self.metadata else self.max_bytes
 

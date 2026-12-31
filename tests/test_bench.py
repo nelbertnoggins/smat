@@ -315,6 +315,7 @@ class Workbench(test_tasks.Fixture):
         with patch("smat.sources._chunks", return_value=[b"ok"]):
             first = self.wait(peer, self.result(peer, "acquire", **req)["job"])
             again = self.wait(peer, self.result(peer, "acquire", **req)["job"])
+        self.assertEqual(first["seconds"], 120)
         self.assertEqual(again["cached_from"], first["job_id"])
         objects = tooling.store(self.task)
         objects.target("a" * 64).write_bytes(b"orphan")
@@ -459,6 +460,7 @@ class Workbench(test_tasks.Fixture):
             self.assertEqual(request, self.call(peer, "acquire", req, key))
             item = self.wait(peer, request["result"]["job"])
             self.assertEqual(item["state"], "finished", item)
+            self.assertEqual(item["seconds"], 15)
             self.assertEqual(item["reserved_bytes"], tooling.METADATA)
             fetch.assert_called_once()
             first = self.result(peer, "inventory", metadata=item["job_id"])

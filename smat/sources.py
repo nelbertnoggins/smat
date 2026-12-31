@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 from .acquisition import DOCUMENTS, RESOURCES, TOOLING, Origins, hostname
 
+BINARY_SECONDS = 120
+TEXT_SECONDS = 15
 TEXT = (b"text/plain", b"text/markdown", b"text/html", b"application/json")
 # PyPI serves some pinned wheels as binary/octet-stream, others as application/*.
 DISTRIBUTIONS = (
@@ -69,7 +71,7 @@ def _chunks(url, host, limit, types, *, active=None):
         # curl -q first: no user config. No -L, proxies, cookies, auth or compression.
         # A pinned SDK may take longer than a small JSON response. Bound
         # stalls independently, retaining cancellation and a hard deadline.
-        seconds = 120 if b"application/octet-stream" in types else 15
+        seconds = BINARY_SECONDS if b"application/octet-stream" in types else TEXT_SECONDS
         args = [
             "curl",
             "-q",
@@ -126,7 +128,7 @@ def _chunks(url, host, limit, types, *, active=None):
         raise TransferError("Cannot fetch approved web source") from exc
 
 
-def _curl(args, active, seconds=15):
+def _curl(args, active, seconds=TEXT_SECONDS):
     """Drain stdout incrementally; poll cancellation even on a silent connection."""
     if active and not active():
         raise TimeoutError

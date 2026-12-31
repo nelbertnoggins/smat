@@ -244,8 +244,11 @@ streaming path. These are fixed preflight ceilings, not new settings:
   Set `max_bytes` to the known distribution size; the default is 9 MiB.
   JSON is capped at 512 KiB per request and 9 MiB per inspection. Each accepted
   request reserves its maximum against 256 MiB/run, even on failure or cache hit.
-  The transfer deadline is 120 s for binaries and 15 s for JSON. The connection
-  limit is 10 s; sustained speed below 1 KiB/s for 15 s aborts a transfer.
+  For acquisitions, `seconds` records the transfer deadline (120 s for
+  binaries, 15 s for JSON), not elapsed time. The connection limit is 10 s;
+  sustained speed below 1 KiB/s for 15 s aborts a transfer. Two acquisitions
+  can occupy both slots, but only one downloads at a time per task. Waiting
+  for the task storage lock counts against the run, not the transfer deadline.
   A policy refusal records the normalized hostname in the operator database
   (`denied_origins`), not the path, peer reply or export. Treat it as private.
 - **Storage:** 512 MiB of task objects including partial writes. Each installed

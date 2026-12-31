@@ -109,7 +109,7 @@ def apply(cur, run, member, req, reply):
                 row.get("tree_id", ""),
                 getattr(req, "command", ""),
                 req.cwd if isinstance(req, bench.Execute) else "",
-                getattr(req, "seconds", 20),
+                req.seconds,
                 isinstance(req, bench.Execute) and req.capture,
             ),
         )
