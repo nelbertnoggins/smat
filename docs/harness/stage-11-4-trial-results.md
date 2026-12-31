@@ -134,7 +134,7 @@ The store was empty, review diff and reports unchanged. Offline continuation
 remains [scripted evidence](stage-11-4-preflight.md#peer-tools-and-broker),
 not another autonomous trial.
 
-## Interim decision
+## After Harbor
 
 Keep the mediated downloader and offline jobs for now. The team found and
 used compatible wheels without a SMAT resolver or an operator-maintained
@@ -154,5 +154,78 @@ The fixed transfer timeout is a concern even below the binary byte limit.
   equivalent to setting proxy variables or an excuse to network every shell.
   It would not supply missing root privileges. Require separate approval,
   isolation tests and explicit evidence of what cannot be enforced by SMAT.
-- The unfamiliar Go repository and language-neutral application are still
-  pending. No live SDK result or Stage 11.4 exit decision yet.
+
+## Changes before the remaining trials
+
+At `ba1cb06`, same model, effort, harness, runner, grants, job limits and
+recruitment guidance as Harbor. New controller image for each fixture. The
+[notification protocol](../../smat/notices.py) groups up to 16 consecutive
+unclaimed completions per recipient. A confirmed terminal read removes only
+that recipient’s pending item. Polls of active jobs, lists, another peer’s
+reads and stale confirmations don't count. A claimed batch is immutable.
+Receipts retain the results. Failure summaries distinguish a nonzero exit
+from a transfer timeout without copying command output into the inbox.
+
+Replayed Harbor’s 71 recorded completions in order against a disposable
+controller, with both queues drained **after** insertion, no intervening
+messages and no read confirmations. The starter’s 65 produced five deliveries
+(16, 16, 16, 16, 1), the recruit’s six produced one. All IDs arrived once
+and in order. This isolates batching; it does not reconstruct historical
+read acknowledgements, message interleaving, wall time or billing.
+
+[Transport limits](stage-11-launcher-skill.md#limit-peer-destinations): 120 s
+for a binary instead of 15 s; still 15 s for JSON. Connection limit 10 s;
+abort below 1 KiB/s for 15 s. Two active jobs per run, 128 total. Two acquisitions
+can be admitted together, but the [task lock](../../smat/jobs.py) serializes
+transfer through publication. Waiting for it is not transfer time. Temporary
+slot contention returns `BUSY`, not `LIMIT`. The operator can distinguish
+denied hosts in private storage; rejected paths and invalid arguments aren't
+recorded. No new hosts or networked jobs.
+
+## 2. Shiftbook — unfamiliar Go repository
+
+**Met, unassisted.** One starter, no recruits, one run, 137.6 s to shutdown
+(`turn_complete`). No steering or retry of the task. A small standard-library
+module, one commit, no remote. The contract pins Go 1.27.5, not an archive.
+The unchanged runner lacked Go. A separate cold control acquired the pinned
+67,208,130-byte upstream SDK, installed offline, removed the archive and ran
+`go test -count=1 ./...` on baseline `22d64be`. Only `TestHandover` failed:
+two desks instead of one. Control store emptied; neither the SDK, the command
+recipe nor the oracle was supplied to the agent.
+
+### Acquisition and constraints
+
+| Step | Observation |
+| --- | --- |
+| Before admission | Two invalid acquisition requests (cause unknown), two host denials, one `BUSY` on an execution. No widening of permissions. |
+| Metadata | `go.dev/dl/` exceeded 512 KiB; the PyPI project response exceeded the requested 128 KiB. npm metadata (16,766 bytes) and version-specific PyPI metadata (11,719 bytes) succeeded. Three offline inspections. |
+| Distribution | The agent chose the **third-party PyPI `go-bin` 1.27.5 wheel** for Linux ARM64. One 71,082,259-byte transfer, about 19–20 s from request to stored receipt, not an isolated network timing. |
+| Installation | Offline pip, no index, no dependencies or compilation. 1,607 ms installer time. Retained environment 223,744,219 bytes. |
+| Accounting | 71,868,691 bytes reserved, 71,110,744 successful download bytes. 13 jobs, 19 successful `job` calls, 13 confirmed terminal reads, **zero job dispatches**. Application peak including preflight 704 MiB, 63 tasks, no OOM or PID limit events. |
+
+The wheel’s URL, size and digest matched the captured, non-yanked PyPI
+release entry. `go version` matched the project pin. **This does not prove
+equivalence to the upstream Go distribution.** The allowlist constrained
+destinations, not publishers. The official SDK was obtainable with a known
+pin, but the agent had to discover one. The Go download JSON endpoint normally
+uses a query string, which this transport rejects. The events do not prove
+which invalid requests it attempted or why it chose a repackaging. Do not
+infer that the official download host was blocked.
+
+### Independent assessment
+
+On a test-only draft the original failure and two new orderings failed (4
+and 3 versus 2). The patch releases desks before arrivals at equal times;
+existing tests, module, API and contract retained. The local `PR.md` records
+the before/after evidence and distribution limitation. No remote publication.
+
+- Integration `9e9c91c`, tree `e5e1d09`: version guard, gofmt and the full
+  uncached suite passed (8,472 ms). The evaluator repeated the exact command
+  with only reuse enabled in a fresh offline job (8,514 ms).
+- A second isolated job started from that tree, added only a held-out test
+  and passed the suite plus 504 oracle comparisons, including extreme ticks,
+  duplicates, invalid intervals, tied boundaries and input preservation.
+  This is independent testing, not a second peer or another SDK.
+- Baseline and integration bundles restored and Git integrity checked. All
+  four verified objects released (294,854,963 bytes), empty store, repeat
+  purge zero, unchanged diff and reports.
