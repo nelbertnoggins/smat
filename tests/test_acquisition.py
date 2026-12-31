@@ -2,12 +2,14 @@
 
 import argparse
 import hashlib
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from probes.harness import pyyaml_scenario as probe
 from smat import skill, sources
 from smat.acquisition import Acquisition, OriginDenied, Origins, Tooling
 from smat.defaults import Defaults
@@ -15,6 +17,37 @@ from smat.runner.objects import Store
 
 WHEEL = "https://files.pythonhosted.org/packages/example.whl"
 SCHEMA = "https://www.schemastore.org/github-workflow.json"
+
+
+class PyYamlControl(unittest.TestCase):
+    def test_partial_registry_pages_and_pin(self):
+        url = "https://files.pythonhosted.org/packages/example/" + probe.WHEEL
+        item = {
+            "filename": probe.WHEEL,
+            "packagetype": "bdist_wheel",
+            "yanked": False,
+            "url": url,
+            "digests": {"sha256": probe.PIN},
+            "size": 100,
+        }
+        entries = [{"filename": "other.whl"}, item, {"filename": "later.whl"}]
+        text = json.dumps({"urls": entries})
+        split = text.index(probe.PIN) + 4
+        pages = [{"untrusted_text": text[:split]}]
+        self.assertIsNone(probe.select_wheel(pages))
+        pages.append({"untrusted_text": text[split:-8]})
+        self.assertEqual(
+            probe.select_wheel(pages),
+            {"url": url, "sha256": probe.PIN, "max_bytes": 100},
+        )
+        for bad in (
+            {"digests": {"sha256": "a" * 64}},
+            {"yanked": True},
+            {"url": "https://example.com/packages/" + probe.WHEEL},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                text = json.dumps({"urls": [item | bad]})
+                probe.select_wheel([{"untrusted_text": text}])
 
 
 class Policy(unittest.TestCase):
