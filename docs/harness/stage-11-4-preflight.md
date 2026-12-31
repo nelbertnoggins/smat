@@ -585,3 +585,22 @@ operator budget settings on this evidence.
 supply pins and commands; they do not solve unavailable native libraries,
 root-only installation, external Go modules or autonomous package discovery.
 Freeze the independent fixtures and scoring before any live evaluation.
+
+## Expiry and acquisition evidence
+
+For the autonomous trials, keep objects until the stopped-run audit and
+independent offline replay, then [expire the task's tooling](stage-11-launcher-skill.md#expire-retained-tools).
+There is no clock-based collector. The [lifecycle tests](../../tests/test_bench.py)
+exercise a staged write left by a crash, an orphaned completed object, duplicate
+receipts for a single object, refusal while running and after continuation,
+repeat purge and reintroduction of the same bytes. Released receipts retain
+the hash for audit but cannot be selected. Staging is cleared under the store
+lock; the removal count is for complete objects, not partial staging files.
+
+For each live run distinguish requests rejected **before** a job (e.g.
+`ORIGIN_DENIED`, validation or job limits), accepted transfers that failed,
+verified downloads, offline installation and actual command use. The
+[transport](../../smat/sources.py) reports fixed failure categories including
+redirects, byte limits, HTTP failures and unsupported media without echoing
+remote text. Successful payload size, reserved bytes and network traffic are
+not interchangeable. A missing job is not evidence of a network attempt.

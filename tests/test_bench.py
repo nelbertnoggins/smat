@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import socket
 import socketserver
 import threading
 import time
@@ -306,6 +307,54 @@ class Workbench(test_tasks.Fixture):
                 return info
             time.sleep(0.1)
         self.fail("Job did not finish")
+
+    def test_reclaim_orphans_then_expire_only_latest_stopped_task(self):
+        grants = Tooling(acquire=True)
+        (peer,) = self.start(Task.new(self.work, self.home, tooling=grants))
+        req = dict(url="https://pypi.org/file", sha256=hashlib.sha256(b"ok").hexdigest())
+        with patch("smat.sources._chunks", return_value=[b"ok"]):
+            first = self.wait(peer, self.result(peer, "acquire", **req)["job"])
+            again = self.wait(peer, self.result(peer, "acquire", **req)["job"])
+        self.assertEqual(again["cached_from"], first["job_id"])
+        objects = tooling.store(self.task)
+        objects.target("a" * 64).write_bytes(b"orphan")
+        (objects.path / ".pending-crash").write_bytes(b"staging")
+        with self.assertRaises(ValueError):
+            tooling.reconcile(self.task, purge_run=self.run)
+        self.assertEqual(tooling.reconcile(self.task)["removed_bytes"], 6)
+        self.assertEqual(objects.read(req["sha256"]), b"ok")
+        old = self.end()
+        (peer,) = self.start(Task.reopen(self.work, self.home, old, continuing=True, tooling=grants))
+        with self.assertRaises(ValueError):
+            tooling.reconcile(self.task, purge_run=old["run_id"])
+        self.end()
+        result = tooling.reconcile(self.task, purge_run=self.run)
+        self.assertEqual((result["removed_objects"], result["removed_bytes"]), (1, 2))
+        self.assertFalse(list(objects.path.iterdir()))
+        self.assertEqual(tooling.reconcile(self.task, purge_run=self.run)["removed_bytes"], 0)
+        rows = self.c.export(old["run_id"])["task"]["workbench"]["jobs"]
+        self.assertTrue(all(j["released"] and j["sha256"] == req["sha256"] for j in rows))
+        # Reintroducing identical bytes must not revive expired authority.
+        objects.put(req["sha256"], [b"ok"])
+        from smat.db import transaction
+        with transaction() as cur:
+            self.assertFalse(tooling.receipts(cur, self.task, old["run_id"]))
+        self.assertEqual(tooling.reconcile(self.task)["removed_objects"], 1)
+
+    def test_acquisition_reports_transport_reason_without_server_text(self):
+        (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
+        with (
+            patch("smat.sources.socket") as client,
+            patch("smat.sources._curl", return_value=[b"private\n302\ntext/html"]),
+        ):
+            client.gaierror = socket.gaierror
+            client.getaddrinfo.return_value = [(0, 0, 0, 0, ("8.8.8.8", 443))]
+            key = self.result(peer, "acquire", url="https://pypi.org/file", metadata=True)["job"]
+            row = self.wait(peer, key)
+        self.assertEqual(row["state"], "failed")
+        self.assertIn("3xx", row["error"])
+        self.assertNotIn("private", row["error"])
+        self.end()
 
     def test_controlled_download_without_execution(self):
         (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))

@@ -9,7 +9,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import bench, tooling
+from . import bench, sources, tooling
 from .board import error
 from .db import transaction
 from .runner import host
@@ -254,7 +254,7 @@ def run_job(task, run, key):
                     result.update(objects.ingest_locked(installed))
                     publish(objects, run, job, result)
                 return
-    except ObjectError as exc:
+    except (ObjectError, sources.TransferError) as exc:
         state = "failed"
         result = {"error": str(exc)}
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):

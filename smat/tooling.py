@@ -1,6 +1,7 @@
 """Task-scoped tooling. SQL receipts, not content hashes, confer selection."""
 
 import json
+import re
 import time
 from contextlib import ExitStack, contextmanager
 from typing import Annotated
@@ -72,6 +73,58 @@ def store(task):
     return Store(root, task.id, object_limit=MAX_ENCODED, task_limit=QUOTA)
 
 
+def reconcile(task, *, purge_run=None):
+    """Keep only committed, unexpired task objects. Never follow peer paths.
+
+    The object lock covers publication through receipt commit. Expire receipts
+    first: a crash during unlink leaves only unselectable orphans. A concurrent
+    continuation either wins the parent lock or binds after this sweep.
+    """
+    if purge_run is None and not (task.root / "tooling").exists():
+        return
+    objects = store(task)
+    with objects.locked():
+        with transaction() as cur:
+            if purge_run is not None:
+                cur.execute(
+                    """SELECT r.state FROM runs r JOIN task_runs t USING(run_id)
+                    WHERE t.run_id=%s AND t.task_id=%s FOR UPDATE""",
+                    (purge_run, task.id),
+                )
+                row = cur.fetchone()
+                cur.execute(
+                    "SELECT 1 FROM task_runs WHERE previous_run=%s FOR UPDATE", (purge_run,)
+                )
+                if not row or row["state"] != "stopped" or cur.fetchone():
+                    raise ValueError("Purge only from the latest stopped task run")
+                cur.execute(
+                    """UPDATE command_jobs j JOIN task_runs t USING(run_id)
+                    JOIN tool_requests r USING(run_id,job_id)
+                    SET j.result=JSON_SET(j.result,'$.released',CAST('true' AS JSON))
+                    WHERE t.task_id=%s AND j.state='finished'
+                    AND r.operation IN ('install','acquire') AND j.result->'$.sha256' IS NOT NULL""",
+                    (task.id,),
+                )
+            cur.execute(
+                """SELECT DISTINCT j.result->>'$.sha256' AS digest
+                FROM command_jobs j JOIN task_runs t USING(run_id)
+                JOIN tool_requests r USING(run_id,job_id)
+                WHERE t.task_id=%s AND j.state='finished' AND r.operation IN ('install','acquire')
+                AND j.result->'$.released' IS NULL AND j.result->'$.sha256' IS NOT NULL""",
+                (task.id,),
+            )
+            keep = {r["digest"] for r in cur.fetchall()}
+        count = size = 0
+        for path in objects.path.iterdir():
+            if not re.fullmatch(r"[0-9a-f]{64}", path.name):
+                raise ObjectError("Unexpected task store entry")
+            if path.name not in keep:
+                size += path.lstat().st_size
+                path.unlink()
+                count += 1
+        return {"task_id": task.id, "removed_objects": count, "removed_bytes": size}
+
+
 def receipts(cur, task, run, *, keys=None, offset=0):
     """A failed, interrupted or foreign job can never supply an object."""
     # Filter before pagination. Hidden metadata and incompatible installations
@@ -101,7 +154,7 @@ def receipts(cur, task, run, *, keys=None, offset=0):
         FROM command_jobs j JOIN task_runs t USING(run_id)
         JOIN tool_requests r USING(run_id,job_id) JOIN workbenches w USING(run_id)
         WHERE t.task_id=%s AND j.state='finished'
-        AND JSON_EXTRACT(j.result,'$.sha256') IS NOT NULL""" + where,
+        AND j.result->'$.released' IS NULL AND JSON_EXTRACT(j.result,'$.sha256') IS NOT NULL""" + where,
         args,
     )
     items = {}
@@ -210,7 +263,7 @@ def download(task, run, job, objects, active):
             cur.execute(
                 """SELECT j.job_id,j.result FROM command_jobs j JOIN tool_requests r USING(run_id,job_id)
                 WHERE j.run_id=%s AND j.state='finished' AND r.operation='acquire'
-                AND r.parameters=CAST(%s AS JSON) AND JSON_EXTRACT(j.result,'$.sha256') IS NOT NULL
+                AND r.parameters=CAST(%s AS JSON) AND j.result->'$.released' IS NULL AND JSON_EXTRACT(j.result,'$.sha256') IS NOT NULL
                 ORDER BY j.seq DESC LIMIT 1""",
                 (run, job["parameters"]),
             )

@@ -254,10 +254,24 @@ streaming path. These are fixed preflight ceilings, not new settings:
   total jobs per run with ordinary commands.
 
 No root installs, general networked `pip`,
-private registry credentials or automatic package discovery. Objects persist
-in the private task home; automatic expiry is not implemented. Rebuild the
+private registry credentials or automatic package discovery. Rebuild the
 application and restart the matching host broker together when upgrading; the
 binary transfer protocol changed, not the runner image.
+
+### Expire retained tools
+
+Objects persist in the private task home until explicitly removed. Save the
+receipts and finish any offline replay first. With the same workspace mounted,
+use `smat purge-tools LATEST_STOPPED_RUN_ID` to expire **all** acquisitions
+and installed environments in the task, including earlier runs. This cannot
+be undone. It returns counts of removed objects and bytes; a second call
+should report zero. It does not erase job receipts, command output, repository
+content or copies made by the team. A later continuation must acquire or
+install again under its own grants. There is no automatic age-based expiry.
+
+The command rejects active and superseded runs. It marks receipts `released`
+before deleting files. If interrupted, repeat after checking the latest run;
+the supervisor also removes unreferenced objects when it binds to the task.
 
 ## Give a team a decision, then continue
 

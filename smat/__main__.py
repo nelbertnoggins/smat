@@ -48,6 +48,9 @@ def main():
         if cmd == "steer":
             sub.add_argument("--text", required=True)
             sub.add_argument("--question")
+    commands.add_parser(
+        "purge-tools", help="Expire all task tooling using the latest stopped run ID"
+    ).add_argument("run_id")
     commands.add_parser("list", help="Most recent task run IDs")
     chat = commands.add_parser(
         "chat", help="Start an interactive Copilot launcher with /smat"
@@ -265,7 +268,7 @@ def main():
     if args.command == "migrate":
         migrate()
         return
-    if args.command in ("review", "approve"):
+    if args.command in ("review", "approve", "purge-tools"):
         from . import publication
         from .process_runtime import HOME, boundary
         from .workspaces import Task
@@ -273,7 +276,11 @@ def main():
         boundary()
         record = controller.export(args.run_id)
         task = Task.reopen(Path("/work"), HOME, record)
-        if args.command == "review":
+        if args.command == "purge-tools":
+            from . import tooling
+
+            data = tooling.reconcile(task, purge_run=args.run_id)
+        elif args.command == "review":
             data = publication.review(task, record)
         else:
             data = publication.apply(task, record, args.action, args.digest)

@@ -20,6 +20,10 @@ DISTRIBUTIONS = (
 )
 
 
+class TransferError(ValueError):
+    """Receipt-safe classification. Do not include server text, addresses or URLs."""
+
+
 def digest(value):
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
@@ -61,7 +65,7 @@ def _chunks(url, host, limit, types, *, active=None):
         if not addresses or any(
             not ip.is_global or ip.is_multicast or ip.is_reserved for ip in addresses
         ):
-            raise ValueError("Web destination is not public")
+            raise TransferError("Web destination is not public")
         # curl -q first: no user config. No -L, proxies, cookies, auth or compression.
         args = [
             "curl",
@@ -93,21 +97,28 @@ def _chunks(url, host, limit, types, *, active=None):
             if len(tail) > 1024:
                 size += len(tail) - 1024
                 if size > limit:
-                    raise ValueError("Oversized response")
+                    raise TransferError("Response exceeds byte limit")
                 yield tail[:-1024]
                 tail = tail[-1024:]
-        last, status, mime = tail.rsplit(b"\n", 2)
-        if (
-            status != b"200"
-            or size + len(last) > limit
-            or mime.split(b";")[0].lower() not in types
-        ):
-            raise ValueError(
-                "Expected a complete response of a permitted size and type without redirects"
-            )
+        try:
+            last, status, mime = tail.rsplit(b"\n", 2)
+        except ValueError:
+            raise TransferError("Incomplete response trailer") from None
+        if status != b"200":
+            if status.startswith(b"3"):
+                raise TransferError("Redirects and other 3xx responses not permitted")
+            raise TransferError("Expected HTTP 200")
+        if size + len(last) > limit:
+            raise TransferError("Response exceeds byte limit")
+        if mime.split(b";")[0].lower() not in types:
+            raise TransferError("Unsupported response media type")
         yield last
+    except socket.gaierror as exc:
+        raise TransferError("Destination resolution failed") from exc
+    except (TimeoutError, subprocess.TimeoutExpired) as exc:
+        raise TransferError("Transfer interrupted or timed out") from exc
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError("Cannot fetch approved web source") from exc
+        raise TransferError("Cannot fetch approved web source") from exc
 
 
 def _curl(args, active):
@@ -135,8 +146,16 @@ def _curl(args, active):
                     if not chunk:
                         break
                     yield chunk
-            if proc.wait(timeout=1):
-                raise ValueError("Public transfer failed or exceeded size limit")
+            if code := proc.wait(timeout=1):
+                raise TransferError({
+                    7: "Connection failed",
+                    18: "Incomplete transfer",
+                    22: "HTTP error response (4xx or 5xx)",
+                    28: "Transfer timed out",
+                    35: "TLS connection failed",
+                    60: "TLS verification failed",
+                    63: "Response exceeds byte limit",
+                }.get(code, "Public transfer failed"))
         finally:
             if proc.poll() is None:
                 proc.kill()
