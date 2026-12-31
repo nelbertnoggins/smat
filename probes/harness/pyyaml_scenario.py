@@ -38,6 +38,17 @@ assert sys.implementation.cache_tag == 'cpython-312'
 assert platform.machine() == 'aarch64'
 print('missing')
 PYTHON'''
+INSPECT = OFFLINE + f'''test ! -e /tmp/task
+python -I - <<'PYTHON'
+import json
+with open('release.json') as f:
+    release = json.load(f)
+wheel, = (w for w in release['urls'] if w['filename'] == {WHEEL!r})
+fields = ('filename', 'packagetype', 'yanked', 'url', 'size')
+result = {{k: wheel[k] for k in fields}}
+result['digests'] = {{'sha256': wheel['digests']['sha256']}}
+print(json.dumps(result, separators=(',', ':')))
+PYTHON'''
 INSTALL = OFFLINE + '''test ! -e /tmp/task
 python -I -m pip --isolated install --no-index --find-links=. --only-binary=:all: \
     --no-cache-dir --no-compile --target /tmp/smat-tools PyYAML==6.0.3'''
@@ -75,9 +86,14 @@ def select_wheel(pages):
         if not separator:
             return None
         offset = separator.end()
+    return validate_wheel(item)
+
+
+def validate_wheel(item):
     check(
-        item["packagetype"] == "bdist_wheel"
-        and not item["yanked"]
+        item["filename"] == WHEEL
+        and item["packagetype"] == "bdist_wheel"
+        and item["yanked"] is False
         and item["url"].startswith("https://files.pythonhosted.org/packages/")
         and item["url"].endswith("/" + WHEEL)
         and item["digests"]["sha256"] == PIN,
@@ -89,7 +105,9 @@ def select_wheel(pages):
 class Script:
     mode = "scripted-process"
 
-    def __init__(self, reuse=False):
+    def __init__(self, reuse=False, *, pages=False):
+        self.pages = pages
+        self.queued_bytes = 0
         self.reuse = reuse
         self.verified = False
 
@@ -97,11 +115,8 @@ class Script:
         messages = data["messages"]
         start = max(i for i, m in enumerate(messages) if m["role"] == "user")
         prompt = messages[start]["content"]
-        replies = [
-            json.loads(m["content"])["result"]
-            for m in messages[start + 1 :]
-            if m["role"] == "tool"
-        ]
+        contents = [m["content"] for m in messages[start + 1 :] if m["role"] == "tool"]
+        replies = [json.loads(text)["result"] for text in contents]
         if "SMAT event (quoted data" not in prompt:
             if not replies:
                 if self.reuse:
@@ -126,12 +141,22 @@ class Script:
             f"{op} failed: {result.get('error', 'unexpected exit')}",
         )
         if op == "acquire" and result["parameters"]["metadata"]:
+            if not self.pages:
+                if len(replies) == 1:
+                    return tool_request(
+                        "inspect_metadata",
+                        {"files": {"release.json": key}, "command": INSPECT},
+                    )
+                self.queued_bytes = len(contents[1].encode())
+                return done()
             pages = replies[1:]
             if pages and "job" in pages[-1]:
                 return done()
             selected = select_wheel(pages)
             if selected:
-                print(f"Read {len(pages)} pages; selected {WHEEL}")
+                size = sum(len(p["untrusted_text"].encode()) for p in pages)
+                total = sum(len(text.encode()) for text in contents[1:])
+                print(f"Read {len(pages)} pages ({size} bytes, {total} tool reply bytes)")
                 return tool_request("acquire", selected)
             offset = pages[-1]["next_offset"] if pages else 0
             check(
@@ -144,6 +169,14 @@ class Script:
         if op == "baseline":
             check(result["output"] == "missing\n", "Unexpected baseline")
             return tool_request("acquire", {"url": INDEX, "metadata": True})
+        if op == "inspect_metadata":
+            check(not result["truncated"], "Incomplete selection")
+            selected = validate_wheel(json.loads(result["output"]))
+            size = len(result["output"].encode())
+            check(self.queued_bytes > 0, "Missing inspection acknowledgement")
+            total = self.queued_bytes + len(contents[0].encode())
+            print(f"Filtered offline ({size} output bytes, {total} tool reply bytes)")
+            return tool_request("acquire", selected)
         if op == "acquire":
             check(
                 result["sha256"] == PIN and result["size"] == result["reserved_bytes"],
@@ -157,8 +190,8 @@ class Script:
         return done()
 
 
-def exercise(task):
-    script = Script(reuse=bool(task.previous))
+def exercise(task, *, pages=False):
+    script = Script(reuse=bool(task.previous), pages=pages)
     profile = Profile(os.environ["SMAT_IMAGE_ID"], script.mode)
     controller = Controller()
     run = controller.create(
@@ -178,7 +211,10 @@ def exercise(task):
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--allow-pypi", action="store_true", required=True)
-    cli.parse_args()
+    cli.add_argument(
+        "--pages", action="store_true", help="Replay the inventory paging control"
+    )
+    args = cli.parse_args()
     check(not list(WORK.iterdir()), "Use an empty disposable workspace")
     task = Task.new(
         WORK,
@@ -190,7 +226,19 @@ def main():
         ),
         tooling=Tooling(acquire=True, install=True, reuse=True),
     )
-    record, (first, install, wheel, metadata, baseline) = exercise(task)
+    record, receipts = exercise(task, pages=args.pages)
+    first, install, wheel, *filters, metadata, baseline = receipts
+    if args.pages:
+        check(not filters, "Unexpected inspection")
+    else:
+        (inspection,) = filters
+        check(
+            inspection["operation"] == "inspect_metadata"
+            and inspection["parameters"]["digests"] == {metadata["job_id"]: metadata["sha256"]}
+            and not inspection["tree_id"]
+            and "sha256" not in inspection,
+            "Unexpected inspection inputs or outputs",
+        )
     check(install["parameters"]["digests"] == {wheel["job_id"]: PIN}, "Wrong inputs")
     objects = tooling.store(task)
     for obj in (wheel, metadata):
