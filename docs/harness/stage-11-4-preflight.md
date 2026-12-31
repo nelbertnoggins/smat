@@ -4,7 +4,8 @@
 CLI in the unchanged offline runner. Two new containers ran the installed CLI
 without the wheel or another install. The [peer control](#peer-tools-and-broker) now exercises the actual MCP tools.
 The [PyYAML control](#public-pypi-control) also used real public downloads.
-These are not autonomous trials or evidence that MkDocs or Go works. See the
+The [Harbor capacity check](#harbor-mkdocs-capacity-check) resolved MkDocs
+offline but could not save it. No autonomous trials or Go results yet. See the
 [proposal and exit criteria](stage-11-4-autonomous-task-environments.md).
 
 ## Harbor input readiness
@@ -324,3 +325,96 @@ Tear down the dedicated application, database, network and test storage
 afterwards. The recorded runs used temporary Docker
 volumes and the current sources over the local probe image, not a signed-in
 launcher home.
+
+## Harbor MkDocs capacity check
+
+**Blocked at environment retention, not at dependency resolution.** Two cold
+runs downloaded the same 16 pinned wheels. In each, offline pip installed
+MkDocs 1.6.1 and its 15 dependencies into the disposable job, but SMAT could
+not save the result. No reusable environment, MkDocs invocation, rendering,
+pilot implementation or live inference. The original v2 checkout was unchanged.
+
+### What ran
+
+- Reverified the [private kit and restored handoff](#harbor-input-readiness),
+  including all 20 tracked files. Mounted only the checkout, read-only, with
+  no remote. Confirmed the exact handoff tree and missing executable and module
+  on the same Linux arm64 CPython 3.12 runner. No accounts or publication.
+- The [driver](../../probes/harness/mkdocs_scenario.py) calls the controller
+  as a scripted peer, using normal grants, MySQL receipts and the Docker broker,
+  **not** Copilot or the MCP bridge. The [wheel candidates](../../probes/harness/mkdocs-wheels.json)
+  were selected in advance from PyPI release records for this platform. Each
+  row is requirement, filename, byte count, SHA-256. These pins prevent drift;
+  they are not independent publisher authentication or autonomous discovery.
+- **Prepare the local cache separately.** The first run had `acquire` only,
+  with the tooling filter restricted to `pypi.org` and `files.pythonhosted.org`.
+  Document lookup was off. Two `inspect_metadata` jobs processed eight release
+  records each without a checkout, returning 2,124 and 2,243 bytes. One batch
+  would have exceeded the 4,096-byte output limit. The driver checked filenames,
+  non-yanked status, URL paths, lengths and pins before requesting the wheels.
+  No Harbor content was sent to PyPI.
+- **Install only from that cache.** A stopped-run continuation had `install`
+  and `reuse`, no acquisition grant and an offline filter. In a fresh UID 10001
+  job with no checkout or external network, pip received just `mkdocs==1.6.1`
+  as the root requirement, with `--isolated --no-index --find-links=.
+  --only-binary=:all: --ignore-installed --no-cache-dir --no-compile`. It
+  resolved dependencies normally. Installed distribution metadata matched
+  every pinned version. Exit code zero describes pip and the measurements,
+  **not** success of the enclosing `install` job.
+
+### Measurements and first limiting bound
+
+| Check | Observed | Bound or outcome |
+| --- | ---: | --- |
+| Acquisition run jobs, including baseline and filters | 35 | 128 per run; 1 active at a time |
+| Reserved payload | 13,860,117 bytes | 64 MiB per run; offline continuation reserved 0 |
+| Release JSON, total | 307,864 bytes | Each fit 512 KiB |
+| Wheels, combined | 5,471,509 bytes | 16 of 32 inputs, under 9 MiB |
+| Cold cache preparation | 8.12 / 7.95 s | Wall time for 32 transfers and two inspections |
+| Offline pip and measurement command | 863 / 871 ms | Excludes staging, Docker startup and saving |
+| Installed regular files | 467 | 2,048 maximum |
+| Installed content | 11,768,302 bytes | **3,379,694 bytes over 8 MiB** |
+| Projected uncompressed prefix | 11,786,803 bytes | Also exceeds 9 MiB attachment and object bounds |
+| Actual retained objects | 5,779,373 bytes | Downloads only, 20 MiB task allowance |
+
+The [prefix encoding](../../smat/runner/prefix.py) would add 15,211 path
+bytes, 468 seven-byte headers including the terminator, and 14 magic bytes.
+The projected combined payload of 17,566,176 bytes would fit this task with
+3,405,344 bytes left. That is **not** a measurement of peak RAM, temporary
+storage or concurrent jobs. All 32 cached objects rehashed correctly before
+and after the final failed install. No environment ID or digest was published;
+only the 16 wheel receipts remained selectable. The probe removed the objects
+and verified the empty cache. Disposable application, database, input volume
+and jobs were removed. No runner, privilege, quota or shell-network changes.
+
+Two earlier setup failures were excluded from the timings. The probe initially
+expected the wrong URL path length. Separately, Click and Jinja2 returned
+HTTP 200 with `binary/octet-stream`. The [transport](../../smat/sources.py)
+now accepts that exact additional media type for pinned distributions only.
+[Tests](../../tests/test_acquisition.py) cover wrong pins, metadata and lookup
+rejection, missing or duplicate candidates and changed URLs, sizes or hashes.
+
+**Next gate:** separate the saved environment and restore limits from public
+download limits. Increasing only the 8 MiB prefix bound cannot work. Test a
+bounded larger environment with unchanged download, task and network policy;
+measure concurrent memory and storage, verify rejection and cleanup at each
+boundary, then repeat this check and a fresh offline render before live Harbor.
+Do not extrapolate this buffered path to an SDK.
+
+### Repeat the blocked case
+
+Follow the [disposable public setup](#repeat-with-public-access-approved),
+substituting the verified, clean, remote-free **restored checkout only** for
+its empty `SMAT_WORK`. Leave `SMAT_WORK_RW` unset. Do not mount the kit,
+archive or evaluator files. Use a new task home and database. This opt-in
+probe downloads third-party distributions; it is not in the offline suite.
+
+```sh
+docker exec "${SMAT_APP:-smat-app}" python -u -m probes.harness.mkdocs_scenario \
+  --allow-pypi --expect-prefix-limit
+```
+
+`BLOCKED` with exit zero means the expected size rejection and cleanup were
+verified, not that MkDocs is usable. Omit `--expect-prefix-limit` to require a
+saved installation and a fresh-job version check. Neither mode implements or
+scores the private pilot. Tear down all disposable resources afterwards.
