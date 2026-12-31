@@ -547,6 +547,33 @@ transfers between harnesses.
 Gateway policy applies to model traffic. It does not grant GitHub publication,
 public document lookup or package downloads. Record those separately.
 
+### Gateway and local server test matrix
+
+Test OpenCode first. Repeat the relevant cases for Freehand or another harness
+when evaluating its adapter. These are **candidate routes, not verified
+integrations**. Choose available examples rather than requiring every service,
+subscription or local model to run the suite.
+
+| Route | Candidates | What to check |
+| --- | --- | --- |
+| Hosted gateway | [Vercel AI Gateway](https://vercel.com/ai-gateway), [OpenRouter](https://openrouter.ai/) | Provider configuration, model identifiers, routing restrictions and reported usage. |
+| Local inference server | [Lemonade](https://lemonade-server.ai/), [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/) | Reachability from the application container, loaded model, tool support and behavior under concurrent requests. |
+| Required organizational gateway | Self-hosted TrueFoundry | Enforce the approved route even when another profile is available. Hosted or local trials do not establish enterprise compatibility. |
+
+Treat Chat Completions (`POST /v1/chat/completions`) and Responses
+(`POST /v1/responses`) as separate OpenAI-compatible interfaces. Record which
+interface the installed harness actually uses, including any native provider
+integration. Verify the configured base URL and path rather than assuming a
+common prefix. A passing call to one endpoint does not establish support for
+the other, or for another harness using the same model.
+
+Record one result per **harness version, provider or server version where known,
+model and API**. Start with a fixture. On authorized routes, exercise streaming,
+a SMAT tool call and its result, cancellation and resume through the harness,
+then run the coding comparison above. Distinguish unsupported combinations,
+untested routes and observed failures. A direct HTTP probe alone does not count
+as a working harness profile.
+
 ### Other harness candidates
 
 Prioritize harnesses testable without

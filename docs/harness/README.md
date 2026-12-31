@@ -139,7 +139,9 @@ every harness. Support subscription, API-key and custom or local endpoints
 where the harness allows them. Show the effective route before use; never
 silently switch accounts or incur charges on a fallback provider. OpenCode is
 the [first additional adapter](plan.md#stage-13--opencode-first-then-other-harness-candidates),
-followed by investigation of Freehand and Pi.
+followed by investigation of Freehand and Pi. See the planned
+[gateway and local server tests](plan.md#gateway-and-local-server-test-matrix)
+for harness-specific Chat Completions and Responses API checks.
 
 ## Workspace and GitHub workflows
 
