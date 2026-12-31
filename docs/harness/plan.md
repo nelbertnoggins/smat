@@ -384,6 +384,8 @@ These are planned evaluations, not new permissions or claims of support.
 
 ## Stage 11.4 — Autonomous task environments
 
+[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
+
 Let peers choose a toolchain under a standing operator policy without installing
 it on the host or in the signed-in application. Separate acquisition, installation,
 execution and reuse. Keep the offline profile. Bound task storage and lifetime;
@@ -404,6 +406,8 @@ as limitations, not passing tests. Do not change recruitment guidance to force
 reuse; exercise it in a separate scripted control if needed.
 
 ## Stage 11.5 — Public resources and research
+
+[Proposal and trials](stage-11-5-public-resources-and-research.md) · [Public transport and limits](stage-11-5-public-resources-and-research.md#public-transport-and-limits)
 
 Design storage, provenance and limits alongside Stage 11.4, but test each
 capability independently.

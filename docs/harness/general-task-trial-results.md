@@ -268,8 +268,9 @@ peaks, provider throttling, usage and cost are unknown.
   handling filename collisions. Do not automatically expose a whole draft:
   the venue tree also contained private inputs and staff instructions.
 - **Research is a separate limitation.** Evaluate access to larger public
-  documents and clearer rejection reasons against the fleet case. Check
-  eligibility as well as arithmetic. These results do not justify enabling
+  documents and clearer rejection reasons against the
+  [fleet case](stage-11-5-public-resources-and-research.md#2-fleet-research-replay).
+  Check eligibility as well as arithmetic. These results do not justify enabling
   network access for command jobs or expanding the default runner image.
 
 The [roadmap](plan.md#priorities-after-stage-113) prioritizes tooling and
