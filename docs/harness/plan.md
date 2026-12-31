@@ -341,7 +341,8 @@ for any paid inference.
 **Complete:** [offline preflight](stage-11-2-preflight.md) and
 [five live experiments](stage-11-2-software-investigation.md#five-experiments).
 A fresh team [implemented and verified the accepted links baseline](software-investigation-trial-results.md#5-implementation-handoff).
-The MkDocs comparison remains blocked by tooling.
+The original MkDocs comparison was blocked by tooling; a [scripted render](stage-11-4-preflight.md#buffered-or-streaming)
+now works, but the full comparison still needs a replay.
 Tested trial limits: one starter, six concurrent, twelve cumulative and
 1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
 automatically or treat team size as a success criterion.
@@ -384,7 +385,7 @@ These are planned evaluations, not new permissions or claims of support.
 
 ## Stage 11.4 — Autonomous task environments
 
-[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Offline control](stage-11-4-preflight.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
+[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Scripted controls](stage-11-4-preflight.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
 
 Let peers choose a toolchain under a standing operator policy without installing
 it on the host or in the signed-in application. Separate acquisition, installation,

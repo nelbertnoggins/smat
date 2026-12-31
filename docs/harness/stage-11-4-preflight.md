@@ -4,8 +4,11 @@
 CLI in the unchanged offline runner. Two new containers ran the installed CLI
 without the wheel or another install. The [peer control](#peer-tools-and-broker) now exercises the actual MCP tools.
 The [PyYAML control](#public-pypi-control) also used real public downloads.
-The [Harbor capacity check](#harbor-mkdocs-capacity-check) resolved MkDocs
-offline but could not save it. No autonomous trials or Go results yet. See the
+The [first Harbor check](#harbor-mkdocs-capacity-check) hit an installation
+size limit. The [repeat and comparison](#buffered-or-streaming) passed for
+MkDocs and the [Go SDK](#go-sdk-control) passed offline tests. No autonomous
+trials yet. Earlier limits below describe their respective checkpoints; use
+[the current ceilings](#streaming-preflight-limits) for new runs. See the
 [proposal and exit criteria](stage-11-4-autonomous-task-environments.md).
 
 ## Harbor input readiness
@@ -25,7 +28,7 @@ as UID 10001 on a read-only Docker volume matched all 20 file hashes and the
 same tree. Both task clones contained only the handoff commit and no remote.
 The comparison normalized the manifest's leading `./`, not the file bytes.
 This checks the importer, not ownership on a launcher bind mount. Recheck the
-actual mount before live use. No pilot changes, rendering or evaluation yet.
+actual mount before live use. No pilot changes or evaluation in this check.
 
 ## Repeat the synthetic control
 
@@ -184,7 +187,7 @@ scenarios when `SMAT_TEST_RUNNER=1`. Use an application built from the same
 checkout as the host broker. The checkpoint ran the scenarios directly in a
 disposable application with the updated source over the local probe image.
 
-### Limits and remaining gates
+### Initial limits and remaining gates
 
 - Each request reserves its declared maximum (default 9 MiB, capped at 512 KiB
   for metadata) against 64 MiB/run, **including failed, cancelled and cached
@@ -198,7 +201,7 @@ disposable application with the updated source over the local probe image.
   under the private task home, outside Git. Inventory is receipt history, not a
   guarantee that the backing files still exist. Test expiry, orphan reclamation,
   operator removal and task deletion before relying on unattended retention.
-- The network path is buffered, not a streaming SDK transfer. Measure resource
+- This initial network path was buffered, not a streaming SDK transfer. Measure resource
   needs before increasing limits. Autonomous candidate selection, Harbor and
   Go remain outstanding; no resolver or privileged OS installation was added.
 - Freeze independent coding fixtures and scoring before the proposed trials.
@@ -442,3 +445,143 @@ pair 2.142 s wall including an intentional one-second overlap hold in each
 job. Job cgroup peaks sampled after rendering: 40,198,144 and 39,923,712 bytes;
 `/tmp` then held 15,147,008 bytes each. Peak Linux process RSS (KiB, not whole
 containers): scripted controller 91,436; host broker 41,792. Cache cleared.
+
+## Streaming preflight limits
+
+Predeclare one binary path for pinned wheels and SDKs. Allow 128 MiB per
+binary or combined install input, 256 MiB of reservations per run including
+failures, and 512 MiB per task including staging. Keep a small default request
+reservation (9 MiB when unspecified); metadata stays at 512 KiB each, 9 MiB
+per inspection. No new configuration keys. Bound expanded prefixes separately
+at 320 MiB/32,768 files (256 path bytes); derive the wire maximum including
+record overhead. Two active jobs maximum; allow 768 MiB tmpfs in 1 GiB RAM
+only for install and restore jobs, one CPU and 96 PIDs each. Other jobs keep
+192/512 MiB. Commands at most 300 s; setup and sealing at most 45 s each.
+The host may stage one private temporary input and one output per slot,
+removed on close. No change to workspace capture or network grants.
+
+### How transfers are bounded
+
+- The [HTTPS reader](../../smat/sources.py) uses one screened curl path. It
+  reads up to 64 KiB at a time and holds back a small trailer to validate the
+  final status and media type. Small JSON and text consumers collect only their
+  capped responses for parsing. **No separate wheel or SDK downloader.**
+- A [task store](../../smat/runner/objects.py) writer checks the requested
+  allowance against remaining space, hashes incoming bytes and publishes an
+  object only after the transfer and pin checks pass. The task lock covers
+  staging and receipt publication. Failed reservations are not refunded.
+  Cached identical requests still reserve bytes; use an existing receipt for
+  zero acquisition cost. This bounds requested payload, not TLS overhead.
+- Installation and reuse verify and hold open each input, then send opaque
+  bytes separately from the unchanged 48 MiB workspace message. The
+  [relay](../../smat/runner/relay.py) serializes frames per direction; commands
+  can overlap, not two input transfers. The [broker](../../smat/runner/host.py)
+  spools private files, not entire attachments in Python memory. It sends
+  a complete length only after the guest has successfully sealed a prefix.
+  No archive is unpacked on the host. The encoded maximum is 344,162,325 bytes,
+  derived from the content, file count and path limits, not another setting.
+- Two valid concurrent installs can stage up to **912.44 MiB combined** on
+  the broker host (128 MiB input plus one maximum prefix per slot). Restoring
+  two maximum prefixes needs 656.44 MiB. This is additional to task storage
+  and guest scratch. These are bounds on payload, not measured peaks or host
+  disk reservations. Budget for filesystem overhead and for RAM if temporary
+  storage is memory-backed. No general task expiry or global disk quota yet.
+
+[Transfer tests](../../tests/test_acquisition.py) cover split responses, a
+silent subprocess, bad status/type after payload, pin failure and overrun.
+[Job tests](../../tests/test_bench.py) cover the binary ceiling, an over-limit
+combined input, a cancelled partly staged binary, aborted and truncated frames,
+invalid prefixes and receipt fencing. [Store tests](../../tests/test_environments.py)
+cover concurrent quota pressure, stale partial files and unlink during reuse.
+
+## Go SDK control
+
+**Passed twice from empty caches.** The [scripted probe](../../probes/harness/go_scenario.py)
+uses the controller tools, MySQL, real broker and unchanged Linux arm64 runner.
+The operator supplied the version, URL, size and SHA-256 from the
+[Go downloads index](https://go.dev/dl/?mode=json). These are not findings
+of autonomous discovery, publisher signature verification or module resolution.
+
+1. Confirm `go` is absent. With acquisition only and `dl.google.com` as the
+   sole tooling host, request `https://dl.google.com/go/go1.27.5.linux-arm64.tar.gz`
+   directly. Reserve exactly 67,208,130 bytes. Verify archive SHA-256
+   `6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb`.
+2. Continue offline with installation and reuse only. Unpack regular files
+   under `go/` using Python's data filter in a non-root job without a checkout.
+   An earlier probe rejected a directory entry; its install failed and the cache
+   was cleared. The corrected probe skips SDK directories, not file checks.
+   Both successful runs retained 15,674 files, 239,110,793 content bytes and
+   239,826,580 encoded bytes with the same prefix SHA-256
+   `d6e2b7a393dbd1ee533d7797f0bc92b42d8aec3087588300fe7dca076affb80c`.
+   The archive and prefix together occupied 307,034,710 bytes in task storage.
+3. Delete the archive. Continue with **reuse only** and start two fresh jobs.
+   Both must identify `go1.27.5 linux/arm64`, compile a tiny local module and
+   pass `TestDouble` under `go test -v -count=1 ./...` with separate empty
+   caches, `GOTOOLCHAIN=local`, `CGO_ENABLED=0` and no network. Neither
+   continuation reserved any acquisition bytes. Verify cleanup.
+
+| Measurement | Cold run 1 | Cold run 2 |
+| --- | ---: | ---: |
+| Acquisition wall time | 11.074 s | 11.954 s |
+| Install command / wall including transfer and sealing | 1.613 / 3.298 s | 1.589 / 3.237 s |
+| Install scratch / cgroup peak sampled before sealing (bytes) | 350,654,464 / 395,616,256 | 350,654,464 / 395,915,264 |
+| Concurrent pair wall time | 12.515 s | 12.216 s |
+| Test command times (ms) | 10,613 / 10,602 | 10,412 / 10,351 |
+| Test scratch per job after tests (bytes) | 345,403,392 | 345,403,392 |
+| Test cgroup peaks sampled after tests (bytes) | 613,728,256 / 631,656,448 | 611,217,408 / 656,072,704 |
+| Controller / broker peak RSS (KiB) | 61,632 / 17,504 | 61,452 / 16,232 |
+
+To repeat with public access approved, use the [disposable setup](#repeat-with-public-access-approved)
+with an **empty** workspace, not Harbor. Use the current matching broker and
+application, no credentials and a fresh task home and database. Run:
+
+```sh
+docker exec "${SMAT_APP:-smat-app}" python -u -m probes.harness.go_scenario --allow-go-sdk
+```
+
+This executes third-party binaries. Remove the disposable setup after the
+check. The 15-second curl deadline was unchanged: a slower connection could
+fail before exhausting the byte allowance. No fallback to a connected shell.
+
+## Buffered or streaming
+
+**Keep one streaming path for binary payloads.** Compare the same pinned
+MkDocs set and [Harbor render](#split-budgets-and-buffered-render) with cold
+task stores, the same runner and two concurrent jobs. The buffered column is
+`0ace963`. Both produced the same prefix SHA-256
+`2727963b32caed5372b5d43055648cc05e66f934315a3bb8185ab97879f72d5b`,
+the same page hash and identical site sizes. All four renders passed offline
+with the downloads removed. No full Harbor pilot or live inference.
+
+| MkDocs control | Buffered | Streaming |
+| --- | ---: | ---: |
+| Downloads / acquisition reservations (bytes) | 5,779,373 / 13,860,117 | 5,779,373 / 13,860,117 |
+| Task payload before removing downloads (bytes) | 17,566,176 | 17,566,176 |
+| Cold acquisition including inspections | 15.00 s | 7.18 s |
+| Offline install command | 875 ms | 857 ms |
+| Render pair wall time including overlap hold | 2.142 s | 2.157 s |
+| Render scratch per job (bytes) | 15,147,008 | 15,147,008 |
+| Larger render cgroup peak (bytes) | 40,198,144 | 39,919,616 |
+| Controller process peak RSS (KiB) | 91,436 | 61,624 |
+| Broker process peak RSS (KiB) | 41,792 | 15,340 |
+
+Controller and broker peaks fell **32.6% and 63.3%** respectively. These are
+Linux `ru_maxrss` readings for each Python process, not Docker, child processes,
+filesystem cache or simultaneous machine-wide peaks. One run per method and
+variable public network times do not establish a speedup. Streaming shifts
+pressure to temporary storage; it does not shrink the guest's working set.
+
+The SDK would have exceeded the buffered limits for downloads, run reservations,
+installation inputs, expanded bytes, file count, encoded size, task storage,
+scratch and test RAM. No oversized buffered SDK run was attempted. With
+streaming, the Go controller and broker peaks stayed close to MkDocs despite
+a roughly 20-fold larger saved prefix. Keep the same per-binary ceiling for
+install inputs, one run allowance for acquisition and one task storage quota.
+Keep expansion limits independent: compressed size does not predict installed
+size or build memory. Neither ecosystem warrants its own transfer mode or
+operator budget settings on this evidence.
+
+**Outstanding:** test automatic dependency selection separately. These controls
+supply pins and commands; they do not solve unavailable native libraries,
+root-only installation, external Go modules or autonomous package discovery.
+Freeze the independent fixtures and scoring before any live evaluation.

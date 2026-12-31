@@ -35,8 +35,9 @@ See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
 tooling. [Scripted peer checks](stage-11-4-preflight.md#peer-tools-and-broker)
 cover [offline metadata filtering](stage-11-4-preflight.md#offline-metadata-inspection),
 installation and offline reuse of a [real PyPI wheel](stage-11-4-preflight.md#public-pypi-control),
-not autonomous package discovery. The [Harbor preflight](stage-11-4-preflight.md#harbor-mkdocs-capacity-check)
-found the expanded MkDocs installation exceeded the saved environment limit.
+not autonomous package discovery. After an initial retention failure,
+[streaming controls](stage-11-4-preflight.md#buffered-or-streaming) rendered a Harbor page
+with MkDocs and compiled and tested a small Go module offline.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
 

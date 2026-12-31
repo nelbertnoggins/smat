@@ -237,11 +237,23 @@ Treat inputs and output as untrusted. This is arbitrary command execution,
 not a restricted query language. Withhold isolated execution to keep
 metadata access to [inventory pages](stage-11-4-preflight.md#peer-tools-and-broker).
 
-This is a [small-package experiment](stage-11-4-preflight.md#peer-tools-and-broker):
-9 MiB per distribution and per set of inspection or installation inputs, 512 KiB per
-metadata object, 64 MiB of acquisition reservations per run, 32 MiB of stored
-object payload per task and 16 MiB/2,048 files per installed prefix. Job limits
-are shared with ordinary commands. No root installs, general networked `pip`,
+[Wheels and SDKs](stage-11-4-preflight.md#buffered-or-streaming) use the same
+streaming path. These are fixed preflight ceilings, not new settings:
+
+- **Acquisition:** 128 MiB per binary and per combined install input set.
+  Set `max_bytes` to the known distribution size; the default is 9 MiB.
+  JSON is capped at 512 KiB per request and 9 MiB per inspection. Each accepted
+  request reserves its maximum against 256 MiB/run, even on failure or cache hit.
+- **Storage:** 512 MiB of task objects including partial writes. Each installed
+  environment may contain 320 MiB in 32,768 ordinary files. The serialized
+  environment counts against storage, not a second download reservation.
+- **Execution:** installation and jobs selecting an environment each allow
+  768 MiB of scratch within 1 GiB RAM. Other jobs retain 192/512 MiB. Allow
+  about 1 GiB of additional private temporary space on the **broker host**
+  for two simultaneous transfers. Jobs share the two active slots and 128
+  total jobs per run with ordinary commands.
+
+No root installs, general networked `pip`,
 private registry credentials or automatic package discovery. Objects persist
 in the private task home; automatic expiry is not implemented. Rebuild the
 application and restart the matching host broker together when upgrading; the
