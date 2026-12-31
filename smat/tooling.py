@@ -23,7 +23,7 @@ Filename = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}$")]
 
 
 class Acquire(Arguments):
-    """Queue a public HTTPS distribution pinned by sha256, or metadata=true for untrusted registry JSON (no hash needed; read with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size if known; each request reserves this much run budget even on failure."""
+    """Queue a public HTTPS distribution pinned by sha256, or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size if known; each request reserves this much run budget even on failure."""
 
     url: str = Field(min_length=1, max_length=512)
     sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
@@ -41,12 +41,20 @@ class Acquire(Arguments):
         return min(self.max_bytes, METADATA) if self.metadata else self.max_bytes
 
 
-class Install(Arguments):
-    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (9 MiB combined). Run command there to populate /tmp/smat-tools (8 MiB, 2048 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
+class InputCommand(Arguments):
+    """An offline command with only explicitly selected inputs, no workspace."""
 
     files: dict[Filename, Identifier] = Field(min_length=1, max_length=32)
     command: str = Field(min_length=1, max_length=8192)
     seconds: int = Field(60, ge=1, le=300)
+
+
+class Install(InputCommand):
+    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (9 MiB combined). Run command there to populate /tmp/smat-tools (8 MiB, 2048 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
+
+
+class InspectMetadata(InputCommand):
+    """Filter registry JSON offline without a checkout. Map filenames to this run's metadata acquisition job IDs (9 MiB combined). Command runs in /tmp/inputs; use e.g. python -I to parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
 
 
 class Inventory(Arguments):
@@ -143,30 +151,34 @@ def prepare(task, run, req):
             "untrusted_text": text[req.offset:end],
             "next_offset": end if end < len(text) else None,
         }}
-    install = isinstance(req, Install)
-    if not install and not task.tooling.reuse:
-        return error("DENIED", "Environment reuse not granted")
-    keys = list(req.files.values()) if install else [req.environment]
+    metadata = isinstance(req, InspectMetadata)
+    if isinstance(req, InputCommand):
+        operation = "inspect_metadata" if metadata else "install"
+        required = "acquire"
+        keys = list(req.files.values())
+        params = {"files": req.files}
+        if not metadata:
+            params["prefix"] = "/tmp/smat-tools"
+    else:
+        if not task.tooling.reuse:
+            return error("DENIED", "Environment reuse not granted")
+        operation, required = "execute", "install"
+        keys = [req.environment]
+        params = {"environment": req.environment}
     with transaction() as cur:
         items = receipts(cur, task, run, keys=keys)
-    required = "acquire" if install else "install"
-    if any(
-        k not in items or items[k]["operation"] != required or items[k].get("metadata")
-        for k in keys
-    ):
-        return error("NOT_FOUND", "No compatible task tooling receipt")
+    for key in keys:
+        item = items.get(key)
+        if (
+            not item
+            or item["operation"] != required
+            or item.get("metadata", False) != metadata
+        ):
+            return error("NOT_FOUND", "No compatible task tooling receipt")
     if sum(items[k]["size"] for k in keys) > OBJECT:
-        return error("LIMIT", "At most 9 MiB combined installation inputs")
-    if install:
-        params = {"files": req.files, "prefix": "/tmp/smat-tools"}
-    else:
-        params = {"environment": req.environment}
+        return error("LIMIT", "At most 9 MiB combined tooling inputs")
     params["digests"] = {k: item["sha256"] for k, item in items.items()}
-    return {
-        "operation": "install" if install else "execute",
-        "parameters": params,
-        "reserved": 0,
-    }
+    return {"operation": operation, "parameters": params, "reserved": 0}
 
 
 def inputs(task, job):
@@ -179,7 +191,7 @@ def inputs(task, job):
         part = read_object(objects, params["digests"][key])
         files.append([name, len(part)])
         parts.append(part)
-    return {"install": files}, b"".join(parts)
+    return {job["operation"]: files}, b"".join(parts)
 
 
 def download(task, run, job, objects, active):

@@ -489,7 +489,7 @@ class Controller:
                     )
                 prepared = req, reply, before
             result = self._tool(run, token, name, request_id, args, busy, prepared)
-            if name in ("execute", "acquire", "install") and not replay and "result" in result:
+            if name in bench.JOB_TOOLS and not replay and "result" in result:
                 jobs.start(task, run, result["result"]["job"])
             if (
                 name in ("publish", "commit", "integrate", "base_on", "save")

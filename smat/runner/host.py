@@ -15,6 +15,7 @@ from uuid import uuid4
 
 MAX = 48 * 1024 * 1024
 LIMIT = 16384
+INSPECT_LIMIT = 4096
 ATTACHMENT = 9 * 1024 * 1024
 
 
@@ -190,33 +191,35 @@ def execute(conn, image, job, attachment=b""):
         or not isinstance(cwd, str)
     ):
         raise ValueError
-    install = job.pop("install", None)
+    inspect = "inspect_metadata" in job
+    staged = inspect or "install" in job
     restore = job.pop("restore", False)
-    if bool(attachment) != bool(install or restore) or len(attachment) > ATTACHMENT:
+    if bool(attachment) != bool(staged or restore) or len(attachment) > ATTACHMENT:
         raise ValueError
-    if install is not None:
+    if staged:
+        inputs = job.pop("inspect_metadata" if inspect else "install")
         if (
             restore
-            or not isinstance(install, list)
-            or not 1 <= len(install) <= 32
+            or not isinstance(inputs, list)
+            or not 1 <= len(inputs) <= 32
             or job["capture"]
             or set(job) != {"cwd", "capture"}
         ):
             raise ValueError
-        for name, size in install:
+        for name, size in inputs:
             if (
                 not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}", name)
                 or type(size) is not int
                 or size <= 0
             ):
                 raise ValueError
-        if sum(size for _, size in install) != len(attachment):
+        if sum(size for _, size in inputs) != len(attachment):
             raise ValueError
     with disposable(image) as cid:
         guest = ["python", "-I", "/guest.py"]
         deadline = time.monotonic() + 20
-        if install:
-            setup = ["python", "-I", "-c", RECEIVE, json.dumps(install)]
+        if staged:
+            setup = ["python", "-I", "-c", RECEIVE, json.dumps(inputs)]
             code, platform, _ = pipe(conn, cid, setup, deadline, LIMIT, attachment)
             directory = "/tmp/inputs"
         else:
@@ -243,7 +246,7 @@ def execute(conn, image, job, attachment=b""):
                     command,
                 ],
                 start + seconds,
-                LIMIT,
+                INSPECT_LIMIT if inspect else LIMIT,
             )
         except TimeoutError:
             return {"state": "timeout"}
@@ -254,8 +257,9 @@ def execute(conn, image, job, attachment=b""):
             "truncated": truncated,
             "elapsed_ms": int((time.monotonic() - start) * 1000),
         }
-        if install:
+        if staged:
             result["platform"] = json.loads(platform)
+        if staged and not inspect:
             if code:
                 result.update(state="failed", error="Installer exited nonzero; no environment saved")
             else:

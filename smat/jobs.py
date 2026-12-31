@@ -142,7 +142,7 @@ def interrupt(cur, run):
 
 def payload(task, run, job):
     data = {k: job[k] for k in ("command", "cwd", "seconds", "capture")}
-    if job["operation"] == "install":
+    if job["operation"] in ("install", "inspect_metadata"):
         return data
     files = bench.export_files(task, job["tree_id"])
     data.update(files=files, head=None)

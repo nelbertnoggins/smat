@@ -34,6 +34,21 @@ class Boundary(test_tasks.Fixture):
         with self.assertRaises(ValueError):
             host.frame({}, bytes(host.ATTACHMENT + 1))
 
+    def test_metadata_broker_rejects_mixed_modes(self):
+        job = {
+            "inspect_metadata": [["x.json", 2]], "capture": False,
+            "command": "true", "cwd": "", "seconds": 1,
+        }
+        with patch("smat.runner.host.disposable") as runner:
+            for extra in (
+                {"install": [["x.json", 2]]}, {"restore": True}, {"files": {}},
+                {"capture": True}, {"inspect_metadata": [["../x", 2]]},
+                {"inspect_metadata": [["x.json", 3]]},
+            ):
+                with self.subTest(extra=extra), self.assertRaises(ValueError):
+                    host.execute(None, None, job | extra, b"{}")
+            runner.assert_not_called()
+
     def test_untrusted_capture(self):
         task = Task.new(self.work, self.home)
         for files in (
@@ -261,7 +276,7 @@ class Workbench(test_tasks.Fixture):
 
     def test_controlled_download_without_execution(self):
         (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
-        for name in ("execute", "install", "lookup"):
+        for name in ("execute", "install", "inspect_metadata", "lookup"):
             self.assertEqual(self.call(peer, name)["error"]["code"], "DENIED")
         self.assertIn("acquire", self.task.tools)
         req = {"url": "https://pypi.org/pypi/sample/json", "metadata": True}
@@ -290,6 +305,96 @@ class Workbench(test_tasks.Fixture):
                 self.assertEqual(self.wait(peer, bad["job"])["state"], "failed")
                 self.assertEqual(self.call(peer, "acquire", req)["error"]["code"], "LIMIT")
         self.assertEqual(len(self.result(peer, "inventory")["receipts"]), 1)
+        self.end()
+
+    def test_metadata_inspection_is_disposable_and_run_scoped(self):
+        image = self.broker()
+        grants = Tooling(acquire=True)
+        self.init()
+        a, b = self.start(Task.new(self.work, self.home, runner=image, tooling=grants), 2)
+        self.assertIn("inspect_metadata", self.task.tools)
+        self.assertNotIn("install", self.task.tools)
+        self.assertNotIn("lookup", self.task.tools)
+
+        def acquire(data, metadata=True):
+            with patch("smat.sources._get", return_value=data):
+                key = self.result(
+                    a, "acquire", url="https://pypi.org/pypi/sample/json",
+                    metadata=metadata, sha256=hashlib.sha256(data).hexdigest(),
+                )["job"]
+                return self.wait(a, key)
+
+        raw = b'{"noise":"' + b'x' * 300000 + b'","number":41}'
+        first = acquire(raw)
+        second = acquire(b'{"number":1}')
+        # Identical object hashes must not confer metadata selection rights.
+        distribution = acquire(raw, metadata=False)
+        self.assertEqual(first["sha256"], distribution["sha256"])
+        files = {"a.json": first["job_id"], "b.json": second["job_id"]}
+        command = """set -e
+            test ! -e /tmp/task
+            test ! -e /tmp/smat-tools
+            test ! -e /smat-home
+            test "$(id -u)" = 10001
+            test "$(ls /sys/class/net)" = lo
+            test "$PWD" = /tmp/inputs
+            python -I -c 'import glob, json; print(sum(json.load(open(f))["number"] for f in glob.glob("*")))'
+            echo changed > a.json
+            mkdir /tmp/smat-tools && echo discard > /tmp/smat-tools/file
+        """
+        req = {"command": command, "files": files}
+        objects = tooling.store(self.task)
+        before = set(objects.path.iterdir())
+        for override in (
+            {"capture": True}, {"environment": first["job_id"]},
+            {"files": {"../x": first["job_id"]}}, {"files": {}},
+        ):
+            reply = self.call(b, "inspect_metadata", req | override)
+            self.assertEqual(reply["error"]["code"], "INVALID_REQUEST")
+        excessive = {str(i): first["job_id"] for i in range(32)}
+        reply = self.call(b, "inspect_metadata", req | {"files": excessive})
+        self.assertEqual(reply["error"]["code"], "LIMIT")
+        key = uuid4().hex
+        with patch("smat.sources._get") as fetch:
+            reply = self.call(b, "inspect_metadata", req, key)
+            self.assertEqual(reply, self.call(b, "inspect_metadata", req, key))
+            job = self.wait(a, reply["result"]["job"])
+            fetch.assert_not_called()
+        self.assertEqual(job.get("output"), "42\n", job)
+        self.assertEqual(job["exit_code"], 0)
+        self.assertFalse(job["truncated"])
+        self.assertEqual(job["parameters"]["files"], files)
+        self.assertEqual(job["parameters"]["digests"][first["job_id"]], first["sha256"])
+        self.assertEqual(job["reserved_bytes"], 0)
+        self.assertFalse(job["tree_id"])
+        self.assertTrue({"sha256", "environment", "output_tree"}.isdisjoint(job))
+        self.assertEqual(set(objects.path.iterdir()), before)
+        self.assertEqual(objects.read(first["sha256"]), raw)
+        self.assertEqual(len(self.result(b, "inventory")["receipts"]), 3)
+        for bad in (distribution, job):
+            mixed = files | {"b.json": bad["job_id"]}
+            reply = self.call(b, "inspect_metadata", req | {"files": mixed})
+            self.assertEqual(reply["error"]["code"], "NOT_FOUND")
+        noisy = self.result(
+            b, "inspect_metadata", files=files, command="cat a.json; exit 3"
+        )
+        failed = self.wait(b, noisy["job"])
+        self.assertEqual(failed["exit_code"], 3)
+        self.assertTrue(failed["truncated"])
+        self.assertEqual(len(failed["output"]), host.INSPECT_LIMIT)
+        objects.target(second["sha256"]).write_bytes(b"changed")
+        with patch("smat.sources._get") as fetch:
+            damaged = self.result(b, "inspect_metadata", **req)
+            failure = self.wait(b, damaged["job"])
+            self.assertEqual(failure["state"], "failed")
+            self.assertIn("integrity", failure["error"])
+            fetch.assert_not_called()
+        record = self.end()
+        (c,) = self.start(Task.reopen(
+            self.work, self.home, record, continuing=True, runner=image, tooling=grants,
+        ))
+        reply = self.call(c, "inspect_metadata", req)
+        self.assertEqual(reply["error"]["code"], "NOT_FOUND")
         self.end()
 
     def test_cancel_download_and_fence_late_result(self):
@@ -449,7 +554,7 @@ class Workbench(test_tasks.Fixture):
             record = self.end()
             (c,) = self.start(Task.reopen(self.work, self.home, record, continuing=True,
                                           runner=image, tooling=Tooling(reuse=True)))
-            for tool in ("install", "acquire", "lookup"):
+            for tool in ("install", "acquire", "inspect_metadata", "lookup"):
                 self.assertEqual(self.call(c, tool)["error"]["code"], "DENIED")
             self.assertEqual([r["job_id"] for r in self.result(c, "inventory")["receipts"]], [env])
             second = run(c, "execute", **args)

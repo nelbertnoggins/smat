@@ -92,14 +92,18 @@ class Job(Arguments):
     cancel: bool = False
 
 
+JOB_TOOLS = {
+    "execute": Execute,
+    "acquire": tooling.Acquire,
+    "inspect_metadata": tooling.InspectMetadata,
+    "install": tooling.Install,
+}
 CONTRACTS = {
     "view": View,
     "amend": Amend,
     "save": Save,
-    "execute": Execute,
+    **JOB_TOOLS,
     "job": Job,
-    "acquire": tooling.Acquire,
-    "install": tooling.Install,
     "inventory": tooling.Inventory,
 }
 
@@ -145,6 +149,8 @@ def tools(config, access, kind):
     grants = config["tooling"]
     if grants["acquire"]:
         names.update(("acquire", "job"))
+        if config["runner"]:
+            names.add("inspect_metadata")
     if grants["install"]:
         names.add("install")
     if any(grants.values()):
@@ -432,7 +438,7 @@ def prepare(task, run, member, req, tip, integrated):
         return {}
     if isinstance(req, tooling.Inventory):
         return tooling.prepare(task, run, req)
-    if isinstance(req, (tooling.Acquire, tooling.Install)):
+    if isinstance(req, (tooling.Acquire, tooling.InputCommand)):
         return {
             "result": {"job": os.urandom(16).hex()},
             "_tool": tooling.prepare(task, run, req),
@@ -538,7 +544,7 @@ def export(cur, run, config):
 def apply(cur, run, member, req, reply):
     from . import jobs
 
-    if isinstance(req, (Execute, Job, tooling.Acquire, tooling.Install)):
+    if isinstance(req, (Execute, Job, tooling.Acquire, tooling.InputCommand)):
         return jobs.apply(cur, run, member, req, reply)
     if isinstance(req, (Save, Amend)):
         row = reply["result"]
