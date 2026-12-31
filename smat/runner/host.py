@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from uuid import uuid4
 
 MAX = 48 * 1024 * 1024
@@ -68,16 +69,9 @@ def pipe(conn, cid, args, deadline, limit, data=b""):
         proc.stdin.close()
 
 
-def execute(conn, image, job):
-    command, seconds, cwd = job.pop("command"), job.pop("seconds"), job["cwd"]
-    if (
-        not isinstance(command, str)
-        or not 1 <= len(command) <= 8192
-        or type(seconds) is not int
-        or not 1 <= seconds <= 300
-        or not isinstance(cwd, str)
-    ):
-        raise ValueError
+@contextmanager
+def disposable(image):
+    """Use the same fixed offline boundary for jobs and installation probes."""
     name = "smat-job-" + uuid4().hex
     try:
         cid = docker(
@@ -130,6 +124,28 @@ def execute(conn, image, job):
         )
         if not re.fullmatch("[0-9a-f]{64}", cid):
             raise ValueError
+        yield cid
+    finally:
+        # sleep as PID 1 also bounds lifetime if the broker itself disappears.
+        subprocess.run(
+            ["docker", "rm", "-f", name],
+            check=True,
+            timeout=10,
+            stdout=subprocess.DEVNULL,
+        )
+
+
+def execute(conn, image, job):
+    command, seconds, cwd = job.pop("command"), job.pop("seconds"), job["cwd"]
+    if (
+        not isinstance(command, str)
+        or not 1 <= len(command) <= 8192
+        or type(seconds) is not int
+        or not 1 <= seconds <= 300
+        or not isinstance(cwd, str)
+    ):
+        raise ValueError
+    with disposable(image) as cid:
         guest = ["python", "-I", "/guest.py"]
         code, _, _ = pipe(
             conn,
@@ -174,14 +190,6 @@ def execute(conn, image, job):
                 raise ValueError
             result["files"] = json.loads(files)
         return result
-    finally:
-        # sleep as PID 1 also bounds lifetime if the broker itself disappears.
-        subprocess.run(
-            ["docker", "rm", "-f", name],
-            check=True,
-            timeout=10,
-            stdout=subprocess.DEVNULL,
-        )
 
 
 def serve(conn, image, line):
