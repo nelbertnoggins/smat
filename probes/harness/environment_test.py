@@ -44,6 +44,10 @@ def fixture():
         dist + "WHEEL": b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
         dist + "entry_points.txt": b"[console_scripts]\nsample-cli=sample_cli:main\n",
     }
+    return build_wheel(dist, files)
+
+
+def build_wheel(dist, files):
     record = dist + "RECORD"
     files[record] = "".join(f"{name},,\n" for name in [*files, record]).encode()
     output = io.BytesIO()
