@@ -33,7 +33,8 @@ See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
 
 [Stage 11.4](stage-11-4-autonomous-task-environments.md) adds opt-in task-local
 tooling. [Scripted peer checks](stage-11-4-preflight.md#peer-tools-and-broker)
-cover small packages and offline reuse, including a [real PyPI wheel](stage-11-4-preflight.md#public-pypi-control),
+cover [offline metadata filtering](stage-11-4-preflight.md#offline-metadata-inspection),
+installation and offline reuse of a [real PyPI wheel](stage-11-4-preflight.md#public-pypi-control),
 not autonomous package discovery.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.

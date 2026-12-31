@@ -82,7 +82,10 @@ PyYAML for a one-off script), not just CLI executables. Check availability,
 request the named requirement, let the native package manager choose versions
 from available distributions, then verify the script on a fresh job. Record
 who discovered and supplied each file. Supplying a wheel set in preflight
-proves installation, not autonomous acquisition.
+proves installation, not autonomous acquisition. The [PyYAML comparison](stage-11-4-preflight.md#offline-metadata-inspection)
+used a scripted filter. In the autonomous trials, record whether peers can
+write their own filters, identify compatible files and discover transitive
+requirements within the job, storage and download limits.
 
 Separate these findings in every trial:
 

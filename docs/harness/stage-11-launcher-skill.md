@@ -224,12 +224,21 @@ smat continue --continue-from RUN_ID --network offline --execution isolated \
 ```
 
 Use `--tooling '{}'` to clear all tooling grants. Inspect `workbench.tooling`,
-`workbench.destinations` and `workbench.jobs` in `smat summary`. Acquisition
-and installation are asynchronous jobs, not evidence of a tested tree. Use the
-execution receipt to check the selected environment, tree and exit status.
+`workbench.destinations` and `workbench.jobs` in `smat summary`. Acquisition,
+metadata inspection and installation are asynchronous jobs, not evidence
+of a tested tree. Use the execution receipt to check the selected environment,
+tree and exit status.
+
+With **both** `acquire` and isolated execution, `inspect_metadata` can filter
+one or more current-run registry JSON receipts in an offline shell job. It
+does not require `install` or `reuse`. The command sees only the selected
+inputs and base runner, with no checkout, capture or retained environment.
+Treat inputs and output as untrusted. This is arbitrary command execution,
+not a restricted query language. Withhold isolated execution to keep
+metadata access to [inventory pages](stage-11-4-preflight.md#peer-tools-and-broker).
 
 This is a [small-package experiment](stage-11-4-preflight.md#peer-tools-and-broker):
-9 MiB per distribution and per set of installation inputs, 512 KiB per
+9 MiB per distribution and per set of inspection or installation inputs, 512 KiB per
 metadata object, 64 MiB of acquisition reservations per run, 20 MiB of stored
 object payload per task and 8 MiB/2,048 files per installed prefix. Job limits
 are shared with ordinary commands. No root installs, general networked `pip`,

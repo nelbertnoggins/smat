@@ -126,7 +126,8 @@ use **scripted choices and fixture HTTP responses**, not live inference,
 public DNS or a registry. They check the connections, not the team's ability
 to choose or discover a suitable package.
 
-1. `acquire` with `metadata=true` requests bounded registry JSON. Read it with
+1. `acquire` with `metadata=true` requests bounded registry JSON. Use
+   [offline filtering](#offline-metadata-inspection) when available, or read
    `inventory(metadata=JOB_ID, offset=…)` in 8,192-character untrusted pages.
    It cannot be selected as an installation input. For distributions, request
    the exact public HTTPS URL, SHA-256 and preferably the expected `max_bytes`.
@@ -246,10 +247,61 @@ the scripted endpoint rejected a Copilot `tool_choice: none` request and the
 probe lost its expected reply sequence. This does not establish a specific
 live model limit. Stopping at the complete matching record took three pages
 (24,576 characters) and passed without changing the gateway or permissions.
-The probe now stops after at most four pages. It knows the version, wheel and
-pin in advance. It is neither a general resolver nor evidence of autonomous
-package discovery. Before larger dependency sets, evaluate a bounded way to
-select entries without returning every platform's metadata to the model.
+The `--pages` control stops after at most four pages.
+
+### Offline metadata inspection
+
+**Passed.** `inspect_metadata` lets peers run their own filters on registry
+JSON without putting the entire document in model context. SMAT does not
+parse package requirements or decide which distributions to install. It
+requires both `acquire` and isolated execution. Neither installation nor
+reuse is implied. Example peer arguments (replace the placeholder with a
+successful metadata acquisition job ID from this run):
+
+```json
+{
+  "files": {"release.json": "<job-id>"},
+  "command": "python -I -c 'import json; print(json.load(open(\"release.json\"))[\"info\"][\"version\"])'"
+}
+```
+
+The broker stages verified copies of up to 32 selected inputs (9 MiB total)
+in `/tmp/inputs`. The command runs there in a fresh non-root, network-disabled
+container, without the checkout or a restored environment. Read `job` by ID;
+check `state`, `exit_code` and `truncated` before using the result. The first
+4,096 bytes of combined stdout/stderr are retained as untrusted output. Narrow
+the filter if truncated. Never run commands taken from registry text. The
+command and input digests remain auditable, but the job cannot return files,
+create a selectable environment or serve as a test of a project tree. It uses
+one ordinary job slot without another download reservation.
+
+[Two-peer tests](../../tests/test_bench.py) filtered a 300 KB fixture and a
+second JSON input without installation or reuse grants. Temporary changes
+were discarded, oversized output was marked truncated and a nonzero exit was
+visible. An identically hashed distribution receipt could not substitute for
+metadata. A continuation could not select the prior run's metadata even with
+fresh acquisition and execution grants.
+
+Two fresh PyYAML runs compared the same release, wheel and installation hashes
+above. Both passed the parser and reuse-only checks after the same removals.
+
+| Selection method | Selected text or output (bytes) | Selection tool replies (bytes) |
+| --- | ---: | ---: |
+| Three `inventory` pages | 24,576 | 26,699 |
+| One `inspect_metadata` job | 469 | 1,795 |
+
+The inspection command took 54 ms excluding container startup and staging.
+It parsed all 66,402 bytes and printed just the matching entry's filename,
+package type, withdrawal flag, URL, size and hash. The scripted provider
+checked the result against the same expected wheel and pin before acquisition.
+Both modes know the version, platform, wheel and pin in advance; neither proves
+autonomous discovery, general dependency resolution or suitability for MkDocs.
+
+Selection replies were **93.3% smaller**. This counts UTF-8 bytes of each
+selection tool message's content once at the scripted provider: three inventory
+responses versus the inspection acknowledgement and detailed job response.
+It excludes common acquisition calls, prompts, tool arguments, job notices
+and repeated history. It is not a token, cost or end-to-end latency comparison.
 
 ### Repeat with public access approved
 
@@ -265,8 +317,10 @@ in a second terminal, then run:
 docker exec "${SMAT_APP:-smat-app}" python -u -m probes.harness.pyyaml_scenario --allow-pypi
 ```
 
-This is not part of the offline suite. It downloads and executes third-party
-software in disposable jobs. Tear down the dedicated application, database,
-network and test storage afterwards. The recorded runs used temporary Docker
+The default uses `inspect_metadata`. Add `--pages` to repeat the paging
+baseline in a separate fresh setup. Neither is part of the offline suite.
+The probe downloads and executes third-party software in disposable jobs.
+Tear down the dedicated application, database, network and test storage
+afterwards. The recorded runs used temporary Docker
 volumes and the current sources over the local probe image, not a signed-in
 launcher home.
