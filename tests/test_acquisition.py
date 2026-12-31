@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from probes.harness import mkdocs_scenario as mkdocs
 from probes.harness import pyyaml_scenario as probe
 from smat import skill, sources
 from smat.acquisition import Acquisition, OriginDenied, Origins, Tooling
@@ -17,6 +18,29 @@ from smat.runner.objects import Store
 
 WHEEL = "https://files.pythonhosted.org/packages/example.whl"
 SCHEMA = "https://www.schemastore.org/github-workflow.json"
+
+
+class MkDocsControl(unittest.TestCase):
+    def test_only_exact_pinned_wheel_records_in_any_order(self):
+        batch = mkdocs.PINS[:2]
+        root = "https://files.pythonhosted.org/packages/01/ab/" + "a" * 60 + "/"
+        rows = [[name, size, sha, root + name] for _, name, size, sha in batch]
+
+        def validate(values):
+            return mkdocs.validate(batch, "\n".join(map(json.dumps, values)))
+
+        self.assertEqual(validate(reversed(rows)), {r[0]: r[-1] for r in rows})
+        first, second = rows
+        for bad in (
+            [first],
+            [first, first],
+            [first, [second[0], second[1] + 1, *second[2:]]],
+            [first, [*second[:2], "0" * 64, second[-1]]],
+            [first, [*second[:3], first[-1]]],
+            [first, [*second[:3], second[-1].replace(".org/", ".org.example/")]],
+        ):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                validate(bad)
 
 
 class PyYamlControl(unittest.TestCase):
