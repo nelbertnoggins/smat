@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**Proposal, not available today.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**Proposal with [offline controls](stage-11-4-preflight.md); peer installation is not available yet.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain
@@ -65,6 +65,41 @@ content, withhold arbitrary execution or keep those inputs out of such jobs.
 Reading and downloading alone never start a job. Even permitted source names,
 package names and paths can disclose information; require consent for outbound
 requests and use only public or synthetic terms in these trials.
+
+### Where destination filtering stops
+
+Adopt the operator choice behind [GitHub's recommended allowlist](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference#copilot-in-the-cloud-recommended-allowlist),
+not its whole host list or a [process firewall](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-the-firewall).
+Use [exact host filters](stage-11-launcher-skill.md#limit-peer-destinations)
+before DNS for each request, including index metadata, distribution files and
+transitive dependencies. Tool, document and data policies are independent.
+No automatic synchronization or implicit trust in registries. A blocked
+redirect is not permission to follow it. Keep ordinary jobs offline.
+
+**Can the team obtain a missing library without SMAT implementing a resolver
+per language?** Include an import-only control (e.g. `import yaml` from
+PyYAML for a one-off script), not just CLI executables. Check availability,
+request the named requirement, let the native package manager choose versions
+from available distributions, then verify the script on a fresh job. Record
+who discovered and supplied each file. Supplying a wheel set in preflight
+proves installation, not autonomous acquisition.
+
+Separate these findings in every trial:
+
+- A registry or distribution host was blocked, or its transport was unsupported.
+- The native resolver needed more metadata, a missing wheel, a build dependency
+  or a network connection. Distinguish a missing dependency from a failing test.
+- A package needed system libraries, writes to system paths or elevated privileges.
+  Do not grant root, use `sudo`, modify the runner or install OS packages on the
+  host. A network connection alone would not fix a privilege requirement.
+
+If normal native dependency resolution repeatedly fails despite permitted
+sources, investigate an isolated, networked **installation-only** profile
+before Stage 12. Require enforceable routing, DNS and destination policy,
+transfer accounting and isolation from checkouts and credentials; proxy
+environment variables alone do not enforce this. Do not introduce that profile
+mid-trial. Broader infrastructure controls belong to the post-13 deployment
+investigation.
 
 ### From a request to a repeatable job
 
@@ -157,8 +192,8 @@ limitations. Completion of a study does not enable a profile by default.
 
 ## Stage 11.4 offline preflight
 
-[First checkpoint: offline installation and reuse](stage-11-4-preflight.md).
-The remaining peer, policy and acquisition controls are still required.
+[Offline installation, destination and dependency controls](stage-11-4-preflight.md).
+The remaining peer, grant and acquisition controls are still required.
 
 - Reproduce the missing tool in the unchanged runner. Use a local response
   fixture behind a test transport, known distributions and a held-out digest

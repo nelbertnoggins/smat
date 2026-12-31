@@ -1,6 +1,6 @@
 # Stage 11.4 — Offline installation and reuse control
 
-**First checkpoint only.** A real Python installer produced a small working
+**Scripted checkpoints only.** A real Python installer produced a small working
 CLI in the unchanged offline runner. Two new containers ran the installed CLI
 without the wheel or another install. This is a scripted control, not a new
 peer tool, an autonomous trial or evidence that MkDocs or Go works. See the
@@ -78,13 +78,53 @@ for all four disposable jobs. It does not use the live broker protocol.
   deduplication and quota contention, failed transfers, stale staging, damaged
   objects, mismatched task or image receipts, strict restoration and removal.
 
+## Destination and dependency controls
+
+Repeat with the application Python dependencies available and the same local
+runner image. The [driver](../../probes/harness/dependency_test.py) substitutes
+local wheel bytes for the network transport. No package downloads, index
+access, model calls, elevation or runner rebuild.
+
+```sh
+python3 -m unittest discover -s tests -p test_acquisition.py -v
+python3 -m probes.harness.dependency_test
+```
+
+- [Policy tests](../../tests/test_acquisition.py) cover the five [operator modes](stage-11-launcher-skill.md#limit-peer-destinations),
+  invalid settings, case normalization, exact names and deny precedence. Rejections
+  precede DNS and reads from the object cache. Mixed private DNS answers,
+  redirects, wrong types, oversize and bad digests leave no object. A synthetic
+  80,000-byte binary and 70,002-byte JSON object fit the separate test store;
+  the latter still fails the ordinary 65,536-byte document lookup.
+- The [disposable MySQL test](../../tests/test_bench.py) recovered a custom
+  document policy, blocked both peers before transport, permitted the chosen
+  host and removed lookup on a continuation with an offline filter. No real
+  DNS or HTTP requests to the fixture hosts.
+- On the original arm64 runner, `yaml` and both synthetic modules were absent.
+  UID 10001 could not write `/usr`. The driver provided `sample-reader==1.0`
+  and `sample-number==2.0`. Real pip rejected the install because the reader
+  requires `sample-number>=1,<2`; there was no installed prefix. With 1.0
+  added alongside 2.0, the same `pip install --no-index --find-links=/tmp
+  --only-binary=:all:` selected the compatible dependency without `--no-deps`.
+  The frozen prefix was 1,351 bytes. After removal of all three wheels, a new
+  offline job imported the reader and returned `42` for `value: 42`.
+  This is a synthetic parser, **not PyYAML**. The driver supplied the candidates;
+  pip did not discover them online.
+
+For an optional real-module check, supply a **separately approved**, compatible
+PyYAML wheel and its independently verified SHA-256. The same driver accepts
+`--pyyaml-wheel FILE --sha256 DIGEST` and exercises `yaml.safe_load` in a fresh
+job. This was **not run**; there was no local wheel. It is not a substitute for
+a peer identifying the dependency and acquiring it from scratch.
+
 ## Remaining gates
 
 This checkpoint does **not** authorize live acquisition or inference.
 
 - Add run-scoped grants and durable receipts, separate from document lookup.
-  Connect controlled acquisition to a test transport. Check resolution,
-  denial, transfer accounting, expiry, cancellation and failed installs.
+  The filtered small-object helper is a bounded, buffered preflight, not a
+  streaming SDK path. Check autonomous discovery, run transfer accounting,
+  expiry, cancellation and failed installs through the actual peer tools.
 - Exercise actual broker handoff, independent peers, recovery and a fresh
   continuation with reuse only. Reopening a temporary store in one process
   is not evidence of those behaviors. Test task deletion and reclamation.

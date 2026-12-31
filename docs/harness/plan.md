@@ -390,7 +390,10 @@ Let peers choose a toolchain under a standing operator policy without installing
 it on the host or in the signed-in application. Separate acquisition, installation,
 execution and reuse. Keep the offline profile. Bound task storage and lifetime;
 record source, version, integrity checks and any intervention. A public document
-lookup grant is not permission to install or run code.
+lookup grant is not permission to install or run code. Use [operator destination
+filters](stage-11-launcher-skill.md#limit-peer-destinations), not connected shells.
+Test whether native resolvers can obtain non-core libraries without maintaining
+one resolver per ecosystem. Record root-only OS dependencies separately.
 
 - Replay the [original Harbor v2 comparison](software-investigation-trial-results.md#retained-tooling-trial-input)
   with MkDocs, not the reduced links-only implementation.

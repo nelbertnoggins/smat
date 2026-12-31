@@ -49,10 +49,11 @@ password securely. Docker administrators can inspect the app and database
 environments. Never publish database ports. Optional overrides: `SMAT_DB_USER`,
 `SMAT_DB_NAME`, `SMAT_DB_PORT`, `SMAT_IMAGE` (default `smat-harness-probe:1.0.129`,
 resolved to an immutable local ID), `SMAT_APP` (default `smat-app`). `up` runs
-migrations through 011. Finish existing runs using their original image and
+migrations through 013. Finish existing runs using their original image and
 back up the database before upgrading. Migration 011 removes the old separate
 scope and constraints columns, retaining each goal and publication policy.
-Older process runs aren't resumable on a different image.
+Migration 013 records destination filters for each workbench; existing runs
+keep their original lookup permission. Older process runs aren't resumable on a different image.
 
 `up` mounts only the selected directories and a temporary filesystem. `/work`
 is read-only unless `SMAT_WORK_RW=1` at startup. [Report output](stage-9-task-workspaces.md)
@@ -125,6 +126,58 @@ The low-level foreground `run` command does not use launcher defaults.
   [the separate review and approval procedure](stage-10-github-workflows.md).
   Neither authorizes an automatic push or PR. Task text cannot override access,
   limits or publication policy.
+
+### Limit peer destinations
+
+Destination filters **restrict permissions; they never grant them**. The
+launcher still defaults to `network = "offline"`. `network = "public"` grants
+only small document lookups. Without a document filter that existing opt-in
+continues to allow any screened public HTTPS host. Tooling and resource
+filters default to `recommended`, but are used only in the [Stage 11.4
+preflight](stage-11-4-preflight.md#destination-and-dependency-controls).
+No peer download or installation tool is enabled yet.
+
+For example, add these tables **after** top-level settings in the trusted
+`config.toml`. Set top-level `network = "public"` separately if desired.
+
+```toml
+[acquisition.documents]
+policy = "custom"
+allow = ["docs.python.org", "docs.github.com"]
+
+[acquisition.tooling]
+policy = "extended"
+allow = ["packages.example.org"]
+deny = ["registry.npmjs.org"]
+
+[acquisition.resources]
+policy = "recommended"
+```
+
+| `policy` | Permitted host names before `deny` |
+| --- | --- |
+| `offline` | None. Takes no lists. Suppresses `lookup` for documents. |
+| `recommended` | [SMAT's versioned set](../../smat/acquisition.py) for this operation. |
+| `extended` | Recommended set plus a required, nonempty `allow` list. |
+| `custom` | Only a required, nonempty `allow` list. |
+| `public` | Any screened public HTTPS host. Not an unrestricted network. |
+
+Use exact ASCII DNS names without wildcards, ports, paths or trailing dots.
+Case does not matter. Subdomains need their own entries. Each list accepts up to
+64 names. `deny` always wins. A denied lookup returns `ORIGIN_DENIED` before DNS
+and records that outcome in run events. The filter never relaxes address checks,
+TLS verification, the redirect ban or the 65,536-byte lookup limit. Allowed hosts
+can still serve untrusted content or receive sensitive paths; do not put private
+information in requests. Jobs have no outbound route, including during installs.
+
+`--acquisition '{"documents":{"policy":"recommended"}}'` on `start`, `continue`,
+`chat` or process `run` **replaces the entire filter configuration** for that
+launch. Omitted sections return to their defaults. Chats pin the settings at
+startup; recovery uses the stored run settings. Continuations are new launches.
+Inspect `workbench.acquisition` and `workbench.destinations` in `smat summary`;
+`null` destinations means public subject to `deny`, not an active grant. Check
+`network` too. Operator `--web` snapshots, GitHub and provider access are separate
+from peer requests; these filters are **not** a host or container firewall.
 
 ## Give a team a decision, then continue
 
