@@ -162,26 +162,35 @@ in the worker image, runtime privilege escalation or host package changes.
 
 ## Controlled comparison
 
+**Revised order.** Resolve the known integrity mismatch **before** comparing
+runtime availability. First support SHA-512, review and extend exact origins,
+then add controlled redirects for pinned distributions. Exercise official Node
+and a registry tarball with offline npm in a scripted cold control. Record
+remaining blocks before A2. Leave budgets, link rules, native resolution,
+privileges, network isolation and browser prerequisites unchanged.
+
 Replay **the identical maintenance tracker brief**, not a framework request.
 Use private `goal.txt` (file SHA-256 `ec79c27a651f9538a212a2cadb170606c4adddd14817858244cfdfb9e61f552b`),
-empty `da2f559`, controller baseline `0417c8c` and the archived runner digest.
+empty `da2f559`, historical controller `0417c8c` and the archived runner digest.
 No prior solution, board, evaluator or technology suggestions. Freeze the
 served MCP descriptions and record image, tool, harness and model versions.
 
 | Condition | Experimental change | Compare with |
 | --- | --- | --- |
 | A — observed | Stock image and original descriptions | Historical baseline; repeat contemporaneously if possible |
-| B | Stock image, neutral descriptions only | A: effect of examples |
+| A2 | Stock image, original examples, improved acquisition | A: combined acquisition changes, not individual effects |
+| B | A2 with neutral descriptions only | A2: effect of examples |
 | C | B plus Node.js and npm, no warmed cache or framework | B: runtime availability |
 | D | C plus Go | C: broader choice of installed runtimes |
 | E — Stage 13 | C, different model on same harness | C: model |
 | F — Stage 13 | C, same model on different harness | C: harness |
 
-Start with **B and C**. Run proposed integrity, host and browser changes as
-separate controls, not bundled with B or C. If fixes land first, pin the
-historical policy and implementation or establish a new matched baseline;
-do not compare unlike conditions as a single change. D is optional. For E/F
-report provider or prompt differences that cannot be held constant.
+Run **A2, B, C** in that order with the same improved acquisition contract,
+including necessary pin and redirect wording. A2 retains A's language-specific
+examples. Hold the rest fixed across B and C. Do not compare A directly to B
+as a prompting-only change. Historical timing and provider drift may affect
+A versus A2. D is optional; keep browser experiments separate. For E/F report
+provider or prompt differences that cannot be held constant.
 
 - One starter, six concurrent and twelve cumulative peers allowed, same
   recruitment guidance, 3,600 s, shared Git, fresh task and cold store,

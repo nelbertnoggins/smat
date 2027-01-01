@@ -419,7 +419,9 @@ Defer model and harness comparisons to Stage 13.
 
 Keep the opt-in downloader and offline jobs. [Revisit externally enforced
 installer egress](stage-11-4-trial-results.md#what-to-investigate-next) only
-if native resolution blocks ordinary work. No default grants or image changes.
+if native resolution blocks ordinary work. Compare the [proxy and sandbox
+options](usage-and-egress-references.md#comparing-egress-boundaries) separately
+from the controlled acquisition changes.
 
 ## Stage 11.5 — Public resources and research
 
@@ -489,6 +491,8 @@ compatibility, tool availability, storage, authentication and enabled capabiliti
 without printing secrets. Preserve existing skills and user configuration. Show
 active peers, claims, waits, deadlines, outstanding approvals, usage coverage
 and artifact locations. Provide explicit retention and cleanup controls.
+[Probe cumulative Copilot usage](usage-and-egress-references.md#measuring-direct-cli-usage)
+separately from hard budget enforcement.
 
 ### PostgreSQL as a replacement for MySQL
 
