@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**Proposal. Docker bridge baseline approved for evaluation, not implemented or run.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**[Scripted bridge preflight passed](stage-11-4-2-preflight.md). Broker prototype and autonomous comparison pending.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the

@@ -2,7 +2,7 @@
 
 **Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
 [Stage 11.4.1 locked JavaScript trial](stage-11-4-1-javascript.md) complete; autonomous verification partial.
-Next: [Stage 11.4.2 native dependency management](stage-11-4-2-native-dependencies.md) (proposed).**
+In progress: [Stage 11.4.2 native dependency management](stage-11-4-2-native-dependencies.md).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -441,8 +441,10 @@ pinned acquisition manifest; batching known URLs doesn't resolve dependencies.
 The [approved experimental baseline](stage-11-4-2-native-dependencies.md#approved-baseline-external-docker-bridge)
 uses disposable non-root jobs on an outbound Docker bridge with the operator's
 network DNS filtering and SMAT acquisition **off**. No proxy prerequisite.
-First test a locked install, fresh lock and dependency update with scripted
-commands, then replay offline. Compare team performance against Stage 11.4.1
+[Scripted controls](stage-11-4-2-preflight.md) passed locked installation, new
+lock creation and a paired dependency update with clean offline replay. The
+ordinary scratch budget filled; use the existing larger environment budget
+for the experimental broker profile. Compare team performance against Stage 11.4.1
 only after broker preflight and separate live approval. Measure verification,
 model overhead, operator effort and lost visibility. A proxy-restricted installer
 is a separate option. Keep offline defaults and optional mediated retrieval;

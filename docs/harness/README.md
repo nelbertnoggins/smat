@@ -51,9 +51,10 @@ observed tooling advantages from untested model and harness preferences.
 neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
 [Stage 11.4.1](stage-11-4-1-javascript.md) separates a successful React fix
 from a job-limited offline npm install and independent browser verification.
-[Stage 11.4.2](stage-11-4-2-native-dependencies.md) proposes comparing native
-package management on an externally connected Docker bridge with mediated
-acquisition disabled. This experimental baseline is not yet implemented.
+[Stage 11.4.2](stage-11-4-2-native-dependencies.md) compares native package
+management on an outbound Docker bridge with mediated acquisition disabled.
+[Three scripted npm workflows](stage-11-4-2-preflight.md) passed outside SMAT
+and replayed offline. The command broker remains offline.
 SMAT coordinates peers; it does not replace the deployment's firewall.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
