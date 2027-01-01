@@ -1,5 +1,6 @@
 """Task-scoped tooling. SQL receipts, not content hashes, confer selection."""
 
+import base64
 import json
 import re
 import time
@@ -23,18 +24,26 @@ Filename = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}$")]
 
 
 class Acquire(Arguments):
-    """Queue a public HTTPS distribution pinned by sha256, or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size (default 9 MiB, up to 128 MiB; JSON capped at 512 KiB). This reserves that much of 256 MiB/run even on failure or cache hit."""
+    """Queue a public HTTPS distribution pinned by sha256 (hex) or integrity (one sha512-BASE64), or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size (default 9 MiB, up to 128 MiB; JSON capped at 512 KiB). This reserves that much of 256 MiB/run even on failure or cache hit."""
 
     url: str = Field(min_length=1, max_length=512)
     sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    integrity: str | None = Field(None, pattern=r"^sha512-[A-Za-z0-9+/]{86}==$")
     metadata: bool = False
     max_bytes: int = Field(9 * MIB, ge=1, le=INPUTS)
 
     @model_validator(mode="after")
     def check(self):
-        if not self.metadata and not self.sha256:
+        if self.integrity:
+            if self.sha256 or base64.b64encode(self.sha512).decode() != self.integrity[7:]:
+                raise ValueError("Supply a single canonical pin")
+        elif not self.metadata and not self.sha256:
             raise ValueError("Pin distribution bytes")
         return self
+
+    @property
+    def sha512(self):
+        return base64.b64decode(self.integrity[7:], validate=True) if self.integrity else None
 
     @property
     def seconds(self):
@@ -263,7 +272,7 @@ def download(task, run, job, objects, active):
     host = sources.destination(req.url, task.acquisition.tooling, TOOLING)
     # Only reuse a verified response to this exact request in this run. An
     # arbitrary hash (even one in the store) is not evidence of its origin.
-    if req.sha256:
+    if req.sha256 or req.integrity:
         with transaction() as cur:
             cur.execute(
                 """SELECT j.job_id,j.result FROM command_jobs j JOIN tool_requests r USING(run_id,job_id)
@@ -275,9 +284,10 @@ def download(task, run, job, objects, active):
             prior = cur.fetchone()
         if prior:
             try:
-                with objects.verified(req.sha256) as (_, size):
-                    return dict(cached_from=prior["job_id"], sha256=req.sha256, size=size,
-                                fetched_at=json.loads(prior["result"])["fetched_at"], stored=False)
+                receipt = json.loads(prior["result"])
+                digest = req.sha256 or receipt["sha256"]
+                with objects.verified(digest, sha512=req.sha512) as (_, size):
+                    return dict(receipt, cached_from=prior["job_id"], size=size, stored=False)
             except FileNotFoundError:
                 raise ObjectError("Stored object missing; no automatic download") from None
     if not active():
@@ -295,5 +305,5 @@ def download(task, run, job, objects, active):
         stream = (data,)
     else:
         stream = sources._chunks(req.url, host, req.reservation, sources.DISTRIBUTIONS, active=active)
-    receipt = objects.ingest_locked(stream, req.sha256)
+    receipt = objects.ingest_locked(stream, req.sha256, sha512=req.sha512)
     return dict(receipt, fetched_at=int(time.time()))

@@ -1,5 +1,6 @@
 """Shared workspace mechanics; opt-in disposable Docker jobs, never inference."""
 
+import base64
 import hashlib
 import io
 import os
@@ -439,6 +440,35 @@ class Workbench(test_tasks.Fixture):
         self.assertNotIn("private", row["error"])
         self.end()
 
+    def test_registry_integrity_stream_and_cache(self):
+        (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
+        url = "https://registry.npmjs.org/example.tgz"
+        data = b"test archive"
+        pin = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+        sha = hashlib.sha256(data).hexdigest()
+        for invalid in (pin[:-1], pin + " " + pin, pin.replace("512", "1"), pin[:-3] + "B=="):
+            with self.assertRaises(ValueError):
+                tooling.Acquire(url=url, integrity=invalid)
+        with self.assertRaises(ValueError):
+            tooling.Acquire(url=url, integrity=pin, sha256=sha)
+
+        def get():
+            return self.wait(peer, self.result(peer, "acquire", url=url, integrity=pin)["job"])
+
+        store = tooling.store(self.task)
+        with patch("smat.sources._chunks", return_value=[data, b"!"]):
+            self.assertIn("SHA-512", get()["error"])
+            self.assertFalse(list(store.path.iterdir()))
+        with patch("smat.sources._chunks", return_value=[data[:1], data[1:]]) as transfer:
+            first = get()
+            self.assertEqual(first["sha256"], sha)
+            self.assertEqual(get()["cached_from"], first["job_id"])
+            self.assertEqual(self.result(peer, "inventory")["receipts"][0]["integrity"], pin)
+            store.target(sha).write_bytes(b"wrong")
+            self.assertIn("SHA-512", get()["error"])
+            transfer.assert_called_once()
+        self.end()
+
     def test_controlled_download_without_execution(self):
         (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
         for name in ("execute", "install", "inspect_metadata", "lookup"):
@@ -829,6 +859,7 @@ class Workbench(test_tasks.Fixture):
         command = """set -e
 printf changed >a
 python - <<'PYTHON'
+import base64
 import hashlib
 import io
 import os, subprocess
