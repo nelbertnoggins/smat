@@ -166,7 +166,7 @@ Use exact ASCII DNS names without wildcards, ports, paths or trailing dots.
 Case does not matter. Subdomains need their own entries. Each list accepts up to
 64 names. `deny` always wins. A denied lookup returns `ORIGIN_DENIED` before DNS
 and records that outcome in run events. The filter never relaxes address checks,
-TLS verification, the redirect ban or the 65,536-byte lookup limit. Allowed hosts
+TLS verification, the lookup redirect ban or the 65,536-byte lookup limit. Allowed hosts
 can still serve untrusted content or receive sensitive paths; do not put private
 information in requests. Jobs have no outbound route, including during installs.
 
@@ -190,9 +190,24 @@ that the publisher or code is trustworthy.
 
 | `[tooling]` key | Additional authority |
 | --- | --- |
-| `acquire` | Queue a screened HTTPS request for registry JSON or a SHA-256-pinned distribution. Requires a non-offline tooling filter. No runner needed. |
+| `acquire` | Queue a screened HTTPS request for registry JSON or a SHA-256- or SHA-512-pinned distribution. Requires a non-offline tooling filter. No runner needed. |
 | `install` | Run an installer against selected distribution receipts in a clean offline job without a checkout. Requires `execution = "isolated"`. |
 | `reuse` | Select an installed environment for an offline `execute` job, including in the same run. With `install`, may also select retained distributions from earlier runs of this task. Requires `execution = "isolated"`. |
+
+For a distribution supply **one** pin: `sha256` (64 lowercase hex digits) or
+`integrity` (one canonical `sha512-` plus padded standard Base64, as in npm
+`dist.integrity`). Objects still use SHA-256 IDs. Only distributions may
+follow redirects: at most three, with the same deadline and body-byte budget
+(including intermediate bodies). Every target must independently pass the
+same tooling policy, public address and HTTPS checks. No query strings,
+credentials or signed links. Successful receipts record redirect status and
+host, not the Location path. JSON and document reads never follow redirects.
+
+The recommended set now includes `nodejs.org`, `cdn.playwright.dev` and
+`playwright.download.prss.microsoft.com`. Review `deny` or select `custom`
+before enabling acquisition if these destinations are inappropriate. A
+[successful npm control](stage-11-4-preflight.md#node-and-npm-control) does
+not imply that a browser binary fits the budget or can run in the image.
 
 For example, to permit only PyPI tooling and no document lookup, use these
 settings in the trusted launcher configuration (not a project file). These

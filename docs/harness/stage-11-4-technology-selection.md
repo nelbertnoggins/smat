@@ -1,6 +1,6 @@
 # Stage 11.4 — Does SMAT favor Python?
 
-**Finding: the runner and acquisition tools make Python easier to use.** Both
+**Original finding: the runner and acquisition tools make Python easier to use.** Both
 free-choice applications used Python, and all three teams that installed
 anything used pip and wheels, even to obtain Go. That is evidence of an
 uneven starting point, **not** a measured preference of the model or Copilot.
@@ -8,8 +8,9 @@ The four tasks differed, each ran once, and none required an npm build.
 
 [Trial results](stage-11-4-trial-results.md#exit-decision) · [Sitekeep evidence](#what-happened-in-sitekeep) · [Changes to test](#changes-to-test) · [Controlled comparison](#controlled-comparison)
 
-**Status:** retrospective on four completed trials. Only condition A below
-has run. No new grant, runner change, live trial or implementation decision.
+**Scope:** the retrospective below describes the **original** four trials
+(condition A for Sitekeep). See the [revised control](stage-11-4-preflight.md#node-and-npm-control)
+and [follow-up results](stage-11-4-selection-results.md) for subsequent changes.
 
 ## Three different choices
 
@@ -101,7 +102,7 @@ assigned to the agents. Freeze the original configuration before changing it.
    [Playwright Core release](https://registry.npmjs.org/playwright-core/1.49.1)
    inspection returned `dist.integrity` (`sha512-` plus base64) and a legacy
    SHA-1 `shasum`. A later registry check matched the four inspected fields
-   and confirmed no `dist.sha256`. Neither pin fits today's [acquire contract](../../smat/tooling.py).
+   and confirmed no `dist.sha256`. Neither pin fit A’s acquisition contract.
    This is a demonstrated format mismatch, not a recorded refusal. Test a
    pinned npm tarball with standard SHA-512 integrity, keep SHA-256 object
    identity, verify while streaming and record the supplied pin and source.
@@ -122,14 +123,14 @@ assigned to the agents. Freeze the original configuration before changing it.
 The [Debian-filtered GitHub snapshot](copilot-destinations-debian.md) is a
 review baseline, not an executable allowlist. GitHub controls process egress;
 SMAT's [exact-host filters](stage-11-launcher-skill.md#limit-peer-destinations)
-apply to mediated requests. The [transport](../../smat/sources.py) currently
-rejects redirects and query strings. **No redirect chain was measured in
+apply to mediated requests. In A, the [transport](../../smat/sources.py)
+rejected redirects and query strings. **No redirect chain was measured in
 Sitekeep.** Check these routes separately with authorized public fixtures:
 
-| Route | What to check before changing policy |
+| Route | Baseline A and proposed checks before changing policy |
 | --- | --- |
-| Node and npm | `registry.npmjs.org` is already recommended; `nodejs.org` is not. Check official ARM64 archive, checksum discovery and actual direct versus redirected delivery. A PyPI wrapper is a different source. |
-| Playwright | Neither `cdn.playwright.dev` nor `playwright.download.prss.microsoft.com` is recommended by SMAT. Trace the pinned revision's CDN, redirect targets and fallback mirrors separately. A path such as `storage.googleapis.com/chrome-for-testing-public` is not authority for all of Google Storage. |
+| Node and npm | `registry.npmjs.org` was recommended; `nodejs.org` was not. Check official ARM64 archive, checksum discovery and actual direct versus redirected delivery. A PyPI wrapper is a different source. |
+| Playwright | Neither `cdn.playwright.dev` nor `playwright.download.prss.microsoft.com` was recommended by SMAT. Trace the pinned revision's CDN, redirect targets and fallback mirrors separately. A path such as `storage.googleapis.com/chrome-for-testing-public` is not authority for all of Google Storage. |
 | GitHub distribution | Distinguish [Packages and Actions artifacts](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) from [release assets](https://docs.github.com/en/rest/releases/assets#get-a-release-asset), which may stream or redirect. GitHub lists `npm.pkg.github.com` separately from 20 `productionresultssa…blob.core.windows.net` Actions accounts. Check the actual storage destination, including Microsoft/Azure Blob where applicable. Do not assume all packages use those accounts or authorize `*.blob.core.windows.net`. |
 
 If redirects prove necessary, test a bounded hop count and loop rejection.
@@ -162,6 +163,9 @@ in the worker image, runtime privilege escalation or host package changes.
 
 ## Controlled comparison
 
+[Results for A2, B and C](stage-11-4-selection-results.md) are separate from
+this design. D–F and the locked project have not run.
+
 **Revised order.** Resolve the known integrity mismatch **before** comparing
 runtime availability. First support SHA-512, review and extend exact origins,
 then add controlled redirects for pinned distributions. Exercise official Node
@@ -171,7 +175,8 @@ privileges, network isolation and browser prerequisites unchanged.
 
 Replay **the identical maintenance tracker brief**, not a framework request.
 Use private `goal.txt` (file SHA-256 `ec79c27a651f9538a212a2cadb170606c4adddd14817858244cfdfb9e61f552b`),
-empty `da2f559`, historical controller `0417c8c` and the archived runner digest.
+empty `da2f559` and the archived runner digest except for stated variants.
+Historical controller `0417c8c` applies to A only.
 No prior solution, board, evaluator or technology suggestions. Freeze the
 served MCP descriptions and record image, tool, harness and model versions.
 
@@ -195,7 +200,8 @@ provider or prompt differences that cannot be held constant.
 - One starter, six concurrent and twelve cumulative peers allowed, same
   recruitment guidance, 3,600 s, shared Git, fresh task and cold store,
   recommended tooling only, unchanged [budgets](stage-11-4-preflight.md#streaming-preflight-limits),
-  offline non-root jobs, no steering, publication or retries within a run.
+  offline non-root jobs, no steering, publication or operator retries.
+  Peers may retry requests within their existing budgets.
   Keep the same hidden browser checks. Require separate live approval.
 - Record first observable stack proposal or edit relative to environment
   discovery, stated alternatives and switches, final backend, frontend,

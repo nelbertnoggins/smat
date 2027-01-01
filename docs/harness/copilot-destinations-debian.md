@@ -16,7 +16,8 @@ selection again for each new runner base, not the operator's host OS.
   six wildcards and five path-scoped entries. Never convert a path to a
   whole-host grant or infer that an infrastructure address is a public source.
   Even the 183 exact names include services unrelated to package retrieval.
-- Twelve of SMAT's 13 recommended tooling hosts appear literally here.
+- Fifteen of SMAT's 16 recommended tooling hosts appear literally here
+  (12 of 13 before the [Node and npm control](stage-11-4-preflight.md#node-and-npm-control)).
   `dl.google.com`, used by the [Go control](stage-11-4-preflight.md#go-sdk-control),
   does not. A replacement would both expand access and lose a tested route.
 - Refresh manually from the [source list](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference.md):

@@ -134,9 +134,9 @@ to choose or discover a suitable package.
    [offline filtering](#offline-metadata-inspection) when available, or read
    `inventory(metadata=JOB_ID, offset=…)` in 8,192-character untrusted pages.
    It cannot be selected as an installation input. For distributions, request
-   the exact public HTTPS URL, SHA-256 and preferably the expected `max_bytes`.
-   No redirects, queries or credentials. A registry-provided hash checks
-   consistency, not independent publisher authenticity.
+   the exact public HTTPS URL, SHA-256 or [SHA-512 integrity](#node-and-npm-control)
+   and preferably the expected `max_bytes`. No queries or credentials. A
+   registry-provided hash checks consistency, not publisher authenticity.
 2. Check `job` on completion. Pass `install` a filename-to-job-ID map and an
    offline installation command. The broker transfers only those bytes to
    `/tmp/inputs` in a fresh job. The installer writes `/tmp/smat-tools`.
@@ -604,3 +604,42 @@ verified downloads, offline installation and actual command use. The
 redirects, byte limits, HTTP failures and unsupported media without echoing
 remote text. Successful payload size, reserved bytes and network traffic are
 not interchangeable. A missing job is not evidence of a network attempt.
+
+## Node and npm control
+
+Before the [technology comparison](stage-11-4-technology-selection.md#controlled-comparison),
+`99399b3` added three exact tooling destinations. Public HEAD checks on
+2027-01-01 UTC found direct HTTP 200 for Node and the npm tarball. The
+[Playwright ARM64 Chromium 1148 archive](https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1148/chromium-linux-arm64.zip)
+returned 307 to `playwright.download.prss.microsoft.com` at the same path;
+the target advertised 173,102,352 bytes (HTTP 200). **No browser download**:
+this alone exceeds 128 MiB, independently of any OS dependencies. This was
+route observation, not a successful live redirect through SMAT. No wildcard,
+Azure account, fallback mirror or signed URL grant. [Offline transport tests](../../tests/test_acquisition.py)
+cover screened hops and refusals. Document and metadata requests still
+reject redirects. See [operator changes](stage-11-launcher-skill.md#grant-task-local-tooling).
+
+**Opt-in public reads, no inference.** With a disposable application home,
+empty `/work`, test DB and attached stock ARM64 runner, run
+`python -m probes.harness.node_scenario --allow-node-npm` in the probe image.
+The [script](../../probes/harness/node_scenario.py) supplies the exact official
+Node v24.19.0 archive pin from `SHASUMS256.txt` (a text file, **not** discoverable
+via the JSON tool), then selects `playwright-core` 1.49.1 from npm version
+metadata using `inspect_metadata`. The registry SHA-512 integrity string
+is checked against a separate fixture pin. Matching registry data does not
+establish publisher identity. An initial image permission error prevented
+probe import; rebuilt with readable sources before the cold control.
+
+| Cold control | Bytes | Result |
+| --- | ---: | --- |
+| Node Linux ARM64 tar.xz | 30,553,480 | SHA-256 matched |
+| Registry metadata | 2,544 | Exact tarball and integrity found |
+| npm tarball | 2,020,113 | SHA-512 matched, identical request served from verified cache |
+| Installed environment | 142,277,533 | SHA-256 `0bb143e703d12531366bf3139a86827a1c9ddb1a0ae105b33698c932abb6bca7` |
+
+Nine jobs reserved 41,563,528 acquisition bytes including the cache hit.
+Offline npm 11.17.0 installed **one** local tarball, no scripts or executable
+links. Two fresh jobs after input removal reported Node v24.19.0, npm 11.17.0
+and Playwright Core CLI 1.49.1. Cache cleanup passed. This demonstrates
+real package installation via explicit entry points, not `npm ci`, automatic
+resolution, native modules, browser launch or autonomous upstream discovery.

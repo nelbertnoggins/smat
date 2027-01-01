@@ -412,9 +412,9 @@ one resolver per ecosystem. Record root-only OS dependencies separately.
   on replay. A locked JavaScript dependency graph remains untested.
 
 [Technology selection findings](stage-11-4-technology-selection.md) distinguish
-application language, distribution channel and verification tools. Proposed
-follow-ups: compare neutral descriptions and runtime availability, test npm
-integrity and browser prerequisites, then exercise a locked JavaScript project.
+application language, distribution channel and verification tools. The [Sitekeep follow-ups](stage-11-4-selection-results.md)
+cover npm integrity, neutral descriptions and runtime availability. Browser
+prerequisites and a locked JavaScript project remain separate investigations.
 Defer model and harness comparisons to Stage 13.
 
 Keep the opt-in downloader and offline jobs. [Revisit externally enforced

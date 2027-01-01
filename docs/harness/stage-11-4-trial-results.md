@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous tooling trials
 
-**Four trials complete.** [Web trial](#4-sitekeep--greenfield-web-application) · [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#four-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
+**Four original trials complete.** [Subsequent Sitekeep controls](stage-11-4-selection-results.md) · [Web trial](#4-sitekeep--greenfield-web-application) · [Exit decision](#exit-decision) · [Trial design](stage-11-4-autonomous-task-environments.md#four-live-trials) · [Scripted controls](stage-11-4-preflight.md) · [Roadmap](plan.md#stage-114--autonomous-task-environments)
 
 ## 1. Harbor v2
 
@@ -403,9 +403,9 @@ system libraries, elevated OS installation or private registry was tested.
    a committed lockfile, a documented clean install, build and browser tests.
    Count whether the unchanged suite runs reproducibly, not just downloads.
    The web team had no reason to require npm; registry lookups do not test it.
-   First [vary tool descriptions and installed runtimes independently](stage-11-4-technology-selection.md#controlled-comparison)
-   to test free choice. These are proposed follow-ups, not a fifth completed
-   trial or a new default grant.
+   The [subsequent Sitekeep controls](stage-11-4-selection-results.md) varied
+   acquisition, tool descriptions and runtime availability on the same task,
+   not a locked JavaScript project.
 4. **Defer networked installation.** If routine projects repeatedly fail on
    native dependency discovery or consume the run budget enumerating packages,
    compare the same locked project under mediation and a separately authorized

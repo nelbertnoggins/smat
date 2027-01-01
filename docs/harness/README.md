@@ -47,7 +47,8 @@ acquisition and delivered a [web tracker](stage-11-4-trial-results.md#4-sitekeep
 Its independent browser checks passed, but one team probe did not reproduce.
 [Why Python kept appearing](stage-11-4-technology-selection.md) separates
 observed tooling advantages from untested model and harness preferences.
-Keep mediated retrieval opt-in and command jobs offline.
+[Follow-up Sitekeep trials](stage-11-4-selection-results.md) compare acquisition,
+neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
 
