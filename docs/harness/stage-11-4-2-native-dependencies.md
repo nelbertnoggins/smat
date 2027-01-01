@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**[Broker preflight](stage-11-4-2-preflight.md#broker-preflight), [autonomous repair](stage-11-4-2-dispatch-results.md), [new dependency](stage-11-4-2-feature-results.md), [greenfield app](stage-11-4-2-greenfield-results.md) and [Go update](stage-11-4-2-go-results.md) passed. Offline remains the default.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**Complete.** [Exit decision](#exit-decision) · [Trial matrix](#trials-and-scoring) · [Operator instructions](#launching-the-experimental-profile) · [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -12,6 +12,48 @@ non-root disposable containers rather than running peer commands on the
 host. Commands remain offline by default. The trial requires an explicit
 [operator grant at both ends](#launching-the-experimental-profile). Neither a
 proxy nor a managed sandbox is a prerequisite.
+
+## Exit decision
+
+**Keep commands offline by default. Retain the external bridge as an explicit
+experiment for synthetic, public-safe inputs.** Native package managers handled
+installation, dependency changes and new lockfiles without SMAT resolving
+individual packages. Keep mediated retrieval available separately when the
+operator needs control over specific files. Neither route grants the other.
+
+All three [scripted npm controls](stage-11-4-2-preflight.md#outcomes) reproduced
+offline. The [broker checks](stage-11-4-2-preflight.md#broker-preflight) covered
+cancellation, timeout, recovery, missing networks, cleanup and continuation.
+Each live run below finished with its starter alone. Recruiting was optional.
+
+| Autonomous task | Jobs | Tool calls | Wall time | Peak PIDs | Independent verification |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Dispatch desk repair](stage-11-4-2-dispatch-results.md) | 6 | 41 | 233.9 s | 101 | Original lock preserved; 12 browser scenarios passed |
+| [CSV export](stage-11-4-2-feature-results.md) | 13 | 79 | 323.5 s | 103 | Generated lock preserved; 20 CSV downloads checked |
+| [Kit check from scratch](stage-11-4-2-greenfield-results.md) | 11 | 71 | 300.7 s | 101 | Two matching offline builds and 42 browser checks each |
+| [Shiftbook Go update](stage-11-4-2-go-results.md) | 10 | 61 | 185.1 s | 24 | Four module checksums verified; offline build matched and rollback failed the new test |
+
+Of 40 admitted jobs, 39 finished and reported the bridge and zero PID denials.
+One parallel browser attempt was cancelled without completion telemetry. All
+three successful browser jobs exceeded the previous 96-PID ceiling. Peaks
+include threads; the new 4,096 ceiling is headroom, not a measured requirement.
+
+The [matched repair](stage-11-4-2-dispatch-results.md#comparison) is the clearest
+benefit: the peer ran the native suite, build and Chromium in six jobs. The
+mediated team had exhausted 128 jobs before completing installation. The
+peer could use `npm ci` instead of requesting each archive through SMAT.
+The connected jobs also had more memory, scratch space and PID headroom.
+This comparison does not isolate networking or establish time or cost savings.
+
+The trade-off is outbound access during **all** commands, including builds
+and tests. SMAT does not enforce destinations or record each transfer on this
+route. Disposable jobs repeated large downloads, and peers varied in whether
+they verified SDK archives. Traffic totals, model costs and operator time
+were not measured. Leave [egress enforcement](usage-and-egress-references.md#comparing-egress-boundaries)
+to the deployment. The [restricted installer](#optional-restricted-installer-comparison)
+and Node 26 migration were **not run** and remain separate follow-ups. Next,
+[Stage 11.5](stage-11-5-public-resources-and-research.md) addresses exact
+public inputs for research and offline validation, not package resolution.
 
 ## Why change direction?
 
@@ -218,14 +260,14 @@ Run the first three npm controls before considering live inference.
 
 | Control or task | Independent check |
 | --- | --- |
-| 1. Restore Dispatch desk with its committed lock | Compare against the [mediated run](stage-11-4-1-javascript.md#autonomous-trial). Clean `npm ci`, tests and build; no manifest or lock change. Use the network-adjusted brief only for the live comparison. |
-| 2. Remove only the lock from a fresh copy | Native resolution creates a reviewable lock; a second clean offline job installs from it and passes the original suite. Don't require identical versions without a frozen registry. |
-| 3. Request a specified dependency maintenance change | Use a validated target, e.g. a published fixed release for an operator-supplied advisory. Check the resolved graph, peer compatibility, intended version and diff, not just the manifest. No claim that the earlier illustrative React request fixes a vulnerability. |
-| 4. Migrate Node 24 to the Node 26 LTS line | Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
+| 1. Restore Dispatch desk with its committed lock | [Scripted control](stage-11-4-2-preflight.md#outcomes) and [live repair](stage-11-4-2-dispatch-results.md#comparison) passed `npm ci`, tests and build without changing the manifest or lock. |
+| 2. Remove only the lock from a fresh copy | [Scripted control passed](stage-11-4-2-preflight.md#outcomes): npm regenerated the original lock and a clean offline install passed the original suite. Exact equality is not guaranteed with a live registry. |
+| 3. Request a specified dependency maintenance change | [Scripted control passed](stage-11-4-2-preflight.md#outcomes): matching React and React DOM update, reviewed lock diff and offline build. A compatibility check, not a security fix. |
+| 4. Migrate Node 24 to the Node 26 LTS line | **Deferred.** Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
 | 5. Add a feature requiring a new dependency | [CSV export passed](stage-11-4-2-feature-results.md): one exact production dependency, unchanged existing versions, reproducible build and 20 independent browser downloads. The brief required a library; unnecessary additions were not tested. |
 | 6. Create a new framework application | [Kit check passed](stage-11-4-2-greenfield-results.md): empty repository to React and Vite, captured npm lock, 15 tests, Chromium and two matching offline builds. |
 | 7. Update a Go module | [Shiftbook passed](stage-11-4-2-go-results.md): direct and indirect upgrades, all four checksums verified, matching offline build and a regression test sensitive to rollback. |
-| 8. Browser verification | [Scripted control](stage-11-4-2-preflight.md#playwright-installation-is-not-verification): browser-only download succeeded; launches needed both system libraries and PID headroom. Keep operator and team verification separate. |
+| 8. Browser verification | [Scripted control](stage-11-4-2-preflight.md#playwright-installation-is-not-verification): browser-only download succeeded; launches needed both system libraries and PID headroom. All three live npm trials also ran Chromium independently of the evaluator. |
 
 Only the first three scripted controls gate a decision on a broker prototype.
 Treat later rows as independent follow-ups, not prerequisites to packaging.
@@ -241,12 +283,3 @@ job type, including failed jobs. Separate initial image/proxy setup from
 recurring effort. Count a package command as a job,
 not each request as a model turn. Mark external bytes, per-object provenance
 or costs unknown when not observable. Never infer savings from job counts.
-
-**Decision:** B measures what the team can do with ordinary external access,
-not whether that access is acceptable for arbitrary projects. Report whether
-it removes the blockers, the trade-off in visibility and which work actually
-needed connectivity. Recommend an opt-in profile only if all three workflows
-reproduce, cancellation and cleanup work and operational burden improves.
-Keep offline as the default. Stop on unexpected access, sensitive inputs,
-policy loss or cleanup failure. Report incompatible projects rather than
-building an egress platform into SMAT.

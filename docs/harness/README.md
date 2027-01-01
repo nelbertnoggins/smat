@@ -48,11 +48,13 @@ Its independent browser checks passed, but one team probe did not reproduce.
 [Why Python kept appearing](stage-11-4-technology-selection.md) separates
 observed tooling advantages from untested model and harness preferences.
 [Follow-up Sitekeep trials](stage-11-4-selection-results.md) compare acquisition,
-neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
+neutral descriptions and a disposable Node runner. Mediated retrieval remains
+opt-in and command jobs stay offline by default.
 [Stage 11.4.1](stage-11-4-1-javascript.md) separates a successful React fix
 from a job-limited offline npm install and independent browser verification.
-[Stage 11.4.2](stage-11-4-2-native-dependencies.md) compares native package
-management on an outbound Docker bridge with mediated acquisition disabled.
+[Stage 11.4.2](stage-11-4-2-native-dependencies.md#exit-decision) completed four
+live trials of native package management on an outbound Docker bridge with
+mediated acquisition disabled.
 [Three scripted npm workflows](stage-11-4-2-preflight.md) passed outside SMAT
 and replayed offline. In the [live Dispatch desk comparison](stage-11-4-2-dispatch-results.md),
 one peer ran the native tests, build and Chromium checks in six jobs.

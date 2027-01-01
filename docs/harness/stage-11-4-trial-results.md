@@ -389,7 +389,7 @@ system libraries, elevated OS installation or private registry was tested.
 
 These recommendations describe the original four trials. The subsequent
 [locked project and lockfile controls](stage-11-4-1-javascript.md#development-without-a-complete-lock)
-met the condition in item 4. See the [proposed comparison](stage-11-4-2-native-dependencies.md).
+met the condition in item 4. See the [completed comparison](stage-11-4-2-dispatch-results.md#comparison).
 
 1. **Source selection before wider networking.** A request for a specific
    version does not pin a publisher. For projects requiring an official SDK,

@@ -2,7 +2,8 @@
 
 **Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
 [Stage 11.4.1 locked JavaScript trial](stage-11-4-1-javascript.md) complete; autonomous verification partial.
-In progress: [Stage 11.4.2 native dependency management](stage-11-4-2-native-dependencies.md).**
+[Stage 11.4.2 native dependency management](stage-11-4-2-native-dependencies.md#exit-decision) complete.
+Next: [Stage 11.5 public resources and research](stage-11-5-public-resources-and-research.md).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -436,7 +437,7 @@ pinned acquisition manifest; batching known URLs doesn't resolve dependencies.
 
 ## Stage 11.4.2 — Native dependency management and controlled egress
 
-[Proposal and trial matrix](stage-11-4-2-native-dependencies.md) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**Complete.** [Exit decision](stage-11-4-2-native-dependencies.md#exit-decision) · [Trial matrix](stage-11-4-2-native-dependencies.md#trials-and-scoring) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 The [approved experimental baseline](stage-11-4-2-native-dependencies.md#approved-baseline-external-docker-bridge)
 uses disposable non-root jobs on an outbound Docker bridge with the operator's
@@ -456,9 +457,9 @@ verified a React app from an empty repository. Two offline replays matched
 the build. Six Node downloads illustrate the cost of disposable jobs. The
 [Go maintenance trial](stage-11-4-2-go-results.md) updated two modules,
 verified their checksums and reproduced the library build offline without
-changes to SMAT. A proxy-restricted installer remains a separate option.
-Keep offline defaults and optional mediated retrieval;
-the trial requires explicit grants on both broker and run.
+changes to SMAT. Keep offline defaults and optional mediated retrieval.
+The experimental bridge requires explicit grants on both broker and run.
+Defer the Node 26 migration and restricted installer comparison.
 
 ## Stage 11.5 — Public resources and research
 
