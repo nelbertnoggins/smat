@@ -48,7 +48,7 @@ def summary(snapshots):
 def destination(url, origins, recommended):
     """Check exact destination before DNS, including on object cache hits."""
     if (
-        not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9._~%/+,-]*)?", url)
+        not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9._~%/+,@-]*)?", url)
         or len(url) > 512
     ):
         raise ValueError(
@@ -114,7 +114,7 @@ def _chunks(url, host, limit, types, *, active=None, origins=None, redirects=Non
             raise TransferError(reason + "hop or byte limit exceeded")
         try:
             location = fields.get(b"location", b"").decode("ascii")
-            if not re.fullmatch(r"[a-zA-Z0-9._~%/+,\-:]+", location):
+            if not re.fullmatch(r"[a-zA-Z0-9._~%/+,@\-:]+", location):
                 raise ValueError
             target = urljoin(url, location)
             host = destination(target, origins, TOOLING)

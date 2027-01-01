@@ -230,6 +230,28 @@ class Transfers(unittest.TestCase):
         self.assertTrue(sources.acquire(self.store, self.filters, "tooling", WHEEL, sha))
         self.assertEqual(self.store.read(sha), data)
 
+    def test_scoped_registry_paths_are_literal_but_authority_cannot_have_userinfo(self):
+        host = "registry.npmjs.org"
+        url = f"https://{host}/@scope/pkg/-/pkg-1.tgz"
+        self.curl.side_effect = [
+            [b"HTTP/2 302 \r\nLocation: /@other/pkg/-/pkg-1.tgz\r\n\r\n"],
+            [b"HTTP/2 200 \r\nContent-Type: application/octet-stream\r\n\r\nabc"],
+        ]
+        sha = hashlib.sha256(b"abc").hexdigest()
+        self.assertEqual(sources.destination(url, self.filters.tooling, sources.TOOLING), host)
+        self.store.put(sha, sources._chunks(
+            url, host, 3, sources.DISTRIBUTIONS, origins=self.filters.tooling,
+        ))
+        self.assertEqual(
+            [call.args[0][-1] for call in self.curl.call_args_list],
+            [url, url.replace("@scope", "@other")],
+        )
+        self.dns.reset_mock()
+        for user in ("user@", "user:pass@", "user%40", "@"):
+            with self.subTest(user=user), self.assertRaises(ValueError):
+                sources.acquire(self.store, self.filters, "tooling", url.replace(host, user + host), sha)
+        self.dns.assert_not_called()
+
     def test_redirects_recheck_each_origin_and_budget_without_forwarding_headers(self):
         history = []
         self.curl.side_effect = [

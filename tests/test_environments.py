@@ -11,12 +11,41 @@ from pathlib import Path
 from unittest.mock import patch
 
 from probes.harness.environment_test import fixture
-from smat.runner import prefix
+from smat import tooling
+from smat.runner import host, prefix
 from smat.runner.objects import Installation, Store
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+class InputCounts(unittest.TestCase):
+    def test_schema_and_broker_enforce_independent_limits(self):
+        for operation, model, limit in (
+            ("install", tooling.Install, 128),
+            ("inspect_metadata", tooling.InspectMetadata, 32),
+        ):
+            schema = model.model_json_schema()["properties"]["files"]
+            self.assertEqual(schema["maxProperties"], limit)
+            for count in (0, limit, limit + 1):
+                files = {f"input-{i}": f"{i:032x}" for i in range(count)}
+                job = dict(command="true", seconds=1, cwd="", capture=[])
+                job[operation] = [[name, 1] for name in files]
+                with self.subTest(operation=operation, count=count), patch.object(
+                    host, "disposable", side_effect=AssertionError("start runner")
+                ) as start:
+                    if count == limit:
+                        model(files=files, command="true")
+                        with self.assertRaisesRegex(AssertionError, "start runner"):
+                            host.execute(None, "image", job, size=count, sink=io.BytesIO())
+                        start.assert_called_once()
+                    else:
+                        with self.assertRaises(ValueError):
+                            model(files=files, command="true")
+                        with self.assertRaises(ValueError):
+                            host.execute(None, "image", job, size=count, sink=io.BytesIO())
+                        start.assert_not_called()
 
 
 class Objects(unittest.TestCase):
