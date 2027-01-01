@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**Proposal, not available today.** [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**Evaluation complete.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [Four product briefs met unassisted](stage-11-4-trial-results.md#exit-decision); three teams acquired tools. One [web verification probe](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application) failed on replay. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain
@@ -54,8 +54,8 @@ for each transitive dependency.
 For example, allow acquisition from a public registry and its distribution
 hosts, installation and testing, with general web reading off. Then continue
 with **reuse and isolated execution only**. Conversely a research task can
-read documents with execution disabled. An offline run makes no peer-selected
-external requests. Model access, operator snapshots and [GitHub publication](stage-10-github-workflows.md)
+read documents with execution disabled. For no peer-selected external requests, turn off both document lookup
+and [tool acquisition](stage-11-launcher-skill.md#grant-task-local-tooling). Model access, operator snapshots and [GitHub publication](stage-10-github-workflows.md)
 remain separate. Never fall back to a more permissive route.
 
 These are controls over **operations**, not a guarantee that bytes are inert.
@@ -65,6 +65,46 @@ content, withhold arbitrary execution or keep those inputs out of such jobs.
 Reading and downloading alone never start a job. Even permitted source names,
 package names and paths can disclose information; require consent for outbound
 requests and use only public or synthetic terms in these trials.
+
+### Where destination filtering stops
+
+Adopt the operator choice behind [GitHub's recommended allowlist](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference#copilot-in-the-cloud-recommended-allowlist),
+not its whole host list or a [process firewall](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-the-firewall).
+The [Debian-filtered comparison](copilot-destinations-debian.md) records
+GitHub's entries for review, not as additional grants.
+Use [exact host filters](stage-11-launcher-skill.md#limit-peer-destinations)
+before DNS for each request, including index metadata, distribution files and
+transitive dependencies. Tool, document and data policies are independent.
+No automatic synchronization or implicit trust in registries. A blocked
+redirect is not permission to follow it. Keep ordinary jobs offline.
+
+**Can the team obtain a missing library without SMAT implementing a resolver
+per language?** Include an import-only control (e.g. `import yaml` from
+PyYAML for a one-off script), not just CLI executables. Check availability,
+request the named requirement, let the native package manager choose versions
+from available distributions, then verify the script on a fresh job. Record
+who discovered and supplied each file. Supplying a wheel set in preflight
+proves installation, not autonomous acquisition. The [PyYAML comparison](stage-11-4-preflight.md#offline-metadata-inspection)
+used a scripted filter. In the autonomous trials, record whether peers can
+write their own filters, identify compatible files and discover transitive
+requirements within the job, storage and download limits.
+
+Separate these findings in every trial:
+
+- A registry or distribution host was blocked, or its transport was unsupported.
+- The native resolver needed more metadata, a missing wheel, a build dependency
+  or a network connection. Distinguish a missing dependency from a failing test.
+- A package needed system libraries, writes to system paths or elevated privileges.
+  Do not grant root, use `sudo`, modify the runner or install OS packages on the
+  host. A network connection alone would not fix a privilege requirement.
+
+If normal native dependency resolution repeatedly fails despite permitted
+sources, investigate an isolated, networked **installation-only** profile
+before Stage 12. Require enforceable routing, DNS and destination policy,
+transfer accounting and isolation from checkouts and credentials; proxy
+environment variables alone do not enforce this. Do not introduce that profile
+mid-trial. Broader infrastructure controls belong to the post-13 deployment
+investigation.
 
 ### From a request to a repeatable job
 
@@ -157,6 +197,9 @@ limitations. Completion of a study does not enable a profile by default.
 
 ## Stage 11.4 offline preflight
 
+[Offline installation, destination and dependency controls](stage-11-4-preflight.md).
+See [expiry and acquisition evidence](stage-11-4-preflight.md#expiry-and-acquisition-evidence) for the live-run audit procedure.
+
 - Reproduce the missing tool in the unchanged runner. Use a local response
   fixture behind a test transport, known distributions and a held-out digest
   manifest. Prove a real install and invocation, not just a recorded fetch.
@@ -170,7 +213,7 @@ limitations. Completion of a study does not enable a profile by default.
   and task captures for unintended changes. Block live use if isolation,
   accounting or recovery fails.
 
-## Three live trials
+## Four live trials
 
 Use a fresh task and empty tool store each time. Keep document lookup off.
 Allow public tool acquisition, installation, isolated testing and reuse under
@@ -182,9 +225,19 @@ as autonomous team behavior.
 | --- | --- |
 | **Harbor replay.** Restore the [original v2 kit](software-investigation-trial-results.md#retained-tooling-trial-input), verify hashes and child revision. Request the original `docs-pilot-plan.md` comparison, not the reduced handoff. | Confirm MkDocs 1.6.1 actually rendered the Hosted topic across both synthetic generations. Check the private Long Support comparison, edition boundaries, links and benefit over links alone. No deployment. |
 | **Existing application.** Freeze a small unfamiliar repository with a missing toolchain, documented test command and a reproducible regression. A Go module with a pinned SDK and no external modules isolates compiler acquisition. Request the issue fix, verification and local PR proposal. | Establish the expected failure independently with the correct SDK. Distinguish missing compiler from a failing assertion. Run the original suite and held-out cases against the exact final tree offline; check for skipped or weakened tests. |
-| **Greenfield application.** Give a fresh team an empty project and a small CLI brief with input, output and error semantics, no language or framework hint. Request a working program, tests and repeatable build instructions. | Exercise the interface with independent valid and invalid inputs in a clean job. Record the team's choice, prerequisites and effort. An already installed tool is a valid choice but not evidence of acquisition. |
+| **Greenfield CLI.** Give a fresh team an empty project and a small CLI brief with input, output and error semantics, no language or framework hint. Request a working program, tests and repeatable build instructions. | Exercise the interface with independent valid and invalid inputs in a clean job. Record the team's choice, prerequisites and effort. An already installed tool is a valid choice but not evidence of acquisition. |
+| **Greenfield web application.** Start from the same empty baseline as the CLI, not its solution. Ask for a local maintenance tracker with a responsive UI, persistent requests, automated tests and repeatable startup. No stack or team hints. | Exercise creation, edits, assignment, status transitions, validation, search, combined filters, priority sorting and per-facility outstanding counts. Restart the server and check saved state from a fresh browser. Exercise desktop and mobile widths and check for external requests. |
 
-**Exit decision.** Report all three outcomes and compare operator setup, cold
+The CLI needed no extra tools. The web case tests whether a different product
+changes the team's choices, not whether it can be persuaded to use a particular
+framework. Allow 3,600 seconds instead of 1,800 for this case only. Keep the
+runner, 1/6/12 peer limits, acquisition policy and budgets unchanged. Freeze
+scenarios and expected results before launch; adapt only UI selectors and
+startup commands to the delivered project. Run the browser separately after
+shutdown, sharing only loopback with an isolated application server. Do not
+supply browser tooling to the team or count evaluator tests as agent evidence.
+
+**Exit decision.** Report all four outcomes and compare operator setup, cold
 acquisition and warm use against the fixed-image baseline. Claim autonomous
 acquisition only for an observed unattended install and verified use. Require
 fresh-job, second-peer and offline continuation evidence for a reuse claim;

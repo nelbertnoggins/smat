@@ -21,6 +21,7 @@ from . import (
     tasks,
     waits,
 )
+from .acquisition import OriginDenied
 from .db import event, transaction
 from .evaluation import workspace
 from .gateway import MODEL, OUTPUT_LIMIT, PROMPT_LIMIT
@@ -428,13 +429,13 @@ class Controller:
                     if config and name == "integrate"
                     else None
                 )
+                expected = task.config
                 permitted = (
                     name in tasks.allowed(task.kind, mode, snapshots, config)
                     and mode == task.access
                     and (
-                        not config
-                        or task.config
-                        == {k: config[k] for k in ("layout", "network", "runner")}
+                        (config is None and expected is None)
+                        or (config and expected and expected == {k: config[k] for k in expected})
                     )
                 )
             prepared = None
@@ -451,7 +452,7 @@ class Controller:
                     if name in ("artifacts", "source", "report"):
                         reply = {}
                     elif name == "lookup":
-                        doc = sources.web(req.url)
+                        doc = sources.web(req.url, documents=task.acquisition.documents)
                         text = doc.pop("content")
                         reply = {
                             "result": {
@@ -479,6 +480,10 @@ class Controller:
                                     git(task.repo, "merge-base", shared["head"], head)
                                     == shared["head"]
                                 )
+                except OriginDenied as exc:
+                    reply = board.error("ORIGIN_DENIED", str(exc))
+                    if name == "acquire":
+                        reply["_denied_host"] = exc.host
                 except (OSError, ValueError, subprocess.SubprocessError):
                     reply = board.error(
                         "INVALID_REQUEST",
@@ -486,7 +491,7 @@ class Controller:
                     )
                 prepared = req, reply, before
             result = self._tool(run, token, name, request_id, args, busy, prepared)
-            if name == "execute" and not replay and "result" in result:
+            if name in bench.JOB_TOOLS and not replay and "result" in result:
                 jobs.start(task, run, result["result"]["job"])
             if (
                 name in ("publish", "commit", "integrate", "base_on", "save")
@@ -580,12 +585,20 @@ class Controller:
                         waits.due(cur, run, now)
                     reply = peers.tool(cur, row, member, name, args)
                 if name in MUTATIONS:
+                    # Private acquisition audit, not part of the peer receipt,
+                    # replay, shared workbench or export. Never record a path.
+                    denied = reply.pop("_denied_host", None)
                     reply["request_id"] = request_id
                     cur.execute(
                         """INSERT INTO receipts(run_id,member_id,request_id,operation,args_hash,response)
                                    VALUES (%s,%s,%s,%s,%s,%s)""",
                         (*key, name, signature, json.dumps(reply)),
                     )
+                    if denied:
+                        cur.execute(
+                            "INSERT INTO denied_origins(run_id,member_id,request_id,hostname) VALUES (%s,%s,%s,%s)",
+                            (*key, denied),
+                        )
                 if name in ("post", "edit", "search") and "result" in reply:
                     peers.approve_board(cur, run, member, name, args, reply["result"])
                 if direct.is_process(row["runtime"]) and "result" in reply:

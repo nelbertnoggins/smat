@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import bench, sources, tasks
+from .acquisition import Acquisition, Tooling
 from .board import error
 from .db import transaction
 from .git import components, git
@@ -110,6 +111,8 @@ class Task:
     runner: str | None = None
     network: str = "offline"
     initial_tree: str | None = None
+    acquisition: Acquisition = Acquisition()
+    tooling: Tooling = Tooling()
 
     @property
     def config(self):
@@ -118,6 +121,8 @@ class Task:
                 "layout": self.layout,
                 "runner": self.runner,
                 "network": self.network,
+                "acquisition": self.acquisition.model_dump(mode="json"),
+                "tooling": self.tooling.model_dump(),
             }
 
     @property
@@ -149,6 +154,8 @@ class Task:
         layout="shared",
         runner=None,
         network="offline",
+        acquisition=Acquisition(),
+        tooling=Tooling(),
     ):
         if kind == "auto":
             kind = "git" if os.path.lexists(work / ".git") else "directory"
@@ -178,6 +185,8 @@ class Task:
             layout=layout,
             runner=runner,
             network=network,
+            acquisition=acquisition,
+            tooling=tooling,
         )
         task.validate()
         task.root.mkdir(mode=0o700, parents=True)
@@ -230,6 +239,8 @@ class Task:
         layout="shared",
         runner=None,
         network="offline",
+        acquisition=Acquisition(),
+        tooling=Tooling(),
     ):
         data = record.get("task")
         if not data:
@@ -238,6 +249,8 @@ class Task:
             mode, snapshots = tasks.inputs(cur, record["run_id"])
             config = bench.policy(cur, record["run_id"])
         if config and not continuing:
+            tooling = Tooling.model_validate(config["tooling"])
+            acquisition = Acquisition.model_validate(config["acquisition"])
             layout, runner, network = (
                 config["layout"],
                 config["runner"],
@@ -267,6 +280,8 @@ class Task:
             runner,
             network,
             config["integrated_tree"] if config else None,
+            acquisition,
+            tooling,
         )
         task.validate()
         if (
@@ -284,6 +299,7 @@ class Task:
         return task
 
     def validate(self):
+        self.tooling.check(bool(self.runner), self.acquisition)
         if self.layout not in ("shared", "mine") or self.network not in (
             "offline",
             "public",

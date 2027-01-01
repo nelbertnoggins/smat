@@ -49,10 +49,12 @@ password securely. Docker administrators can inspect the app and database
 environments. Never publish database ports. Optional overrides: `SMAT_DB_USER`,
 `SMAT_DB_NAME`, `SMAT_DB_PORT`, `SMAT_IMAGE` (default `smat-harness-probe:1.0.129`,
 resolved to an immutable local ID), `SMAT_APP` (default `smat-app`). `up` runs
-migrations through 011. Finish existing runs using their original image and
+migrations through 014. Finish existing runs using their original image and
 back up the database before upgrading. Migration 011 removes the old separate
 scope and constraints columns, retaining each goal and publication policy.
-Older process runs aren't resumable on a different image.
+Migration 013 records destination filters for each workbench; existing runs
+keep their original lookup permission. Migration 014 adds tooling receipts
+and starts existing workbenches with no tooling grants. Older process runs aren't resumable on a different image.
 
 `up` mounts only the selected directories and a temporary filesystem. `/work`
 is read-only unless `SMAT_WORK_RW=1` at startup. [Report output](stage-9-task-workspaces.md)
@@ -125,6 +127,187 @@ The low-level foreground `run` command does not use launcher defaults.
   [the separate review and approval procedure](stage-10-github-workflows.md).
   Neither authorizes an automatic push or PR. Task text cannot override access,
   limits or publication policy.
+
+### Limit peer destinations
+
+Destination filters **restrict permissions; they never grant them**. The
+launcher still defaults to `network = "offline"`. `network = "public"` grants
+only small document lookups. Without a document filter that existing opt-in
+continues to allow any screened public HTTPS host. Tooling and resource
+filters default to `recommended`. Tooling needs a [separate grant](#grant-task-local-tooling);
+resource downloads are not enabled.
+
+For example, add these tables **after** top-level settings in the trusted
+`config.toml`. Set top-level `network = "public"` separately if desired.
+
+```toml
+[acquisition.documents]
+policy = "custom"
+allow = ["docs.python.org", "docs.github.com"]
+
+[acquisition.tooling]
+policy = "extended"
+allow = ["packages.example.org"]
+deny = ["registry.npmjs.org"]
+
+[acquisition.resources]
+policy = "recommended"
+```
+
+| `policy` | Permitted host names before `deny` |
+| --- | --- |
+| `offline` | None. Takes no lists. Suppresses `lookup` for documents. |
+| `recommended` | [SMAT's versioned set](../../smat/acquisition.py) for this operation. |
+| `extended` | Recommended set plus a required, nonempty `allow` list. |
+| `custom` | Only a required, nonempty `allow` list. |
+| `public` | Any screened public HTTPS host. Not an unrestricted network. |
+
+Use exact ASCII DNS names without wildcards, ports, paths or trailing dots.
+Case does not matter. Subdomains need their own entries. Each list accepts up to
+64 names. `deny` always wins. A denied lookup returns `ORIGIN_DENIED` before DNS
+and records that outcome in run events. The filter never relaxes address checks,
+TLS verification, the lookup redirect ban or the 65,536-byte lookup limit. Allowed hosts
+can still serve untrusted content or receive sensitive paths; do not put private
+information in requests. Jobs have no outbound route, including during installs.
+
+`--acquisition '{"documents":{"policy":"recommended"}}'` on `start`, `continue`,
+`chat` or process `run` **replaces the entire filter configuration** for that
+launch. Omitted sections return to their defaults. Chats pin the settings at
+startup; recovery uses the stored run settings. Continuations are new launches.
+Inspect `workbench.acquisition` and `workbench.destinations` in `smat summary`;
+`null` destinations means public subject to `deny`, not an active grant. Check
+`network` and `tooling` too. Operator `--web` snapshots, GitHub and provider access are separate
+from peer requests; these filters are **not** a host or container firewall.
+
+### Grant task-local tooling
+
+**All three grants default to false.** `--network` controls document lookup,
+not tooling. **`acquire = true` permits outbound HTTPS even with `--network
+offline`.** To prohibit all peer-selected external requests, disable both
+lookup and acquisition. Never put credentials, private package names or task
+content in public URLs. A permitted host and a matching digest do not establish
+that the publisher or code is trustworthy.
+
+| `[tooling]` key | Additional authority |
+| --- | --- |
+| `acquire` | Queue a screened HTTPS request for registry JSON or a SHA-256- or SHA-512-pinned distribution. Requires a non-offline tooling filter. No runner needed. |
+| `install` | Run an installer against selected distribution receipts in a clean offline job without a checkout. Requires `execution = "isolated"`. |
+| `reuse` | Select an installed environment for an offline `execute` job, including in the same run. With `install`, may also select retained distributions from earlier runs of this task. Requires `execution = "isolated"`. |
+
+For a distribution supply **one** pin: `sha256` (64 lowercase hex digits) or
+`integrity` (one canonical `sha512-` plus padded standard Base64, as in npm
+`dist.integrity`). Objects still use SHA-256 IDs. Only distributions may
+follow redirects: at most three, with the same deadline and body-byte budget
+(including intermediate bodies). Every target must independently pass the
+same tooling policy, public address and HTTPS checks. No query strings,
+credentials or signed links. Successful receipts record redirect status and
+host, not the Location path. JSON and document reads never follow redirects.
+
+The recommended set now includes `nodejs.org`, `cdn.playwright.dev` and
+`playwright.download.prss.microsoft.com`. Review `deny` or select `custom`
+before enabling acquisition if these destinations are inappropriate. A
+[successful npm control](stage-11-4-preflight.md#node-and-npm-control) does
+not imply that a browser binary fits the budget or can run in the image.
+
+For example, to permit only PyPI tooling and no document lookup, use these
+settings in the trusted launcher configuration (not a project file). These
+are standing grants for **all** launches using those defaults, including
+review tasks. Prefer the per-launch override for an experiment.
+
+```toml
+execution = "isolated"
+network = "offline"
+
+[tooling]
+acquire = true
+install = true
+reuse = true
+
+[acquisition.tooling]
+policy = "custom"
+allow = ["pypi.org", "files.pythonhosted.org"]
+```
+
+`--tooling` replaces **all three** grants on `start`, `continue`, `chat` or
+process `run`. Pin the same operator settings for a chat; recovery uses the
+saved run grants. A continuation gets fresh settings, not the previous grants.
+For example, with the runner started separately and a provider configured:
+
+```sh
+smat continue --continue-from RUN_ID --network offline --execution isolated \
+  --tooling '{"reuse":true}' 'Repeat the tests using the installed environment.'
+```
+
+Use `--tooling '{}'` to clear all tooling grants. Inspect `workbench.tooling`,
+`workbench.destinations` and `workbench.jobs` in `smat summary`. Acquisition,
+metadata inspection and installation are asynchronous jobs, not evidence
+of a tested tree. Use the execution receipt to check the selected environment,
+tree and exit status.
+
+With **both** `acquire` and isolated execution, `inspect_metadata` can filter
+one or more current-run registry JSON receipts in an offline shell job. It
+does not require `install` or `reuse`. The command sees only the selected
+inputs and base runner, with no checkout, capture or retained environment.
+Treat inputs and output as untrusted. This is arbitrary command execution,
+not a restricted query language. Withhold isolated execution to keep
+metadata access to [inventory pages](stage-11-4-preflight.md#peer-tools-and-broker).
+
+[Wheels and SDKs](stage-11-4-preflight.md#buffered-or-streaming) use the same
+streaming path. These [post-Sitekeep ceilings](stage-11-4-preflight.md#large-tooling-control) are fixed, not new settings:
+
+- **Acquisition:** 512 MiB per binary and per combined install input set.
+  Set `max_bytes` to cover the distribution and any redirect bodies; the
+  default is 16 MiB. This is not an automatic 512 MiB reservation.
+  Registry JSON is capped at 4 MiB per request and 32 MiB per inspection. Each accepted
+  request reserves its maximum against 2 GiB/run, even on failure or cache hit.
+  For acquisitions, `seconds` records the transfer deadline (300 s for
+  binaries, 15 s for JSON), not elapsed time. The connection limit is 10 s;
+  sustained speed below 1 KiB/s for 15 s aborts a transfer. Two acquisitions
+  can occupy both slots, but only one downloads at a time per task. Waiting
+  for the task storage lock counts against the run, not the transfer deadline.
+  A policy refusal records the normalized hostname in the operator database
+  (`denied_origins`), not the path, peer reply or export. Treat it as private.
+- **Storage:** 4 GiB of task objects including partial writes. Each installed
+  environment may contain 1 GiB in 65,536 ordinary files. The serialized
+  environment counts against storage, not a second download reservation.
+- **Execution:** installation and jobs selecting an environment each allow
+  2 GiB of scratch within 3 GiB RAM, with up to 90 s each for environment
+  setup and sealing, separate from the command (up to 300 s). Other jobs
+  retain 192/512 MiB. Two full installations can use 6 GiB RAM in total and
+  just over 3 GiB of additional private temporary storage on the
+  **broker host**. Allow space for filesystem overhead. These are caps, not reserved
+  capacity. Budget separately for peers, app, database and Docker; on a
+  12 GiB engine avoid planning for six busy peers and two maximum-size
+  jobs at once. Use a disk-backed task home and broker temporary directory.
+  Jobs share the two active slots and 128 total jobs per run with
+  ordinary commands. `BUSY` means wait for a slot
+  and make a new request; `LIMIT` is not a transient slot refusal.
+
+A completion notification can summarize up to 16 consecutive results for
+one peer, including nonzero exits. Read `job` by ID for full details. A
+confirmed terminal read removes only that peer’s pending, unclaimed notice.
+Listing jobs, polling active jobs and losing a tool response do not consume it.
+Claimed batches remain stable on recovery. Receipts remain available.
+
+No root installs, general networked `pip`,
+private registry credentials or automatic package discovery. Rebuild the
+application and restart the matching host broker together when upgrading; the
+binary transfer protocol changed, not the runner image.
+
+### Expire retained tools
+
+Objects persist in the private task home until explicitly removed. Save the
+receipts and finish any offline replay first. With the same workspace mounted,
+use `smat purge-tools LATEST_STOPPED_RUN_ID` to expire **all** acquisitions
+and installed environments in the task, including earlier runs. This cannot
+be undone. It returns counts of removed objects and bytes; a second call
+should report zero. It does not erase job receipts, command output, repository
+content or copies made by the team. A later continuation must acquire or
+install again under its own grants. There is no automatic age-based expiry.
+
+The command rejects active and superseded runs. It marks receipts `released`
+before deleting files. If interrupted, repeat after checking the latest run;
+the supervisor also removes unreferenced objects when it binds to the task.
 
 ## Give a team a decision, then continue
 

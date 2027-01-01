@@ -9,7 +9,7 @@ list. Test retrieval, discovery and the resulting decision separately.
 
 ## Why not just raise the limit?
 
-The current [fetcher](../../smat/sources.py) accepts a small UTF-8 text, HTML,
+The current [peer lookup](../../smat/sources.py) accepts a small UTF-8 text, HTML,
 Markdown or JSON response up to 65,536 bytes. The [controller](../../smat/controller.py)
 fetches the URL for each new `lookup` request, then returns at most 8,192
 **characters** from the requested offset. Paging cannot recover an oversized
@@ -56,8 +56,12 @@ inputs by default: even a URL path can disclose task information.
 ## Public transport and limits
 
 Use one controlled fetch path, with distinct media and origin policies for
-reading, data and package distributions. This is the common transport needed
-by Stage 11.4; discovery and document views are Stage 11.5 additions.
+reading, data and package distributions. Reuse the [Stage 11.4 destination
+filters](stage-11-launcher-skill.md#limit-peer-destinations) and check each
+reference independently. Discovery and document views are Stage 11.5 additions.
+Use the [Node, browser and GitHub storage cases](stage-11-4-technology-selection.md#destination-and-redirect-review)
+to distinguish an unsupported redirect, a signed URL and a destination denial.
+The comparison does not authorize following redirects or contacting storage hosts.
 
 1. **Validate before contact.** Start with the current credential-free HTTPS
    GET rules: public DNS names, standard port, screened public addresses,

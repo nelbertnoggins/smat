@@ -1,7 +1,7 @@
 # Implementation plan: one SMAT application container
 
-**Status: [Stage 11.3 general-purpose trials complete](general-task-trial-results.md).
-Next: [Stage 11.4 task environments](#stage-114--autonomous-task-environments).**
+**Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
+Next: [Stage 11.5 public resources and research](#stage-115--public-resources-and-research).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -341,7 +341,9 @@ for any paid inference.
 **Complete:** [offline preflight](stage-11-2-preflight.md) and
 [five live experiments](stage-11-2-software-investigation.md#five-experiments).
 A fresh team [implemented and verified the accepted links baseline](software-investigation-trial-results.md#5-implementation-handoff).
-The MkDocs comparison remains blocked by tooling.
+The original MkDocs comparison was blocked by tooling; a [scripted render](stage-11-4-preflight.md#buffered-or-streaming)
+and the [full autonomous replay](stage-11-4-trial-results.md) both worked.
+The pilot did not establish an advantage over approved links.
 Tested trial limits: one starter, six concurrent, twelve cumulative and
 1,800 seconds. Preserve defaults and peer-led recruitment; never fill spare slots
 automatically or treat team size as a success criterion.
@@ -384,26 +386,42 @@ These are planned evaluations, not new permissions or claims of support.
 
 ## Stage 11.4 — Autonomous task environments
 
-[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
+[Proposal and trials](stage-11-4-autonomous-task-environments.md) · [Scripted controls](stage-11-4-preflight.md) · [Shared acquisition contract](stage-11-4-autonomous-task-environments.md#shared-acquisition-contract)
 
 Let peers choose a toolchain under a standing operator policy without installing
 it on the host or in the signed-in application. Separate acquisition, installation,
 execution and reuse. Keep the offline profile. Bound task storage and lifetime;
 record source, version, integrity checks and any intervention. A public document
-lookup grant is not permission to install or run code.
+lookup grant is not permission to install or run code. Use [operator destination
+filters](stage-11-launcher-skill.md#limit-peer-destinations), not connected shells.
+Test whether native resolvers can obtain non-core libraries without maintaining
+one resolver per ecosystem. Record root-only OS dependencies separately.
 
-- Replay the [original Harbor v2 comparison](software-investigation-trial-results.md#retained-tooling-trial-input)
-  with MkDocs, not the reduced links-only implementation.
-- Give the team an unfamiliar repository missing its build or test toolchain.
-  Compare a failing baseline with the result on the proposed change.
-- Give a fresh team a small application brief without specifying the language.
-  If it chooses an installed tool, record that as a choice, not an acquisition.
+**Evaluation complete.** [Four unassisted product outcomes](stage-11-4-trial-results.md#exit-decision):
 
-**Exit:** show what a peer acquired, what another peer and a continuation can
-reuse in a fresh offline job, and which tests actually ran on which tree. Check
-cleanup and isolation from unrelated tasks. Record denied or missing dependencies
-as limitations, not passing tests. Do not change recruitment guidance to force
-reuse; exercise it in a separate scripted control if needed.
+- Harbor rendered with MkDocs and shared an installation between peers.
+  Completion batching and confirmed reads now avoid redundant turns.
+- An unfamiliar Go project went from a reproduced failure to a verified fix.
+  The peer used a third-party wheel, not the upstream SDK archive. Destination
+  controls do not establish publisher identity.
+- The language-neutral CLI passed using the runner’s Python and Make. No
+  acquisition needed. Offline continuation is scripted evidence only.
+- The [web tracker](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application)
+  ran without dependencies beyond the runner. The team acquired verification
+  tools. Independent UI tests passed, but one embedded-browser probe failed
+  on replay. A locked JavaScript dependency graph remains untested.
+
+[Technology selection findings](stage-11-4-technology-selection.md) distinguish
+application language, distribution channel and verification tools. The [Sitekeep follow-ups](stage-11-4-selection-results.md)
+cover npm integrity, neutral descriptions and runtime availability. Browser
+prerequisites and a locked JavaScript project remain separate investigations.
+Defer model and harness comparisons to Stage 13.
+
+Keep the opt-in downloader and offline jobs. [Revisit externally enforced
+installer egress](stage-11-4-trial-results.md#what-to-investigate-next) only
+if native resolution blocks ordinary work. Compare the [proxy and sandbox
+options](usage-and-egress-references.md#comparing-egress-boundaries) separately
+from the controlled acquisition changes.
 
 ## Stage 11.5 — Public resources and research
 
@@ -473,6 +491,8 @@ compatibility, tool availability, storage, authentication and enabled capabiliti
 without printing secrets. Preserve existing skills and user configuration. Show
 active peers, claims, waits, deadlines, outstanding approvals, usage coverage
 and artifact locations. Provide explicit retention and cleanup controls.
+[Probe cumulative Copilot usage](usage-and-egress-references.md#measuring-direct-cli-usage)
+separately from hard budget enforcement.
 
 ### PostgreSQL as a replacement for MySQL
 

@@ -1,5 +1,6 @@
 """One contract for the host relay, provider gateway and worker MCP server."""
 
+from .bench import JOB_TOOLS
 from .board import Delete, Edit, Post, Search
 from .evaluation.workspace import CODING
 from .peers import SCHEMAS
@@ -18,7 +19,7 @@ CONTRACTS = {
 MUTATIONS = {
     "amend",
     "save",
-    "execute",
+    *JOB_TOOLS,
     "job",
     "report",
     "push",

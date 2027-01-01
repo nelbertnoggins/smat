@@ -31,9 +31,26 @@ A fresh peer revised three inherited drafts, but neither venue run published the
 See the [fixture and offline delivery checks](stage-11-3-preflight.md) and
 [live results](general-task-trial-results.md).
 
-Next proposals: [task-local tools and offline reuse](stage-11-4-autonomous-task-environments.md)
-and [public resources and research](stage-11-5-public-resources-and-research.md).
-Neither changes the permissions available today.
+[Stage 11.4](stage-11-4-autonomous-task-environments.md) adds opt-in task-local
+tooling. [Scripted peer checks](stage-11-4-preflight.md#peer-tools-and-broker)
+cover [offline metadata filtering](stage-11-4-preflight.md#offline-metadata-inspection),
+installation and offline reuse of a [real PyPI wheel](stage-11-4-preflight.md#public-pypi-control),
+not autonomous package discovery. After an initial retention failure,
+[streaming controls](stage-11-4-preflight.md#buffered-or-streaming) rendered a Harbor page
+with MkDocs and compiled and tested a small Go module offline.
+In the [live Harbor trial](stage-11-4-trial-results.md), two peers independently
+verified the same integration using one shared installation. The team found
+no reason to switch from approved links to the rendered candidate.
+The [remaining trials](stage-11-4-trial-results.md#exit-decision) fixed a Go
+regression using a third-party SDK wheel, built a Python CLI without
+acquisition and delivered a [web tracker](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application).
+Its independent browser checks passed, but one team probe did not reproduce.
+[Why Python kept appearing](stage-11-4-technology-selection.md) separates
+observed tooling advantages from untested model and harness preferences.
+[Follow-up Sitekeep trials](stage-11-4-selection-results.md) compare acquisition,
+neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
+[Public resources and research](stage-11-5-public-resources-and-research.md)
+remain proposed.
 
 ## Use the launcher
 

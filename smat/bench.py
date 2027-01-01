@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from . import tooling
+from .acquisition import Acquisition, Tooling
 from .board import Arguments, Identifier, error
 from .db import transaction
 from .git import GIT_ENV, components, git
@@ -72,7 +74,7 @@ class Save(Arguments):
 
 
 class Execute(Arguments):
-    """Start an offline shell job on a disposable copy, returning a job ID. Check with job. Optional capture saves resulting files for view/amend, never .git. Changes otherwise vanish. Use integration to verify final tree."""
+    """Start an offline shell job on a disposable copy, returning a job ID. Check with job. Optional capture saves resulting files for view/amend, never .git. Changes otherwise vanish. Use integration to verify final tree. If reuse granted, environment selects an installed job ID (/tmp/smat-tools/bin prepended to PATH; inspect the environment for other search paths)."""
 
     space: Space | None = None
     version: Identifier | None = None
@@ -80,6 +82,7 @@ class Execute(Arguments):
     cwd: str = Field(".", min_length=1, max_length=256)
     seconds: int = Field(60, ge=1, le=300)
     capture: bool = False
+    environment: Identifier | None = None
 
 
 class Job(Arguments):
@@ -89,12 +92,48 @@ class Job(Arguments):
     cancel: bool = False
 
 
-CONTRACTS = {"view": View, "amend": Amend, "save": Save, "execute": Execute, "job": Job}
+JOB_TOOLS = {
+    "execute": Execute,
+    "acquire": tooling.Acquire,
+    "inspect_metadata": tooling.InspectMetadata,
+    "install": tooling.Install,
+}
+CONTRACTS = {
+    "view": View,
+    "amend": Amend,
+    "save": Save,
+    **JOB_TOOLS,
+    "job": Job,
+    "inventory": tooling.Inventory,
+}
 
 
 def policy(cur, run):
-    cur.execute("SELECT * FROM workbenches WHERE run_id=%s", (run,))
-    return cur.fetchone()
+    cur.execute(
+        """SELECT w.*,a.filters,t.grants_json FROM workbenches w
+        LEFT JOIN run_acquisition a USING(run_id)
+        LEFT JOIN run_tooling t USING(run_id) WHERE w.run_id=%s""",
+        (run,),
+    )
+    row = cur.fetchone()
+    if row:
+        if not row.get("grants_json"):
+            raise ValueError("Missing tooling grants")
+        if not row.get("filters"):
+            raise ValueError("Missing acquisition policy")
+        grants = Tooling.model_validate_json(row.pop("grants_json"))
+        filters = Acquisition.model_validate_json(row.pop("filters"))
+        grants.check(bool(row["runner"]), filters)
+        row["tooling"] = grants.model_dump()
+        row["acquisition"] = filters.model_dump(mode="json")
+    return row
+
+
+def lookup_enabled(config):
+    return (
+        config["network"] == "public"
+        and config["acquisition"]["documents"]["policy"] != "offline"
+    )
 
 
 def tools(config, access, kind):
@@ -107,7 +146,16 @@ def tools(config, access, kind):
             names.add("save")
     if config["runner"]:
         names.update(("execute", "job"))
-    if config["network"] == "public":
+    grants = config["tooling"]
+    if grants["acquire"]:
+        names.update(("acquire", "job"))
+        if config["runner"]:
+            names.add("inspect_metadata")
+    if grants["install"]:
+        names.add("install")
+    if any(grants.values()):
+        names.add("inventory")
+    if lookup_enabled(config):
         names.add("lookup")
     return names
 
@@ -388,6 +436,13 @@ def prepare(task, run, member, req, tip, integrated):
 
     if isinstance(req, Job):
         return {}
+    if isinstance(req, tooling.Inventory):
+        return tooling.prepare(task, run, req)
+    if isinstance(req, (tooling.Acquire, tooling.InputCommand)):
+        return {
+            "result": {"job": os.urandom(16).hex()},
+            "_tool": tooling.prepare(task, run, req),
+        }
     space = req.space or task.layout
     if space == "mine":
         space = member
@@ -415,9 +470,10 @@ def prepare(task, run, member, req, tip, integrated):
             checked(req.cwd)
         if req.capture and task.access != "edit":
             return error("DENIED", "Review jobs are disposable only")
-        return {
-            "result": {"job": os.urandom(16).hex(), "space": space, **describe(row)}
-        }
+        reply = {"result": {"job": os.urandom(16).hex(), "space": space, **describe(row)}}
+        if req.environment:
+            reply["_tool"] = tooling.prepare(task, run, req)
+        return reply
     if isinstance(req, Save):
         if row["tree_id"] == row["base_tree"]:
             return error("NO_CHANGES", "Draft is clean")
@@ -455,6 +511,14 @@ def attach(cur, run, task):
         "INSERT INTO workbenches(run_id,layout,runner,network,integrated_tree) VALUES (%s,%s,%s,%s,%s)",
         (run, task.layout, task.runner, task.network, task.initial_tree),
     )
+    cur.execute(
+        "INSERT INTO run_acquisition(run_id,filters) VALUES (%s,%s)",
+        (run, task.acquisition.model_dump_json()),
+    )
+    cur.execute(
+        "INSERT INTO run_tooling(run_id,grants_json) VALUES (%s,%s)",
+        (run, task.tooling.model_dump_json()),
+    )
     prior = get(cur, task.previous, "shared") if task.previous else None
     put(cur, run, "shared", prior or state(task.revision, task.initial_tree))
 
@@ -471,13 +535,16 @@ def export(cur, run, config):
     for job in commands:
         job["matches_integration"] = job["tree_id"] == config["integrated_tree"]
         job["matches_shared"] = job["tree_id"] == spaces["shared"]["tree_id"]
-    return dict(config, spaces=spaces, jobs=commands)
+    filters = Acquisition.model_validate(config["acquisition"])
+    return dict(
+        config, destinations=filters.destinations(), spaces=spaces, jobs=commands
+    )
 
 
 def apply(cur, run, member, req, reply):
     from . import jobs
 
-    if isinstance(req, (Execute, Job)):
+    if isinstance(req, (Execute, Job, tooling.Acquire, tooling.InputCommand)):
         return jobs.apply(cur, run, member, req, reply)
     if isinstance(req, (Save, Amend)):
         row = reply["result"]

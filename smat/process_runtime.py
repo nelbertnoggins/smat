@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from . import checkpoint, recruit_checkpoint
+from . import checkpoint, recruit_checkpoint, tooling
 from .direct import LOGIN
 from .gateway import MAX_BODY, Completion
 from .supervisor import ACPRuntime, supervise
@@ -216,6 +216,7 @@ class ProcessRuntime(ACPRuntime):
 
     def bind(self, controller, record):
         self.task = Task.reopen(self.repo, HOME, record)
+        tooling.reconcile(self.task)
         self.task.repair(record["run_id"])
         controller.task, controller.task_run = self.task, record["run_id"]
 

@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from .acquisition import Acquisition, Tooling
 from .direct import LOGIN, Effort, ModelID
 
 CONFIG = Path("/smat-home/config.toml")
@@ -22,6 +23,8 @@ class Defaults(BaseModel):
     layout: Literal["shared", "mine"] = "shared"
     execution: Literal["none", "isolated"] = "none"
     network: Literal["offline", "public"] = "offline"
+    acquisition: Acquisition = Acquisition()
+    tooling: Tooling = Tooling()
     seconds: int = Field(120, ge=1, le=3600)
     initial: int = Field(1, ge=1)
     concurrent: int = Field(2, ge=1)
@@ -29,6 +32,7 @@ class Defaults(BaseModel):
 
     @model_validator(mode="after")
     def check(self):
+        self.tooling.check(self.execution == "isolated", self.acquisition)
         if not self.initial <= self.concurrent <= self.cumulative:
             raise ValueError("Require initial ≤ concurrent ≤ cumulative")
         if (self.model or self.effort) and self.provider not in (None, LOGIN):

@@ -25,7 +25,10 @@ def command(params, settings):
     # The model supplies no policy fields. Pin every launch setting to the
     # operator's chat, even if the defaults file changes before submission.
     args = ["start", "--goal=" + req.goal]
-    args.extend(f"--{k}={v}" for k, v in settings.model_dump(exclude_none=True).items())
+    options = settings.model_dump(exclude_none=True, exclude={"acquisition", "tooling"})
+    args.extend(f"--{k}={v}" for k, v in options.items())
+    args.append("--tooling=" + settings.tooling.model_dump_json())
+    args.append("--acquisition=" + settings.acquisition.model_dump_json())
     if req.previous_run:
         args.append("--continue-from=" + req.previous_run)
     return args
@@ -118,6 +121,8 @@ def chat(settings):
         "Copilot chat and tasks may incur charges. Selected:",
         profile.model,
         f"Task access: {settings.access}; publication: {settings.approval}; "
+        f"{settings.tooling.describe()}; "
+        f"Destination filters (not grants): {settings.acquisition.model_dump_json()}; "
         f"draft: {settings.layout}; execution: {settings.execution}; network: {settings.network}; {settings.seconds}s; up to {settings.cumulative} peers. Review each tool invocation.",
     )
     with tempfile.TemporaryDirectory() as temp, arguments(settings) as args:

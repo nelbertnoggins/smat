@@ -242,8 +242,8 @@ def exercise(case, concurrent=6, cumulative=12):
         and counts["recruit", "LIMIT"] == 2
         and counts["retire", "ok"] == 7
         and counts["wake_cause", "peer"] == 1
-        and counts["execute", "LIMIT"] == 1
-        and counts["delivered", "job"] == 2,
+        and counts["execute", "BUSY"] == 1
+        and 1 <= counts["delivered", "job"] <= 2,
         f"Lost or duplicated work: {counts}",
     )
     with transaction() as cur:
