@@ -676,7 +676,8 @@ broker now accepts ten-digit lengths up to that bound; two installations
 can temporarily stage 3.0321 GiB of payload on the host in addition to task
 storage. See [operator sizing](stage-11-launcher-skill.md#grant-task-local-tooling).
 The 32 inputs per install, 128 jobs, two active slots and serialized task
-acquisitions are unchanged. Registry JSON is still buffered for validation;
+acquisitions were unchanged here. [Stage 11.4.1](stage-11-4-1-javascript.md)
+subsequently increased the installation count to 128. Registry JSON is still buffered for validation;
 inspection output, inventory pages and document lookup did not grow.
 
 **Offline boundary test.** In a disposable probe application with empty

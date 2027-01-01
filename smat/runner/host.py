@@ -21,6 +21,8 @@ MAX_ENCODED = runpy.run_path(str(Path(__file__).with_name("prefix.py")))["MAX_EN
 MAX = 48 * 1024 * 1024
 LIMIT = 16384
 INSPECT_LIMIT = 4096
+INSTALL_FILES = 128
+INSPECTION_FILES = 32
 INPUTS = 512 * 1024 * 1024
 INSPECTION = 32 * 1024 * 1024
 SIZE_DIGITS = len(str(MAX_ENCODED))
@@ -228,7 +230,7 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
         if (
             restore
             or not isinstance(inputs, list)
-            or not 1 <= len(inputs) <= 32
+            or not 1 <= len(inputs) <= (INSPECTION_FILES if inspect else INSTALL_FILES)
             or job["capture"]
             or set(job) != {"cwd", "capture"}
         ):

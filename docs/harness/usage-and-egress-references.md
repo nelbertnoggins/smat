@@ -33,9 +33,13 @@ Repeat capability checks per harness/provider/version in Stage 13.
 
 ## Comparing egress boundaries
 
-If routine [locked builds fail under mediation](stage-11-4-trial-results.md#what-to-investigate-next),
-compare these options on the **same** fixture. Separate package delivery from
-provider authentication: public installation should need no model secrets.
+[Dispatch desk](stage-11-4-1-javascript.md#development-without-a-complete-lock)
+reached the job ceiling and showed a second problem: tarballs alone did not
+support new resolution. [Stage 11.4.2](stage-11-4-2-native-dependencies.md)
+proposes testing **native** package commands through a route the operator
+supplies. The examples below describe external capabilities, not a checklist
+for SMAT to implement. Separate package delivery from provider authentication:
+public installation should need no model secrets.
 
 - [Hermes Docker integration](https://hermesagent.com/docs/user-guide/egress/iron-proxy)
   with [iron-proxy](https://github.com/ironsh/iron-proxy/blob/86d9a2fc39753b48cc42ef8026b771fcdc233d7d/README.md)

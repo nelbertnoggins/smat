@@ -49,6 +49,12 @@ Its independent browser checks passed, but one team probe did not reproduce.
 observed tooling advantages from untested model and harness preferences.
 [Follow-up Sitekeep trials](stage-11-4-selection-results.md) compare acquisition,
 neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
+[Stage 11.4.1](stage-11-4-1-javascript.md) separates a successful React fix
+from a job-limited offline npm install and independent browser verification.
+[Stage 11.4.2](stage-11-4-2-native-dependencies.md) proposes comparing native
+package management on an externally connected Docker bridge with mediated
+acquisition disabled. This experimental baseline is not yet implemented.
+SMAT coordinates peers; it does not replace the deployment's firewall.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
 

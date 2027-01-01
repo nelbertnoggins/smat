@@ -13,7 +13,14 @@ from . import sources
 from .acquisition import TOOLING
 from .board import Arguments, Identifier, error
 from .db import transaction
-from .runner.host import INPUTS, INSPECTION, MAX_ENCODED, chunks
+from .runner.host import (
+    INPUTS,
+    INSPECTION,
+    INSPECTION_FILES,
+    INSTALL_FILES,
+    MAX_ENCODED,
+    chunks,
+)
 from .runner.objects import ObjectError, Store
 
 MIB = 1024 * 1024
@@ -58,17 +65,20 @@ class Acquire(Arguments):
 class InputCommand(Arguments):
     """An offline command with only explicitly selected inputs, no workspace."""
 
-    files: dict[Filename, Identifier] = Field(min_length=1, max_length=32)
     command: str = Field(min_length=1, max_length=8192)
     seconds: int = Field(60, ge=1, le=300)
 
 
 class Install(InputCommand):
-    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (512 MiB combined). Run command there to populate /tmp/smat-tools (1 GiB, 65536 ordinary files, no links). Check job for environment ID."""
+    """Queue a non-root offline installation without a checkout. Map up to 128 filenames to successful acquisition job IDs under /tmp/inputs (512 MiB combined). Run command there to populate /tmp/smat-tools (1 GiB, 65536 ordinary files, no links). Check job for environment ID."""
+
+    files: dict[Filename, Identifier] = Field(min_length=1, max_length=INSTALL_FILES)
 
 
 class InspectMetadata(InputCommand):
-    """Filter registry JSON offline without a checkout. Map filenames to this run's metadata acquisition job IDs (32 MiB combined). Command runs in /tmp/inputs; parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
+    """Filter registry JSON offline without a checkout. Map up to 32 filenames to this run's metadata acquisition job IDs (32 MiB combined). Command runs in /tmp/inputs; parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
+
+    files: dict[Filename, Identifier] = Field(min_length=1, max_length=INSPECTION_FILES)
 
 
 class Inventory(Arguments):

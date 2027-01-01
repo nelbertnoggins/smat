@@ -255,10 +255,13 @@ metadata access to [inventory pages](stage-11-4-preflight.md#peer-tools-and-brok
 [Wheels and SDKs](stage-11-4-preflight.md#buffered-or-streaming) use the same
 streaming path. These [post-Sitekeep ceilings](stage-11-4-preflight.md#large-tooling-control) are fixed, not new settings:
 
-- **Acquisition:** 512 MiB per binary and per combined install input set.
+- **Acquisition:** 512 MiB per binary and per combined install input set
+  (up to 128 distributions). Scoped package URLs may contain `@` in the path,
+  never in the authority.
   Set `max_bytes` to cover the distribution and any redirect bodies; the
   default is 16 MiB. This is not an automatic 512 MiB reservation.
-  Registry JSON is capped at 4 MiB per request and 32 MiB per inspection. Each accepted
+  Registry JSON is capped at 4 MiB per request and 32 MiB per inspection
+  (up to 32 files). Each accepted
   request reserves its maximum against 2 GiB/run, even on failure or cache hit.
   For acquisitions, `seconds` records the transfer deadline (300 s for
   binaries, 15 s for JSON), not elapsed time. The connection limit is 10 s;
@@ -280,7 +283,9 @@ streaming path. These [post-Sitekeep ceilings](stage-11-4-preflight.md#large-too
   12 GiB engine avoid planning for six busy peers and two maximum-size
   jobs at once. Use a disk-backed task home and broker temporary directory.
   Jobs share the two active slots and 128 total jobs per run with
-  ordinary commands. `BUSY` means wait for a slot
+  ordinary commands. Each acquisition counts separately, so a cold task
+  cannot acquire 128 distinct distributions and still install them in one run.
+  `BUSY` means wait for a slot
   and make a new request; `LIMIT` is not a transient slot refusal.
 
 A completion notification can summarize up to 16 consecutive results for
