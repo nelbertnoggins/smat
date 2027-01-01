@@ -1,7 +1,7 @@
 # Implementation plan: one SMAT application container
 
 **Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
-Next: [Stage 11.5 public resources and research](#stage-115--public-resources-and-research).**
+In progress: [Stage 11.4.1 locked JavaScript project](stage-11-4-1-javascript.md).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -422,6 +422,14 @@ installer egress](stage-11-4-trial-results.md#what-to-investigate-next) only
 if native resolution blocks ordinary work. Compare the [proxy and sandbox
 options](usage-and-egress-references.md#comparing-egress-boundaries) separately
 from the controlled acquisition changes.
+
+## Stage 11.4.1 — Locked JavaScript project
+
+[Scripted preflight and trial criteria](stage-11-4-1-javascript.md). A React
+project needs 95 npm tarballs on this platform. Offline installation and
+build passed twice with a higher experimental input count, not with the
+merged 32-input limit. Evaluate autonomous verification separately from
+independent product tests. No live result yet.
 
 ## Stage 11.5 — Public resources and research
 

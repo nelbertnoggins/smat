@@ -103,5 +103,13 @@ Omit `SMAT_TEST_COPILOT` for database-only integration tests. Without
 `SMAT_TEST_MYSQL` the integration tests skip. The suite covers invalid and
 cross-run calls, epoch changes, deadline expiry, competing model requests,
 idempotent posts, scoped pagination, shutdown ordering and cleanup failures.
+
 When finished with the **disposable** example, `docker stop smat-mysql` removes
 its database. Export any results you want to keep first.
+
+For short automated tests, add `--tmpfs /var/lib/mysql:rw,nosuid,nodev,size=1g`
+to the disposable `docker run` above to avoid creating an anonymous data
+volume. Keep `--rm` and register cleanup immediately after creation in the
+same test script, for example `trap 'docker rm -fv "$test_db_id"' EXIT` with
+`test_db_id` set from the successful `docker run -d` output. This uses RAM
+and loses the database on stop. Never apply it to a persistent service.

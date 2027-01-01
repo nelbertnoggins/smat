@@ -49,6 +49,8 @@ Its independent browser checks passed, but one team probe did not reproduce.
 observed tooling advantages from untested model and harness preferences.
 [Follow-up Sitekeep trials](stage-11-4-selection-results.md) compare acquisition,
 neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
+[Stage 11.4.1](stage-11-4-1-javascript.md) tests a locked React repository,
+native offline npm installation and browser verification.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.
 
