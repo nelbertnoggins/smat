@@ -29,7 +29,7 @@ class Sources(unittest.TestCase):
             ),
             patch("smat.sources._curl") as process,
         ):
-            process.return_value = [b"Hello\n200\ntext/plain; charset=utf-8"]
+            process.return_value = [b"HTTP/2 200 \r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello"]
             result = sources.web(URL)
             self.assertEqual(result["content"], "Hello")
             args = process.call_args.args[0]
@@ -37,9 +37,9 @@ class Sources(unittest.TestCase):
             self.assertEqual(args[-1], URL)
             self.assertNotIn("-L", args)
             for response in (
-                b"x\n302\ntext/html",
-                b"x\n200\napplication/octet-stream",
-                b"a" * 65537 + b"\n200\ntext/plain",
+                b"HTTP/2 302 \r\nContent-Type: text/html\r\n\r\nx",
+                b"HTTP/2 200 \r\nContent-Type: application/octet-stream\r\n\r\nx",
+                b"HTTP/2 200 \r\nContent-Type: text/plain\r\n\r\n" + b"a" * 65537,
             ):
                 process.return_value = [response]
                 with self.assertRaises(ValueError):

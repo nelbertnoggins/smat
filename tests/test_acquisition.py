@@ -189,7 +189,7 @@ class Transfers(unittest.TestCase):
                 WHEEL, "files.pythonhosted.org", 5, sources.DISTRIBUTIONS, active=lambda: True
             )
 
-        self.curl.return_value = [b"ab", b"c\n200\napplication/octet-stream"]
+        self.curl.return_value = [b"HTTP/2 200 \r\nContent-T", b"ype: application/octet-stream\r\n\r\nab", b"c"]
         self.assertEqual(fetch(), b"abc")
         cmd = self.curl.call_args.args[0]
         self.assertIn("files.pythonhosted.org:443:93.184.216.34", cmd)
@@ -197,10 +197,10 @@ class Transfers(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--max-time") + 1], "120")
         self.assertEqual(cmd[cmd.index("--speed-time") + 1], "15")
         self.assertEqual(self.curl.call_args.args[2], 120)
-        self.curl.return_value = [b"ok\n200\ntext/plain"]
+        self.curl.return_value = [b"HTTP/2 200 \r\nContent-Type: text/plain\r\n\r\nok"]
         sources.web("https://example.org/")
         self.assertEqual(self.curl.call_args.args[2], 15)
-        for body in (b"123456\n200\napplication/zip", b"x\n302\napplication/zip"):
+        for body in (b"HTTP/2 200 \r\nContent-Type: application/zip\r\n\r\n123456", b"HTTP/2 302 \r\nContent-Type: application/zip\r\n\r\nx"):
             self.curl.return_value = [body]
             with self.assertRaises(ValueError):
                 fetch()
@@ -216,19 +216,74 @@ class Transfers(unittest.TestCase):
     def test_stream_rejects_late_errors_before_publication(self):
         data = b"abc\x00\n" * 16000
         sha = hashlib.sha256(data).hexdigest()
-        for trailer in (b"\n302\napplication/x-gzip", b"\n200\ntext/html", b"incomplete"):
-            self.curl.return_value = [data[:64000], data[64000:], trailer]
-            with self.assertRaises(ValueError):
-                sources.acquire(self.store, self.filters, "tooling", WHEEL, sha)
-            self.assertFalse(list(self.store.path.iterdir()))
-        self.curl.return_value = [data, b"\n200\napplication/x-gzip"]
+        def interrupted():
+            yield b"HTTP/2 200 \r\nContent-Type: application/x-gzip\r\n\r\n"
+            yield data
+            raise sources.TransferError("Incomplete transfer")
+
+        self.curl.return_value = interrupted()
+        with self.assertRaisesRegex(ValueError, "Incomplete transfer"):
+            sources.acquire(self.store, self.filters, "tooling", WHEEL, sha)
+        self.assertFalse(list(self.store.path.iterdir()))
+        self.curl.return_value = [b"HTTP/2 200 \r\nContent-Type: application/x-gzip\r\n\r\n", data]
         self.assertTrue(sources.acquire(self.store, self.filters, "tooling", WHEEL, sha))
         self.assertEqual(self.store.read(sha), data)
+
+    def test_redirects_recheck_each_origin_and_budget_without_forwarding_headers(self):
+        history = []
+        self.curl.side_effect = [
+            [b"HTTP/2 307 \r\nLocation: https://nodejs.org/file\r\nSet-Cookie: abc\r\n\r\nx"],
+            [b"HTTP/1.1 200 OK\r\ncontent-type: application/x-xz\r\n\r\nabc"],
+        ]
+        with patch("smat.sources.time.monotonic", side_effect=[10, 11, 16]):
+            content = b"".join(sources._chunks(
+                WHEEL, "files.pythonhosted.org", 4, sources.DISTRIBUTIONS,
+                origins=self.filters.tooling, redirects=history,
+            ))
+        self.assertEqual(content, b"abc")
+        self.assertEqual(history, [dict(status=307, host="nodejs.org")])
+        cmd, _, seconds = self.curl.call_args.args
+        self.assertEqual(seconds, 114)
+        self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "3")
+        self.assertIn("nodejs.org:443:93.184.216.34", cmd)
+        self.assertNotIn("abc", str(cmd))
+        self.assertNotIn("-L", cmd)
+        self.assertEqual(self.dns.call_count, 2)
+
+    def test_reject_bad_hops_before_contact_or_publication(self):
+        def redirect(target):
+            return [b"HTTP/2 302 \r\nLocation: " + target + b"\r\n\r\n"]
+
+        def reject(reason):
+            stream = sources._chunks(
+                WHEEL, "files.pythonhosted.org", 10, sources.DISTRIBUTIONS,
+                origins=Origins(policy="recommended", deny=["nodejs.org"]),
+            )
+            with self.assertRaisesRegex(sources.TransferError, reason) as err:
+                self.store.put("0" * 64, stream)
+            self.assertNotIn("secret", str(err.exception))
+            self.assertFalse(list(self.store.path.iterdir()))
+
+        for target, reason in (
+            (b"https://nodejs.org/secret", "policy"), (b"https://unknown.example.org/", "policy"),
+            (b"http://pypi.org/", "invalid"), (b"https://u@pypi.org/", "invalid"),
+            (b"/file?sig=secret", "invalid"), (WHEEL.encode(), "loop"),
+            (b"/x\r\nlocation: /y", "Ambiguous"),
+        ):
+            self.dns.reset_mock()
+            self.curl.return_value = redirect(target)
+            reject(reason)
+            self.dns.assert_called_once()
+        self.curl.side_effect = [redirect(t) for t in (b"/1", b"/2", b"/3", b"/4")]
+        reject("hop")
+        self.curl.side_effect = [redirect(b"/next")]
+        self.dns.side_effect = [self.dns.return_value, [(0, 0, 0, 0, ("127.0.0.1", 443))]]
+        reject("not public")
 
     def test_pypi_binary_type_only_for_pinned_distributions(self):
         body = b"example"
         sha = hashlib.sha256(body).hexdigest()
-        self.curl.return_value = [body + b"\n200\nbinary/octet-stream"]
+        self.curl.return_value = [b"HTTP/2 200 \r\nContent-Type: binary/octet-stream\r\n\r\n" + body]
         with self.assertRaises(ValueError):
             sources.web(WHEEL)
         with self.assertRaises(ValueError):
@@ -246,7 +301,7 @@ class Transfers(unittest.TestCase):
             with self.assertRaises(OriginDenied):
                 sources.acquire(self.store, self.filters, kind, url, digest)
         self.dns.assert_not_called()
-        self.curl.return_value = [body + b"\n200\napplication/octet-stream"]
+        self.curl.return_value = [b"HTTP/2 200 \r\nContent-Type: application/octet-stream\r\n\r\n" + body]
         self.assertTrue(
             sources.acquire(self.store, self.filters, "tooling", WHEEL, digest)
         )
@@ -260,7 +315,7 @@ class Transfers(unittest.TestCase):
         self.dns.assert_called_once()
         self.curl.assert_called_once()
         schema = b" " * 70000 + b"{}"
-        self.curl.return_value = [schema + b"\n200\napplication/json"]
+        self.curl.return_value = [b"HTTP/2 200 \r\nContent-Type: application/json\r\n\r\n" + schema]
         sources.acquire(
             self.store, self.filters, "resources", SCHEMA, hashlib.sha256(schema).hexdigest()
         )
@@ -278,9 +333,9 @@ class Transfers(unittest.TestCase):
         self.curl.assert_not_called()
         self.dns.return_value.pop()
         for response in (
-            b"x\n302\napplication/octet-stream", b"x\n200\ntext/html",
-            b"x" * 100001 + b"\n200\napplication/octet-stream",
-            b"wrong hash\n200\napplication/octet-stream",
+            b"HTTP/2 302 \r\nContent-Type: application/octet-stream\r\n\r\nx", b"HTTP/2 200 \r\nContent-Type: text/html\r\n\r\nx",
+            b"HTTP/2 200 \r\nContent-Type: application/octet-stream\r\n\r\n" + b"x" * 100001,
+            b"HTTP/2 200 \r\nContent-Type: application/octet-stream\r\n\r\nwrong hash",
         ):
             self.curl.return_value = [response]
             attempt()

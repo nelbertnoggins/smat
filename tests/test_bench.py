@@ -429,7 +429,7 @@ class Workbench(test_tasks.Fixture):
         (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
         with (
             patch("smat.sources.socket") as client,
-            patch("smat.sources._curl", return_value=[b"private\n302\ntext/html"]),
+            patch("smat.sources._curl", return_value=[b"HTTP/2 302 \r\nContent-Type: text/html\r\n\r\nprivate"]),
         ):
             client.gaierror = socket.gaierror
             client.getaddrinfo.return_value = [(0, 0, 0, 0, ("8.8.8.8", 443))]

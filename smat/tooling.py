@@ -24,7 +24,7 @@ Filename = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}$")]
 
 
 class Acquire(Arguments):
-    """Queue a public HTTPS distribution pinned by sha256 (hex) or integrity (one sha512-BASE64), or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). No queries, credentials, redirects or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size (default 9 MiB, up to 128 MiB; JSON capped at 512 KiB). This reserves that much of 256 MiB/run even on failure or cache hit."""
+    """Queue a public HTTPS distribution pinned by sha256 (hex) or integrity (one sha512-BASE64), or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). Pinned distributions only: up to 3 screened redirects. No queries, credentials or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size (default 9 MiB, up to 128 MiB; JSON capped at 512 KiB). This reserves that much of 256 MiB/run even on failure or cache hit."""
 
     url: str = Field(min_length=1, max_length=512)
     sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
@@ -294,6 +294,7 @@ def download(task, run, job, objects, active):
         raise TimeoutError
     if req.reservation > objects.remaining():
         raise ObjectError("Insufficient task storage for requested byte limit")
+    redirects = []
     if req.metadata:
         data = sources._get(req.url, host, req.reservation, (b"application/json",), active=active)
         if not data or len(data) > req.reservation:
@@ -304,6 +305,11 @@ def download(task, run, job, objects, active):
             raise ObjectError("Invalid or deeply nested registry JSON") from None
         stream = (data,)
     else:
-        stream = sources._chunks(req.url, host, req.reservation, sources.DISTRIBUTIONS, active=active)
+        stream = sources._chunks(
+            req.url, host, req.reservation, sources.DISTRIBUTIONS, active=active,
+            origins=task.acquisition.tooling, redirects=redirects,
+        )
     receipt = objects.ingest_locked(stream, req.sha256, sha512=req.sha512)
+    if redirects:
+        receipt["redirects"] = redirects
     return dict(receipt, fetched_at=int(time.time()))

@@ -1,4 +1,4 @@
-"""Screened HTTPS reads. No credential store, redirects or query strings."""
+"""Screened HTTPS reads. No credential store or query strings."""
 
 import hashlib
 import ipaddress
@@ -8,9 +8,11 @@ import selectors
 import socket
 import subprocess
 import time
-from urllib.parse import urlsplit
+from contextlib import closing
+from itertools import chain
+from urllib.parse import urljoin, urlsplit
 
-from .acquisition import DOCUMENTS, RESOURCES, TOOLING, Origins, hostname
+from .acquisition import DOCUMENTS, RESOURCES, TOOLING, OriginDenied, Origins, hostname
 
 BINARY_SECONDS = 120
 TEXT_SECONDS = 15
@@ -18,7 +20,7 @@ TEXT = (b"text/plain", b"text/markdown", b"text/html", b"application/json")
 # PyPI serves some pinned wheels as binary/octet-stream, others as application/*.
 DISTRIBUTIONS = (
     b"application/octet-stream", b"binary/octet-stream", b"application/zip", b"application/gzip",
-    b"application/x-gzip",
+    b"application/x-gzip", b"application/x-xz",
 )
 
 
@@ -57,8 +59,78 @@ def destination(url, origins, recommended):
     return host
 
 
-def _chunks(url, host, limit, types, *, active=None):
-    """Pin a screened IPv4 address but verify TLS by name."""
+def _response(chunks):
+    """Read one curl --include header block before exposing any body bytes."""
+    header = bytearray()
+    for chunk in chunks:
+        header.extend(chunk)
+        end = header.find(b"\r\n\r\n")
+        if end > 32768 or (end < 0 and len(header) > 32768):
+            raise TransferError("Response headers too large")
+        if end < 0:
+            continue
+        lines = bytes(header[:end]).split(b"\r\n")
+        match = re.fullmatch(rb"HTTP/(?:1\.[01]|2|3) ([0-9]{3})(?: .*)?", lines[0])
+        if not match:
+            raise TransferError("Invalid HTTP status")
+        fields = {}
+        for line in lines[1:]:
+            name, sep, value = line.partition(b":")
+            if not sep or not name or name.strip() != name:
+                raise TransferError("Invalid HTTP header")
+            key = name.lower()
+            if key in (b"location", b"content-type"):
+                if key in fields:
+                    raise TransferError("Ambiguous HTTP header")
+                fields[key] = value.strip(b" \t")
+        return int(match[1]), fields, bytes(header[end + 4:])
+    raise TransferError("Incomplete HTTP response")
+
+
+def _chunks(url, host, limit, types, *, active=None, origins=None, redirects=None):
+    """Only pinned tooling enables hops. Each request gets a new screened address."""
+    seconds = BINARY_SECONDS if b"application/octet-stream" in types else TEXT_SECONDS
+    deadline = time.monotonic() + seconds
+    seen = {url}
+    while True:
+        with closing(_request(url, host, limit, deadline, active)) as chunks:
+            status, fields, first = _response(chunks)
+            if status == 200:
+                if fields.get(b"content-type", b"").split(b";")[0].strip().lower() not in types:
+                    raise TransferError("Unsupported response media type")
+            elif origins is None or status not in (301, 302, 303, 307, 308):
+                raise TransferError("Unexpected 3xx response" if 300 <= status < 400 else "Expected HTTP 200")
+            for part in chain((first,), chunks):
+                limit -= len(part)
+                if limit < 0:
+                    raise TransferError("Response exceeds byte limit")
+                if status == 200 and part:
+                    yield part
+        if status == 200:
+            return
+        hop = len(seen)
+        reason = f"Redirect {hop} (HTTP {status}): "
+        if hop > 3 or not limit:
+            raise TransferError(reason + "hop or byte limit exceeded")
+        try:
+            location = fields.get(b"location", b"").decode("ascii")
+            if not re.fullmatch(r"[a-zA-Z0-9._~%/+,\-:]+", location):
+                raise ValueError
+            target = urljoin(url, location)
+            host = destination(target, origins, TOOLING)
+        except OriginDenied:
+            raise TransferError(reason + "destination blocked by policy") from None
+        except ValueError:
+            raise TransferError(reason + "invalid HTTPS destination") from None
+        if target in seen:
+            raise TransferError(reason + "loop")
+        seen.add(target)
+        url = target
+        if redirects is not None:
+            redirects.append(dict(status=status, host=host))
+
+
+def _request(url, host, limit, deadline, active):
     try:
         addresses = [
             ipaddress.IPv4Address(a[4][0])
@@ -71,7 +143,9 @@ def _chunks(url, host, limit, types, *, active=None):
         # curl -q first: no user config. No -L, proxies, cookies, auth or compression.
         # A pinned SDK may take longer than a small JSON response. Bound
         # stalls independently, retaining cancellation and a hard deadline.
-        seconds = BINARY_SECONDS if b"application/octet-stream" in types else TEXT_SECONDS
+        seconds = round(deadline - time.monotonic(), 3)
+        if seconds <= 0:
+            raise TimeoutError
         args = [
             "curl",
             "-q",
@@ -88,38 +162,14 @@ def _chunks(url, host, limit, types, *, active=None):
             "--connect-timeout", "10",
             "--speed-time", "15",
             "--speed-limit", "1024",
-            "--max-time", str(seconds),
+            "--max-time", f"{seconds:g}",
             "--max-filesize",
             str(limit),
-            "--write-out",
-            "\n%{response_code}\n%{content_type}",
+            "--include",
             "--url",
             url,
         ]
-        size = 0
-        tail = b""
-        for chunk in _curl(args, active, seconds):
-            # Keep only curl's bounded status/type trailer (never object-sized).
-            tail += chunk
-            if len(tail) > 1024:
-                size += len(tail) - 1024
-                if size > limit:
-                    raise TransferError("Response exceeds byte limit")
-                yield tail[:-1024]
-                tail = tail[-1024:]
-        try:
-            last, status, mime = tail.rsplit(b"\n", 2)
-        except ValueError:
-            raise TransferError("Incomplete response trailer") from None
-        if status != b"200":
-            if status.startswith(b"3"):
-                raise TransferError("Redirects and other 3xx responses not permitted")
-            raise TransferError("Expected HTTP 200")
-        if size + len(last) > limit:
-            raise TransferError("Response exceeds byte limit")
-        if mime.split(b";")[0].lower() not in types:
-            raise TransferError("Unsupported response media type")
-        yield last
+        yield from _curl(args, active, seconds)
     except socket.gaierror as exc:
         raise TransferError("Destination resolution failed") from exc
     except (TimeoutError, subprocess.TimeoutExpired) as exc:
