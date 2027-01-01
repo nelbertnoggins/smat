@@ -438,14 +438,15 @@ pinned acquisition manifest; batching known URLs doesn't resolve dependencies.
 
 [Proposal and trial matrix](stage-11-4-2-native-dependencies.md) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
-First compare a locked install, fresh lock and dependency update in scripted
-non-root containers with operator-provided registry access. Test clean offline
-replay. Measure verification, tool and model overhead, operator setup and
-recurring policy maintenance. Decide whether a minimal opt-in installer
-profile is justified before changing the broker. No general command networking
-or SMAT-managed firewall. Keep mediated retrieval for selected files, not as
-a mandatory path for native dependency trees. Browser and OS provisioning
-remain independent. No new runtime permissions in the proposal.
+The [approved experimental baseline](stage-11-4-2-native-dependencies.md#approved-baseline-external-docker-bridge)
+uses disposable non-root jobs on an outbound Docker bridge with the operator's
+network DNS filtering and SMAT acquisition **off**. No proxy prerequisite.
+First test a locked install, fresh lock and dependency update with scripted
+commands, then replay offline. Compare team performance against Stage 11.4.1
+only after broker preflight and separate live approval. Measure verification,
+model overhead, operator effort and lost visibility. A proxy-restricted installer
+is a separate option. Keep offline defaults and optional mediated retrieval;
+no new runtime permissions in the proposal.
 
 ## Stage 11.5 — Public resources and research
 

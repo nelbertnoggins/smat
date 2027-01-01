@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**Proposal only.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**Proposal. Docker bridge baseline approved for evaluation, not implemented or run.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -9,8 +9,9 @@ operator to maintain a second registry policy inside SMAT?
 **SMAT coordinates a self-managing team. Package managers resolve packages.
 The operator chooses and enforces the execution boundary.** Keep using
 non-root disposable containers rather than running peer commands on the
-host. Today, command jobs are offline. This proposal adds no network grant,
-launcher option, mandatory proxy or new managed environment.
+host. Today, command jobs are offline. The approved baseline is an experiment,
+not a production default. This PR adds no runtime permission or new launcher
+option. Neither a proxy nor a managed sandbox is a prerequisite.
 
 ## Why change direction?
 
@@ -43,59 +44,104 @@ may use Iron Proxy or an equivalent service independently. Evaluate SMAT as
 an **OpenShell workload**, not an implementation of OpenShell features, in
 [deployment research after Stage 13](plan.md#deployment-and-isolation).
 
-## Smallest experiment
+## Approved baseline: external Docker bridge
 
-First run a **scripted operator control outside the harness** using a fresh
-non-root container, a fixed Node/npm image and synthetic public inputs. Use
-a pre-existing operator-managed registry route or test network. Prove native
-resolution and clean offline replay before designing any peer-facing change.
-Keep runtime provisioning identical when comparing network profiles. Don't count a
-preinstalled runtime as autonomous acquisition.
+What can the team actually deliver with the operator's ordinary outbound
+network access, without SMAT mediating package downloads? Compare outcomes,
+not identical host privileges, credentials, tools or guaranteed reachability.
 
-```text
-operator-approved install job           operator infrastructure
-[manifest(s), optional lock, npm]  -->  [registry mirror or forward proxy]
-              |                                      |
-              | lock diff + task cache               v
-              v                                  registry
-[clean offline project job: npm ci --offline, tests, build]
-```
+| Profile | Where commands run | Package path | Status |
+| --- | --- | --- | --- |
+| A — mediated | Offline stock runner | Peer selects each input through SMAT | [Measured baseline](stage-11-4-1-javascript.md#autonomous-trial) |
+| B — direct bridge | Disposable non-root command containers with external access | Native tooling through the operator's network, with network DNS filtering; SMAT acquisition **off** | Approved environment for the first comparison |
+| C — restricted installer | Connected installation only; ordinary jobs offline | Operator mirror or proxy, no SMAT package acquisition | Optional later comparison, not required for B |
 
-For npm, start with only the selected package manifests and optional lock,
-no application checkout, user `.npmrc`, `.git`, model/CLI credentials, Docker
-socket or host home. Disable lifecycle scripts, audit and funding during
-public resolution. Let npm (not a peer reading the lock) populate its own
-cache. Return proposed file changes through ordinary review, separately
-from disposable cache contents. Run a clean installation with the project's
-normal scripts **offline** in a fresh job. Test a second peer's reuse. A
-cache is not a release artifact. Capture inputs, exact runtime and manager
-versions, lock hashes, checks, failures and cleanup. Avoid copying installed
-link trees across images. Record workspaces, Git dependencies, private
-registries, native libraries and build-time downloads that don't fit this
-split; don't silently supply more source, credentials, root or network.
+Putting only the [application](../../bin/smat) on a bridge does not give peer
+commands access. The [broker](../../smat/runner/host.py) independently uses
+`--network=none`. For B, keep the application and database on their dedicated
+service network. Attach disposable **execution jobs** to a separate user-defined
+Docker bridge with outbound access, no published ports and no host networking.
+Don't attach the jobs to the service network. Keep provider login and team
+coordination in the application. A full B run needs explicit experimental
+broker support; do not relabel a connected job as offline.
 
-For the locked case, run `npm ci --ignore-scripts --no-audit --no-fund`
-with an empty task cache. For creation or maintenance, first run `npm install
---package-lock-only` with the intended requirements and the same restrictions.
-Then run the same clean `npm ci` **while registry access is still available**:
-resolving a lock need not populate the tarball cache. Remove `node_modules`
-and verify the returned cache and files alone suffice for `npm ci --offline`.
-Record any change to scripts or flags needed for replay.
+- **No mediated fallback.** Disable SMAT tooling acquisition, use no previously
+  retained environments and disable separate public document/resource lookup.
+  Start cold. Normal commands can fetch runtimes and use native tools directly;
+  SMAT's per-file pins, allowlist, transfer budgets and receipts do not apply
+  to this traffic. Keep existing team, job, time and container resource limits.
+  Count commands, not individual native HTTP requests, against the job ceiling.
+- **Network scope.** B permits outgoing connections during setup, builds and
+  tests, not just during installation. The operator reports upstream DNS
+  filtering. Verify the resolver path using an operator-approved DNS test or
+  filter observation and a public registry request from a disposable job.
+  Docker's embedded resolver address alone is not verification. Record what
+  was observed without publishing private network details. If the expected
+  route cannot be confirmed, stop and report that gap. No extra SMAT filter,
+  proxy, alternate resolver or requirement to maintain a parallel allowlist.
+- **Limits of the boundary.** DNS filtering is not destination enforcement.
+  A bridge alone does not exclude host or LAN access, prevent disclosure or
+  isolate peers on that bridge. Any networked process, including a lifecycle
+  script, can transmit its inputs. Use only the synthetic public fixture, a
+  dedicated temporary network and disposable non-root jobs. No user home,
+  private registry settings, application secrets, agent credentials, Docker
+  socket, privileged mode or published artifacts. Do not test against private
+  services. Tear down the trial network and caches after evidence capture.
 
-If the control works, test the smallest broker change that lets the operator
-select an already provisioned install profile. Peers may use an approved
-capability, not supply arbitrary network names, proxy settings or mounts.
-Keep ordinary edits, builds, tests and later runs offline by default. Display
-that an install job can run code and transmit **all** its inputs even if
-called an installer. A command name or `--ignore-scripts` is not isolation.
-Keep task deadlines, concurrency, memory, scratch and retained-storage bounds.
-Reject a missing or changed profile on launch/recovery; reassess on continuation.
-No fallback to host execution or unrestricted internet. Network access does
-not grant publication. No arbitrary connected development shell in this trial.
+## Run order
+
+1. **Scripted preflight, no model calls.** Start with trials 1–3 below on B
+   outside the harness. Pin the evaluator's Node 24.19.0/npm 11.17.0 pair for
+   comparison with the [four offline controls](stage-11-4-1-javascript.md#development-without-a-complete-lock).
+   Use fresh containers and caches. Do not count this runtime as agent-acquired.
+   Test normal `npm ci`, `npm test` and `npm run build` on the synthetic project.
+   For creation or updates, use native npm to resolve first; review the resulting
+   diff. Run `npm ci` while connected to populate the cache; lock generation
+   alone need not download archives. Record lifecycle scripts and all exceptions.
+2. **Independent replay.** Move only the selected files and task cache into a
+   fresh network-disabled job. Remove `node_modules`; require `npm ci --offline`,
+   tests and build. Separately score connected success and offline replay.
+   Check the browser independently, not by substituting the operator's browser
+   into the team runner. A cache is not a release artifact.
+3. **Harness preflight.** If the controls justify it, prototype the smallest
+   opt-in broker change on a trial branch. Only the operator selects a profile;
+   no arbitrary network names, proxy settings or mounts from peers. Show the
+   effective network for each job. Test cancellation, teardown, missing network,
+   offline defaults, resume and fresh continuation with a scripted provider.
+   Reject a missing or changed profile; never silently switch routes or grant
+   access on another run. Verify acquisition is disabled, not just unused.
+4. **Autonomous comparison, subject to separate inference approval.** Start
+   from the stock ARM64 runner without Node, npm or a prefetched package cache.
+   Preserve the original project revision, product requirements, tests, model,
+   effort, team limits (1 starter, 6 concurrent, 12 cumulative), 60-minute
+   window and 128 jobs. Record image hashes and any unavoidable differences.
+   Use the same repair brief **except** replace the two sentences authorizing
+   mediated acquisition and requiring offline jobs with the following:
+
+   > Public tooling downloads and normal project commands, including installation,
+   > builds and tests, may use the configured external network in disposable
+   > jobs. SMAT-mediated acquisition is disabled.
+
+   Keep the no-vendoring, no-prebuilt-output and no-publication conditions.
+   Record the revised brief hash separately. Do not prescribe a package manager
+   workflow, recruitment or browser strategy. Track runtime bootstrap and
+   whether fresh jobs can reuse tools or must fetch them again. No operator
+   steering. Score actual verification against A, not just the final patch.
+
+## Optional restricted installer comparison
+
+If justified after B, compare a narrower profile C on the same inputs. Give
+only selected manifests and the optional lock to a dedicated connected job.
+Disable lifecycle scripts, funding and audit during resolution. Return proposed
+file changes for review separately from the task cache. Restore a clean project
+and run normal scripts, builds and tests offline. Record missing prerequisites,
+workspaces, Git dependencies, native libraries and build-time downloads that
+don't fit this split. Don't quietly widen the grant. C is not evidence about
+B and is not included in the approval for B.
 
 ## Example deployment, not a SMAT firewall
 
-For a local demonstration, attach the installer only to an internal container
+For a local demonstration of C, attach the installer only to an internal container
 network. A separate operator-run HTTP forward proxy on that network also has
 outbound access. Configure the client to use the proxy for HTTPS `CONNECT`;
 allow the fixture's public registry on port 443 and deny other destinations.
@@ -122,7 +168,7 @@ Run the first three npm controls before considering live inference.
 
 | Control or task | Independent check |
 | --- | --- |
-| 1. Restore Dispatch desk with its committed lock | Compare against the [mediated run](stage-11-4-1-javascript.md#autonomous-trial). Clean `npm ci`, tests and build; no manifest or lock change. Repeat the same repair brief only for the live comparison. |
+| 1. Restore Dispatch desk with its committed lock | Compare against the [mediated run](stage-11-4-1-javascript.md#autonomous-trial). Clean `npm ci`, tests and build; no manifest or lock change. Use the network-adjusted brief only for the live comparison. |
 | 2. Remove only the lock from a fresh copy | Native resolution creates a reviewable lock; a second clean offline job installs from it and passes the original suite. Don't require identical versions without a frozen registry. |
 | 3. Request a specified dependency maintenance change | Use a validated target, e.g. a published fixed release for an operator-supplied advisory. Check the resolved graph, peer compatibility, intended version and diff, not just the manifest. No claim that the earlier illustrative React request fixes a vulnerability. |
 | 4. Migrate Node 24 to the Node 26 LTS line | Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
@@ -134,8 +180,8 @@ Run the first three npm controls before considering live inference.
 Only the first three scripted controls gate a decision on a broker prototype.
 Treat later rows as independent follow-ups, not prerequisites to packaging.
 Keep the independent evaluator, working cache, reference fix and hidden tests
-out of the team inputs. Require separate approval for live inference and any
-new network profile; no publication or operator steering during a run.
+out of the team inputs. Approval for the bridge does not authorize live
+inference, another network profile, publication or private workloads.
 
 Compare successful native checks, clean replay, controller jobs, tool calls,
 notification turns, wall time, model usage **when reported**, bytes and cache
@@ -144,10 +190,11 @@ image/proxy setup from recurring effort. Count a package command as a job,
 not each request as a model turn. Mark external bytes, per-object provenance
 or costs unknown when not observable. Never infer savings from job counts.
 
-**Decision:** prefer the external profile for opted-in dependency work only
-if all three workflows reproduce, cancellation and cleanup work, the selected
-boundary is demonstrated and the operational burden beats manual acquisition.
-Keep an offline option either way. Stop on unexpected access, sensitive inputs,
+**Decision:** B measures what the team can do with ordinary external access,
+not whether that access is acceptable for arbitrary projects. Report whether
+it removes the blockers, the trade-off in visibility and which work actually
+needed connectivity. Recommend an opt-in profile only if all three workflows
+reproduce, cancellation and cleanup work and operational burden improves.
+Keep offline as the default. Stop on unexpected access, sensitive inputs,
 policy loss or cleanup failure. Report incompatible projects rather than
-building an egress platform into SMAT. Consider broader externally controlled
-build access separately only if ordinary builds demonstrably require it.
+building an egress platform into SMAT.
