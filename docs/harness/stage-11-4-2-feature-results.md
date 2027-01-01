@@ -151,5 +151,5 @@ job capture boundary without a SMAT package resolver. It does not establish
 that a newly scaffolded project, large lock or another ecosystem will fit.
 Don't grant root, raise concurrency or infer a browser installation recipe
 from this run. For future fixture recovery, test a standalone restore, not
-just bundle creation. The next distinct test is a [new framework application](stage-11-4-2-native-dependencies.md#trials-and-scoring)
-with no lock or starter files. That requires separate inference approval.
+just bundle creation. The [greenfield follow-up](stage-11-4-2-greenfield-results.md)
+started with no lock or starter files and captured the full generated lock.

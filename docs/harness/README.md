@@ -58,6 +58,8 @@ and replayed offline. In the [live Dispatch desk comparison](stage-11-4-2-dispat
 one peer ran the native tests, build and Chromium checks in six jobs.
 The [CSV follow-up](stage-11-4-2-feature-results.md) added one dependency,
 preserved the npm-generated lock and passed 20 offline browser downloads.
+Starting empty, [Kit check](stage-11-4-2-greenfield-results.md) generated a
+complete lock and passed Chromium checks and two independent offline builds.
 The experimental bridge requires explicit approval at both ends.
 SMAT coordinates peers; it does not replace the deployment's firewall.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
