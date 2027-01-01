@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 
 from .acquisition import DOCUMENTS, RESOURCES, TOOLING, OriginDenied, Origins, hostname
 
-BINARY_SECONDS = 120
+BINARY_SECONDS = 300
 TEXT_SECONDS = 15
 TEXT = (b"text/plain", b"text/markdown", b"text/html", b"application/json")
 # PyPI serves some pinned wheels as binary/octet-stream, others as application/*.

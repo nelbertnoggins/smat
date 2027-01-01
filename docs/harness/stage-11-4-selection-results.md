@@ -176,6 +176,24 @@ browser rendering, touch behavior or compatibility with other browsers.
    only if ordinary locked installs show a concrete need. D, harness/model
    comparisons and additional live trials remain separate decisions.
 
+### Distinguish scripting from implementation
+
+Training exposure is a plausible explanation for familiar choices, but
+language age does not measure representation in this model's training data.
+We have neither corpus counts nor a controlled model comparison. Python's
+standard library also makes a local HTTP server, SQLite and tests possible
+without any acquisition. Record the **delivered runtime**, **installer**,
+**test driver** and **package source** separately. A Python script checking a
+Go binary or rendered Helm manifests is not a choice to build the product in
+Python. In A2, Python extracting npm tarballs and Node running workflow checks
+are both distinct from the Python backend decision.
+
+SMAT itself is not an independent model trial. The initial plan (`b49bca5`)
+specified Python/FastAPI for a single transactional controller and TypeScript
+for the ACP dispatcher before the disposable job runner existed. The
+[compatibility helpers](../../third_party/agensh/README.md) likewise span both
+languages. No comparison of implementation languages was recorded.
+
 ## Evidence and limits
 
 For A2/B/C the operator restored each bundle, checked the integrated tree,

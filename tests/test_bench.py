@@ -32,7 +32,10 @@ class Boundary(test_tasks.Fixture):
         self.assertEqual(line, b'{"capture": false}\n')
         self.assertEqual(b"".join(host.chunks(stream, size)), payload)
         self.assertEqual(host.receive(stream.readline()), (b'{}\n', 0))
-        for invalid in (b"-1 {}\n", b"0 {}", b"999999999 {}\n"):
+        for invalid in (
+            b"-1 {}\n", b"0 {}", b"00000000000 {}\n",
+            str(host.MAX_ENCODED + 1).encode() + b" {}\n",
+        ):
             with self.assertRaises(ValueError):
                 host.receive(invalid)
         with self.assertRaises(ValueError):
@@ -58,6 +61,12 @@ class Boundary(test_tasks.Fixture):
         with self.assertRaises(ValueError):
             tooling.Acquire(**req, max_bytes=host.INPUTS + 1)
         self.assertGreater(host.MAX_ENCODED, host.INPUTS)
+        self.assertEqual(host.INPUTS, 512 * tooling.MIB)
+        self.assertEqual(encoding.MAX_BYTES, 1024 * tooling.MIB)
+        self.assertEqual(tooling.RUN_BYTES, 4 * host.INPUTS)
+        self.assertGreaterEqual(tooling.QUOTA, 2 * (host.INPUTS + host.MAX_ENCODED))
+        self.assertEqual(tooling.Acquire(**req).reservation, 16 * tooling.MIB)
+        self.assertEqual(tooling.Acquire(url=req["url"], metadata=True).reservation, 4 * tooling.MIB)
         job = dict(command="true", seconds=1, capture=False, cwd="",
                    install=[["a", host.INPUTS], ["b", 1]])
         with patch.object(host, "disposable") as runner, self.assertRaises(ValueError):
@@ -316,7 +325,7 @@ class Workbench(test_tasks.Fixture):
         with patch("smat.sources._chunks", return_value=[b"ok"]):
             first = self.wait(peer, self.result(peer, "acquire", **req)["job"])
             again = self.wait(peer, self.result(peer, "acquire", **req)["job"])
-        self.assertEqual(first["seconds"], 120)
+        self.assertEqual(first["seconds"], 300)
         self.assertEqual(again["cached_from"], first["job_id"])
         objects = tooling.store(self.task)
         objects.target("a" * 64).write_bytes(b"orphan")
@@ -469,6 +478,21 @@ class Workbench(test_tasks.Fixture):
             transfer.assert_called_once()
         self.end()
 
+    def test_full_run_acquisition_reservations_include_cache_hits_and_failures(self):
+        (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
+        req = dict(url="https://nodejs.org/file", max_bytes=host.INPUTS)
+        pin = hashlib.sha256(b"ok").hexdigest()
+        with patch("smat.sources._chunks", return_value=[b"ok"]) as fetch:
+            for digest in ("0" * 64, pin, pin, pin):
+                key = self.result(peer, "acquire", **req, sha256=digest)["job"]
+                job = self.wait(peer, key)
+                self.assertEqual(job["state"], "finished" if digest == pin else "failed")
+                self.assertEqual(job["reserved_bytes"], host.INPUTS)
+            self.assertEqual(fetch.call_count, 2)
+            reply = self.call(peer, "acquire", dict(req, sha256=pin, max_bytes=1))
+            self.assertEqual(reply["error"]["code"], "LIMIT")
+        self.end()
+
     def test_controlled_download_without_execution(self):
         (peer,) = self.start(Task.new(self.work, self.home, tooling=Tooling(acquire=True)))
         for name in ("execute", "install", "inspect_metadata", "lookup"):
@@ -520,7 +544,7 @@ class Workbench(test_tasks.Fixture):
                 )["job"]
                 return self.wait(a, key)
 
-        raw = b'{"noise":"' + b'x' * 300000 + b'","number":41}'
+        raw = b'{"noise":"' + b'x' * (host.INSPECTION // 32) + b'","number":41}'
         first = acquire(raw)
         second = acquire(b'{"number":1}')
         # Identical object hashes must not confer metadata selection rights.

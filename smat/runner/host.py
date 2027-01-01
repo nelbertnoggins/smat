@@ -21,8 +21,10 @@ MAX_ENCODED = runpy.run_path(str(Path(__file__).with_name("prefix.py")))["MAX_EN
 MAX = 48 * 1024 * 1024
 LIMIT = 16384
 INSPECT_LIMIT = 4096
-INPUTS = 128 * 1024 * 1024
-INSPECTION = 9 * 1024 * 1024
+INPUTS = 512 * 1024 * 1024
+INSPECTION = 32 * 1024 * 1024
+SIZE_DIGITS = len(str(MAX_ENCODED))
+STAGE_SECONDS = 90  # Per setup or seal; independent of command execution.
 CHUNK = 65536
 
 
@@ -38,7 +40,7 @@ def receive(header):
     size, line = header.split(b" ", 1)
     if (
         not size.isdigit()
-        or len(size) > 9
+        or len(size) > SIZE_DIGITS
         or int(size) > MAX_ENCODED
         or len(line) > MAX
         or not line.endswith(b"\n")
@@ -121,6 +123,8 @@ def pipe(conn, cid, args, deadline, limit, data=b"", *, sink=None):
 @contextmanager
 def disposable(image, *, environment=False):
     """Use the same fixed offline boundary for jobs and installation probes."""
+    # Inputs and expanded files coexist on tmpfs and count against memory.
+    memory = "3g" if environment else "512m"
     name = "smat-job-" + uuid4().hex
     try:
         cid = docker(
@@ -136,11 +140,11 @@ def disposable(image, *, environment=False):
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             "--pids-limit=96",
-            "--memory=1024m" if environment else "--memory=512m",
-            "--memory-swap=1024m" if environment else "--memory-swap=512m",
+            f"--memory={memory}",
+            f"--memory-swap={memory}",
             "--cpus=1",
             "--log-driver=none",
-            f"--tmpfs=/tmp:rw,exec,nosuid,nodev,size={768 if environment else 192}m,mode=1777",
+            f"--tmpfs=/tmp:rw,exec,nosuid,nodev,size={2048 if environment else 192}m,mode=1777",
             "-e",
             "HOME=/tmp",
             # Docker CLI proxy defaults can contain credentials. Clear both
@@ -169,7 +173,7 @@ def disposable(image, *, environment=False):
             "GIT_COMMITTER_EMAIL=smat@localhost",
             "--entrypoint=/usr/bin/sleep",
             image,
-            "405" if environment else "345",
+            str(315 + 2 * STAGE_SECONDS) if environment else "345",
         )
         if not re.fullmatch("[0-9a-f]{64}", cid):
             raise ValueError
@@ -240,9 +244,10 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
             raise ValueError
         if size > (INSPECTION if inspect else INPUTS) or sum(n for _, n in inputs) != size:
             raise ValueError
-    with disposable(image, environment=restore or (staged and not inspect)) as cid:
+    environment = restore or (staged and not inspect)
+    with disposable(image, environment=environment) as cid:
         guest = ["python", "-I", "/guest.py"]
-        deadline = time.monotonic() + (45 if staged or restore else 20)
+        deadline = time.monotonic() + (STAGE_SECONDS if environment else 20)
         if staged:
             setup = ["python", "-I", "-c", RECEIVE, json.dumps(inputs)]
             code, platform, _ = pipe(conn, cid, setup, deadline, LIMIT, attachment)
@@ -289,7 +294,8 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
                 result.update(state="failed", error="Installer exited nonzero; no environment saved")
             else:
                 status, _, large = pipe(
-                    conn, cid, helper("freeze"), time.monotonic() + 45, MAX_ENCODED, sink=sink
+                    conn, cid, helper("freeze"), time.monotonic() + STAGE_SECONDS,
+                    MAX_ENCODED, sink=sink
                 )
                 if status or large:
                     result.update(state="failed", error="Missing, unsafe or oversized /tmp/smat-tools prefix")

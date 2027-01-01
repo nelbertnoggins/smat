@@ -173,7 +173,7 @@ messages and no read confirmations. The starter’s 65 produced five deliveries
 and in order. This isolates batching; it does not reconstruct historical
 read acknowledgements, message interleaving, wall time or billing.
 
-[Transport limits](stage-11-launcher-skill.md#limit-peer-destinations): 120 s
+Transport limits at trial time (see [current limits](stage-11-launcher-skill.md#limit-peer-destinations)): 120 s
 for a binary instead of 15 s; still 15 s for JSON. Connection limit 10 s;
 abort below 1 KiB/s for 15 s. Two active jobs per run, 128 total. Two acquisitions
 can be admitted together, but the [task lock](../../smat/jobs.py) serializes

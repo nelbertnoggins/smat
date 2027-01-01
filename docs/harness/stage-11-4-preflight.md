@@ -448,6 +448,9 @@ containers): scripted controller 91,436; host broker 41,792. Cache cleared.
 
 ## Streaming preflight limits
 
+These are the **historical** limits for the SDK and Sitekeep comparisons.
+See [large tooling control](#large-tooling-control) for the later increase.
+
 Predeclare one binary path for pinned wheels and SDKs. Allow 128 MiB per
 binary or combined install input, 256 MiB of reservations per run including
 failures, and 512 MiB per task including staging. Keep a small default request
@@ -613,7 +616,7 @@ Before the [technology comparison](stage-11-4-technology-selection.md#controlled
 [Playwright ARM64 Chromium 1148 archive](https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/1148/chromium-linux-arm64.zip)
 returned 307 to `playwright.download.prss.microsoft.com` at the same path;
 the target advertised 173,102,352 bytes (HTTP 200). **No browser download**:
-this alone exceeds 128 MiB, independently of any OS dependencies. This was
+this alone exceeded the then-current 128 MiB, independently of any OS dependencies. This was
 route observation, not a successful live redirect through SMAT. No wildcard,
 Azure account, fallback mirror or signed URL grant. [Offline transport tests](../../tests/test_acquisition.py)
 cover screened hops and refusals. Document and metadata requests still
@@ -643,3 +646,51 @@ links. Two fresh jobs after input removal reported Node v24.19.0, npm 11.17.0
 and Playwright Core CLI 1.49.1. Cache cleanup passed. This demonstrates
 real package installation via explicit entry points, not `npm ci`, automatic
 resolution, native modules, browser launch or autonomous upstream discovery.
+
+## Large tooling control
+
+**After A/A2/B/C**, raise the fixed ceilings without changing the stock
+image, network grants, pin checks, non-root execution or concurrency. The
+173,102,352-byte Chromium archive [observed above](#node-and-npm-control)
+would fit the new binary budget. Two npm project documents also exceeded
+[the previous metadata limit](stage-11-4-selection-results.md#c--node-present-python-chosen-before-the-first-result-read).
+Neither finding proves that a size refusal caused the original choice of
+Kaleido. Apply the same limits to browsers, SDKs and other distributions.
+
+| Resource | During Sitekeep controls | Now |
+| --- | ---: | ---: |
+| Pinned request or combined installation inputs | 128 MiB | 512 MiB |
+| Default binary reservation if omitted | 9 MiB | 16 MiB |
+| Registry JSON / combined inspection | 512 KiB / 9 MiB | 4 MiB / 32 MiB |
+| Reservations per run, including retries and hits | 256 MiB | 2 GiB |
+| Retained task objects including staging | 512 MiB | 4 GiB |
+| Installed payload / regular files | 320 MiB / 32,768 | 1 GiB / 65,536 |
+| Scratch / RAM per install or reuse job | 768 MiB / 1 GiB | 2 GiB / 3 GiB |
+| Binary deadline across hops | 120 s | 300 s |
+| Environment setup or sealing, each | 45 s | 90 s |
+
+Inputs and expanded files can coexist on scratch. The store can retain two
+maximum input sets and two maximum environments including record overhead.
+The attachment bound is derived (1,090,977,813 bytes), not a new knob. The
+broker now accepts ten-digit lengths up to that bound; two installations
+can temporarily stage 3.0321 GiB of payload on the host in addition to task
+storage. See [operator sizing](stage-11-launcher-skill.md#grant-task-local-tooling).
+The 32 inputs per install, 128 jobs, two active slots and serialized task
+acquisitions are unchanged. Registry JSON is still buffered for validation;
+inspection output, inventory pages and document lookup did not grow.
+
+**Offline boundary test.** In a disposable probe application with empty
+`/work`, disk-backed private home, test DB and matching stock runner broker,
+run `python -m probes.harness.large_tooling_scenario --allow-large-fixture`.
+The [control](../../probes/harness/large_tooling_scenario.py) substitutes a
+synthetic HTTP response stream, not a published browser. A scripted peer
+acquired exactly 536,870,912 SHA-256-pinned bytes. A non-root offline job
+concatenated two copies into one ordinary file. Sealing, transfer and storage
+produced a 1,073,741,858-byte object (1 GiB plus 34 bytes of framing); the
+install job took 7.977 s wall. After input deletion, **two fresh jobs**
+verified the expanded SHA-256 in 7.494 s wall for the pair. Repeating with
+the fixture-only `.invalid` host and an explicit purge assertion took 5.718 s
+and 5.682 s respectively. Both purges removed the sole remaining object. This exercises the controller, database, Docker
+relay and runner, not HTTPS throughput, browser pin discovery, extraction,
+[OS libraries](stage-11-4-technology-selection.md#browser-prerequisites-are-a-separate-variable)
+or a successful browser launch.

@@ -253,27 +253,34 @@ not a restricted query language. Withhold isolated execution to keep
 metadata access to [inventory pages](stage-11-4-preflight.md#peer-tools-and-broker).
 
 [Wheels and SDKs](stage-11-4-preflight.md#buffered-or-streaming) use the same
-streaming path. These are fixed preflight ceilings, not new settings:
+streaming path. These [post-Sitekeep ceilings](stage-11-4-preflight.md#large-tooling-control) are fixed, not new settings:
 
-- **Acquisition:** 128 MiB per binary and per combined install input set.
-  Set `max_bytes` to the known distribution size; the default is 9 MiB.
-  JSON is capped at 512 KiB per request and 9 MiB per inspection. Each accepted
-  request reserves its maximum against 256 MiB/run, even on failure or cache hit.
-  For acquisitions, `seconds` records the transfer deadline (120 s for
+- **Acquisition:** 512 MiB per binary and per combined install input set.
+  Set `max_bytes` to cover the distribution and any redirect bodies; the
+  default is 16 MiB. This is not an automatic 512 MiB reservation.
+  Registry JSON is capped at 4 MiB per request and 32 MiB per inspection. Each accepted
+  request reserves its maximum against 2 GiB/run, even on failure or cache hit.
+  For acquisitions, `seconds` records the transfer deadline (300 s for
   binaries, 15 s for JSON), not elapsed time. The connection limit is 10 s;
   sustained speed below 1 KiB/s for 15 s aborts a transfer. Two acquisitions
   can occupy both slots, but only one downloads at a time per task. Waiting
   for the task storage lock counts against the run, not the transfer deadline.
   A policy refusal records the normalized hostname in the operator database
   (`denied_origins`), not the path, peer reply or export. Treat it as private.
-- **Storage:** 512 MiB of task objects including partial writes. Each installed
-  environment may contain 320 MiB in 32,768 ordinary files. The serialized
+- **Storage:** 4 GiB of task objects including partial writes. Each installed
+  environment may contain 1 GiB in 65,536 ordinary files. The serialized
   environment counts against storage, not a second download reservation.
 - **Execution:** installation and jobs selecting an environment each allow
-  768 MiB of scratch within 1 GiB RAM. Other jobs retain 192/512 MiB. Allow
-  about 1 GiB of additional private temporary space on the **broker host**
-  for two simultaneous transfers. Jobs share the two active slots and 128
-  total jobs per run with ordinary commands. `BUSY` means wait for a slot
+  2 GiB of scratch within 3 GiB RAM, with up to 90 s each for environment
+  setup and sealing, separate from the command (up to 300 s). Other jobs
+  retain 192/512 MiB. Two full installations can use 6 GiB RAM in total and
+  just over 3 GiB of additional private temporary storage on the
+  **broker host**. Allow space for filesystem overhead. These are caps, not reserved
+  capacity. Budget separately for peers, app, database and Docker; on a
+  12 GiB engine avoid planning for six busy peers and two maximum-size
+  jobs at once. Use a disk-backed task home and broker temporary directory.
+  Jobs share the two active slots and 128 total jobs per run with
+  ordinary commands. `BUSY` means wait for a slot
   and make a new request; `LIMIT` is not a transient slot refusal.
 
 A completion notification can summarize up to 16 consecutive results for

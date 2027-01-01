@@ -190,13 +190,14 @@ class Transfers(unittest.TestCase):
             )
 
         self.curl.return_value = [b"HTTP/2 200 \r\nContent-T", b"ype: application/octet-stream\r\n\r\nab", b"c"]
-        self.assertEqual(fetch(), b"abc")
+        with patch("smat.sources.time.monotonic", return_value=10):
+            self.assertEqual(fetch(), b"abc")
         cmd = self.curl.call_args.args[0]
         self.assertIn("files.pythonhosted.org:443:93.184.216.34", cmd)
         self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "5")
-        self.assertEqual(cmd[cmd.index("--max-time") + 1], "120")
+        self.assertEqual(float(cmd[cmd.index("--max-time") + 1]), self.curl.call_args.args[2])
         self.assertEqual(cmd[cmd.index("--speed-time") + 1], "15")
-        self.assertEqual(self.curl.call_args.args[2], 120)
+        self.assertEqual(self.curl.call_args.args[2], 300)
         self.curl.return_value = [b"HTTP/2 200 \r\nContent-Type: text/plain\r\n\r\nok"]
         sources.web("https://example.org/")
         self.assertEqual(self.curl.call_args.args[2], 15)
@@ -243,7 +244,7 @@ class Transfers(unittest.TestCase):
         self.assertEqual(content, b"abc")
         self.assertEqual(history, [dict(status=307, host="nodejs.org")])
         cmd, _, seconds = self.curl.call_args.args
-        self.assertEqual(seconds, 114)
+        self.assertEqual(seconds, sources.BINARY_SECONDS - 6)
         self.assertEqual(cmd[cmd.index("--max-filesize") + 1], "3")
         self.assertIn("nodejs.org:443:93.184.216.34", cmd)
         self.assertNotIn("abc", str(cmd))

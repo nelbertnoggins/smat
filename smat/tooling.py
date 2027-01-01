@@ -17,20 +17,20 @@ from .runner.host import INPUTS, INSPECTION, MAX_ENCODED, chunks
 from .runner.objects import ObjectError, Store
 
 MIB = 1024 * 1024
-QUOTA = 512 * MIB
-RUN_BYTES = 256 * MIB
-METADATA = 512 * 1024
+QUOTA = 4096 * MIB
+RUN_BYTES = 2048 * MIB
+METADATA = 4 * MIB
 Filename = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,199}$")]
 
 
 class Acquire(Arguments):
-    """Queue a public HTTPS distribution pinned by sha256 (hex) or integrity (one sha512-BASE64), or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). Pinned distributions only: up to 3 screened redirects. No queries, credentials or private information. Check job; use its ID, not the digest, to install. Set max_bytes to the expected size (default 9 MiB, up to 128 MiB; JSON capped at 512 KiB). This reserves that much of 256 MiB/run even on failure or cache hit."""
+    """Queue a public HTTPS distribution pinned by sha256 (hex) or integrity (one sha512-BASE64), or metadata=true for untrusted registry JSON (no hash needed; filter with inspect_metadata if available, or page with inventory). Pinned distributions only: up to 3 screened redirects. No queries, credentials or private information. Check job; use its ID, not the digest, to install. Set max_bytes to cover the expected size plus redirect bodies (default 16 MiB, up to 512 MiB; JSON capped at 4 MiB). This reserves that much of 2 GiB/run even on failure or cache hit."""
 
     url: str = Field(min_length=1, max_length=512)
     sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     integrity: str | None = Field(None, pattern=r"^sha512-[A-Za-z0-9+/]{86}==$")
     metadata: bool = False
-    max_bytes: int = Field(9 * MIB, ge=1, le=INPUTS)
+    max_bytes: int = Field(16 * MIB, ge=1, le=INPUTS)
 
     @model_validator(mode="after")
     def check(self):
@@ -64,11 +64,11 @@ class InputCommand(Arguments):
 
 
 class Install(InputCommand):
-    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (128 MiB combined). Run command there to populate /tmp/smat-tools (320 MiB, 32768 ordinary files, no links). Check job for environment ID."""
+    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (512 MiB combined). Run command there to populate /tmp/smat-tools (1 GiB, 65536 ordinary files, no links). Check job for environment ID."""
 
 
 class InspectMetadata(InputCommand):
-    """Filter registry JSON offline without a checkout. Map filenames to this run's metadata acquisition job IDs (9 MiB combined). Command runs in /tmp/inputs; parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
+    """Filter registry JSON offline without a checkout. Map filenames to this run's metadata acquisition job IDs (32 MiB combined). Command runs in /tmp/inputs; parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
 
 
 class Inventory(Arguments):

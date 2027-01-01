@@ -12,8 +12,8 @@ from pathlib import Path
 
 PREFIX = Path("/tmp/smat-tools")
 MAX_PATH = 256
-MAX_FILES = 32768
-MAX_BYTES = 320 * 1024 * 1024
+MAX_FILES = 65536
+MAX_BYTES = 1024**3
 HEADER = struct.Struct("!HBI")
 MAGIC = b"SMAT-prefix-1\n"
 MAX_ENCODED = MAX_BYTES + MAX_FILES * (MAX_PATH + HEADER.size) + len(MAGIC) + HEADER.size

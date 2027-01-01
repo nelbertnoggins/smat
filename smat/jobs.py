@@ -199,7 +199,11 @@ def request(task, run, job):
             sock.sendall(host.frame(data | params, size))
             for part in parts:
                 sock.sendall(part)
-        until = time.monotonic() + job["seconds"] + 115
+        # Allow for both staging and sealing in addition to command time.
+        overhead = 115
+        if job["operation"] in ("install", "execute"):
+            overhead = 2 * host.STAGE_SECONDS + 25
+        until = time.monotonic() + job["seconds"] + overhead
         while not select.select([sock], [], [], 0.2)[0]:
             if time.monotonic() > until or not active(run, job["job_id"]):
                 raise TimeoutError

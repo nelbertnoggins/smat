@@ -149,7 +149,8 @@ review under [Stage 11.5](stage-11-5-public-resources-and-research.md#public-tra
 `install --with-deps chromium` combines that step with browser installation.
 An operator reports **roughly 300 MB of files on Ubuntu** for working
 Chromium prerequisites. This is a planning estimate, not a measured Debian
-ARM64 download, installed delta or reason to raise SMAT's 320 MiB limit.
+ARM64 download or installed delta. The [later budget increase](stage-11-4-preflight.md#large-tooling-control)
+addresses archive and installation size, not missing OS dependencies.
 The browser binary, shared libraries, fonts and caches have different costs.
 
 In a separate disposable image build, inventory missing packages and measure
@@ -164,7 +165,9 @@ in the worker image, runtime privilege escalation or host package changes.
 ## Controlled comparison
 
 [Results for A2, B and C](stage-11-4-selection-results.md) are separate from
-this design. D–F and the locked project have not run.
+this design. D–F and the locked project have not run. For comparisons to C,
+reproduce its historical budgets or rerun C under the new ones; do not
+attribute a simultaneous change in budgets and runtime to runtime alone.
 
 **Revised order.** Resolve the known integrity mismatch **before** comparing
 runtime availability. First support SHA-512, review and extend exact origins,

@@ -125,6 +125,6 @@ class Tooling(BaseModel):
             return "tooling: disabled"
         return (
             f"tooling: {self.model_dump_json()} (acquire permits outbound HTTPS); "
-            "128 MiB/download or install set, 256 MiB/run acquisition reservations, 512 MiB/task, "
-            "320 MiB/32768 files installed, 2 active/128 total jobs"
+            "512 MiB/download or install set, 2 GiB/run acquisition reservations, 4 GiB/task, "
+            "1 GiB/65536 files installed, 3 GiB RAM per environment job, 2 active/128 total jobs"
         )
