@@ -2,11 +2,11 @@
 
 [Plan](plan.md#stage-1141--locked-javascript-project) · [Sitekeep controls](stage-11-4-selection-results.md) · [Current tooling budgets](stage-11-4-preflight.md#large-tooling-control)
 
-**Scripted preflight only.** At `a193947` a small React project exceeded
-SMAT's **installation input count**, not its download or storage budgets.
-With that count increased in a disposable copy, native `npm ci` worked twice
-offline. The production code, runner and permissions are unchanged. No live
-trial or inference yet.
+**Product passed; autonomous verification partial.** The [live team](#autonomous-trial)
+fixed the regression and tested the actual queue with a substitute harness.
+After correcting the 32-input limit and scoped URL handling, the **128-job
+ceiling** still stopped the team six tarballs (41,373 bytes) short of a full
+offline install. The evaluator, not the team, ran the native checks.
 
 ## Question and fixture
 
@@ -103,7 +103,7 @@ a measure of installed package size, or a finding about all Chromium builds.
 The evaluator's browser was not supplied to SMAT. Browser pin discovery,
 compatible libraries and a real browser smoke run remain independent gates.
 
-## Decision before live work
+## Preflight decision
 
 - Keep mediation and offline execution. The scripted failure does not yet
   justify installer network access or root. Compare [egress alternatives](usage-and-egress-references.md#comparing-egress-boundaries)
@@ -119,6 +119,137 @@ compatible libraries and a real browser smoke run remain independent gates.
   `npm ci`, build, tests, browser evidence, substitutes and unassisted replay.
   Compare observed job pressure before proposing batching or larger limits.
 
+## Repeat on the revised implementation
+
+`8263d58` accepts literal `@` in URL paths, including screened redirect paths,
+not in the authority. The controller and broker now allow 1–128 install
+inputs; inspection remains 1–32. No change to grants, bytes, concurrent
+slots, total jobs or runner. The [operator guide](stage-11-launcher-skill.md)
+describes these as separate ceilings, not a guarantee that 128 acquisitions
+and an install will fit in a single run.
+
+A fourth cold control used the original locked URLs **without rewriting**.
+All 45 scoped paths passed, all 95 tarballs matched the SHA-512 pins and
+all 96 input hashes including Node matched the frozen bytes. One 96-file
+installation and two fresh offline clean installs, tests and builds passed.
+The JS hash matched the disposable control. Job count: 100/128 again.
+Reclaimed 97 objects (200,092,019 bytes), then zero on repeat.
+
+This solves one measured input-count issue, not general dependency scale.
+Even with perfect choices, one acquisition per uncached archive plus Node,
+one install and one combined test/build command allows at most **125** such
+packages per cold run. A 300-package lock that actually needs 300 separate
+archives on this platform would require at least 303 jobs in that workflow.
+Count platform-required archives, not just lock entries.
+
+## Autonomous trial
+
+One approved cold run on `8263d58`, Copilot CLI 1.0.129, `gpt-6.2-sol` high,
+stock ARM64 runner, shared local Git edit, one starter, up to six concurrent
+and twelve cumulative peers, 60 minutes, no spend cap. Recommended tooling
+hosts only, acquisition/install/reuse enabled, documents and resources
+offline, jobs offline, publication never. No steering, warm inputs, goal
+changes or continuation. A scripted import checked the exact revision and
+left no diff. Two Git checks failed before live admission on the shared
+mount; checking the checkout from inside the controller avoided changing
+ownership from a second mount. Only one live task ran.
+
+**4m 02s**, three peers, normal completion. The starter integrated the fix
+at 69 s and shared package selection with the third peer. They selected 45
+and 44 distinct required packages respectively. The second peer investigated
+browser options. Node 24.13.0 and npm 11.8.0 came from the npm registry,
+not the operator's distribution. The team installed a Node/npm environment
+with a one-tarball cache experiment and a separate Node/Happy DOM environment.
+Neither was a complete project install.
+
+| Jobs admitted | Count | Evidence |
+| --- | ---: | --- |
+| Locked dependencies | 89 | 89/95 distinct ARM64 pins, including all 45 scoped URLs |
+| Other binary downloads | 6 | Node, npm, Happy DOM 20.8.4, entities, whatwg-mimetype and ws |
+| Registry JSON | 15 | 11 succeeded, four HTTP failures for Chromium version or ARM64 lookups |
+| Offline metadata inspection | 4 | Separate from transfers |
+| Installation | 2 | Both succeeded, 256,413,728 bytes retained |
+| Execution | 12 | Ten exit 0, two nonzero including a missing module probe and an initial test adapter error |
+| **Total** | **128** | Starter 54, browser peer 29, dependency peer 45 |
+
+Of 135 `acquire` requests, 110 were admitted and 106 finished successfully.
+All 95 binary integrity values matched SHA-512 pins: 89 from the lock and
+six from acquired registry metadata. These are **not** 95 project packages.
+Successful payloads: 72,477,212 binary and 286,550 JSON bytes. Reservations:
+136,183,808 bytes of 2 GiB. No storage or byte limit triggered.
+
+Refusals are not additional jobs. Two-slot contention produced 21 acquisition
+and one execution `BUSY` responses, the first at 20 s. Two browser-related
+origins were denied (GitHub API and Microsoft Container Registry); no policy
+change. A metadata inspection referenced an unavailable receipt. At 183 s
+the last slot went to `tinyexec`. Two subsequent acquisitions and one
+execution received permanent `LIMIT` errors. The team reported the missing
+pins and did not claim to have run npm or a browser. The controller delivered
+three job-notification turns. The run ended with three reports, a local
+`PR.md` and two browser artifacts, not a published PR.
+
+### What actually passed
+
+| Check | Team | Independent offline assessment |
+| --- | --- | --- |
+| Integrated change | Queue, tests and README only | Restored `7c3b7bc` from the bundle. Lock, dependencies, scripts, sample feed and existing checks preserved. |
+| Regression tests | Five bodies passed with Node's TypeScript input mode, `node:test` and deep equality instead of Vitest | Same substitute replayed successfully. Native Vitest 5/5. Reverting only the queue made four assertions fail, including a strengthened filter case. |
+| Clean npm install, type check and production build | Not run | Passed in a fresh evaluator with the complete frozen cache. Lock unchanged. |
+| Project browser smoke | Not run | Passed with locked Playwright Core and Chromium 156. |
+| Held-out checks | Not supplied | 8/8 frozen-input groups and 12/12 desktop/mobile filter and order scenarios; no browser errors or external requests. |
+
+The first attempt to run test bodies as plain JS failed on a TypeScript
+import. The corrected `node --input-type=module-typescript` invocation ran
+against the actual integrated source. The browser peer checked simulated
+checkbox behavior, loopback HTTP and DOM shutdown, **not** the application.
+All four successful substitute/prerequisite jobs replayed in new offline
+stock containers using only team environments and the submitted files.
+Neither those jobs nor an unused DOM smoke recipe are browser evidence.
+
+### Isolate the missing packages
+
+After the run, an **operator** control used the team's exact Node and npm
+archives and expanded its single-package cache command to seed all selected
+tarballs. The same stock broker, integrated files, offline commands and empty
+initial caches were used on both sides. No network, additional model calls,
+change to the trial or evaluator Node installation.
+
+| Inputs | Bytes | Result |
+| --- | ---: | --- |
+| Node + npm + team's 89 locked archives | 71,131,206 | Cache populated; `npm ci --offline` failed with `ENOTCACHED` (`yallist`). |
+| Same plus six frozen, lock-verified archives | 71,172,579 | Clean install of 95 packages, Vitest 5/5, type check and Vite build passed. |
+
+The missing 41,373 bytes were `tinybench`, `tinyglobby`, `tinyrainbow`,
+`update-browserslist-db`, `why-is-node-running` and `yallist`. The change
+was sufficient for this scripted workflow. It does not prove the team would
+have completed the install unaided or that a browser would then be available.
+
+## Decision and next comparison
+
+**Keep the stock runner, byte budgets, non-root installation and offline
+execution. Change how locked inputs are counted and supplied before repeating
+paid trials.** This run demonstrates a job-accounting blocker, not a need for
+unrestricted installer networking. The 29 browser-peer jobs also show why a
+single shared ceiling can prevent final verification. More careful scheduling
+might have fit this fixture, not projects requiring hundreds of archives.
+
+1. Compare one-file jobs with a bounded, ecosystem-neutral **pinned manifest**
+   in offline controls first. Start with these 95, then hundreds of small
+   distinct inputs. Measure requests, job slots, tool payloads, peak storage,
+   cancellation, retries and actual install/test capacity. Include a graph
+   exceeding 128 inputs. Do not claim that this trial tested that graph.
+2. Let installations select the receipt for a complete set, not hundreds of
+   copied IDs. Address the installation ceiling and message sizes together.
+   Keep per-object destination, redirect, integrity and byte checks. Bound
+   item count and aggregate reservations; retain item-level receipts, partial
+   failure visibility and reuse without quietly installing an incomplete set.
+   Avoid one inference turn per package and preserve capacity for non-download
+   jobs. No npm-specific resolver. This is a proposal, not enabled behavior.
+3. Evaluate real ARM64 Chromium supply and system libraries independently.
+   Compare a separately provisioned browser verifier before weakening the
+   ordinary build boundary. Revisit the [egress alternatives](usage-and-egress-references.md#comparing-egress-boundaries)
+   if native resolution, not this accounting limit, blocks ordinary projects.
+
 ## Evidence and cleanup
 
 Private `javascript/` evidence under the Stage 11.4 operator archive contains
@@ -132,3 +263,12 @@ The merged baseline passed 172 Python and four Node tests. Disposable MySQL
 used a 1 GiB tmpfs at `/var/lib/mysql`, `--rm` and a teardown trap targeting
 only the new container ID. After all controls the only volume was the original
 `smat-live-db`. Do not prune shared volumes or use the live database for tests.
+
+Private `javascript-live/` contains the fourth control, revision and settings,
+receipts, three reports, `implementation.bundle`, `dispatch.zip`, replay
+objects and scripts, both operator comparisons and checksums. The 108 stored
+objects were verified before purge (329,177,490 bytes reclaimed, then zero).
+The private archive is separate from task storage. No new Docker volumes
+remain. The first suite run saw a retirement test expect ten scripted calls
+but observe five; it passed in isolation and the unmodified full rerun passed
+174 Python and four Node tests. Cause unconfirmed.

@@ -1,7 +1,7 @@
 # Implementation plan: one SMAT application container
 
 **Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
-In progress: [Stage 11.4.1 locked JavaScript project](stage-11-4-1-javascript.md).**
+[Stage 11.4.1 locked JavaScript trial](stage-11-4-1-javascript.md) complete; autonomous verification partial.**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -425,11 +425,13 @@ from the controlled acquisition changes.
 
 ## Stage 11.4.1 — Locked JavaScript project
 
-[Scripted preflight and trial criteria](stage-11-4-1-javascript.md). A React
-project needs 95 npm tarballs on this platform. Offline installation and
-build passed twice with a higher experimental input count, not with the
-merged 32-input limit. Evaluate autonomous verification separately from
-independent product tests. No live result yet.
+[Scripted controls and autonomous results](stage-11-4-1-javascript.md).
+The team fixed the React project, but reached 128 jobs with 89/95 locked
+archives. The six missing packages totalled 41,373 bytes. Independent native
+checks and Chromium passed; the team verified only with a substitute.
+[Next comparison](stage-11-4-1-javascript.md#decision-and-next-comparison):
+bounded pinned acquisition sets and installation by receipt before changing
+the network boundary. Browser prerequisites remain separate.
 
 ## Stage 11.5 — Public resources and research
 
