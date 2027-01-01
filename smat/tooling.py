@@ -64,11 +64,11 @@ class InputCommand(Arguments):
 
 
 class Install(InputCommand):
-    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (128 MiB combined). Run command there to populate /tmp/smat-tools (320 MiB, 32768 ordinary files, no links). E.g. python -m pip install --no-index --find-links=. --only-binary=:all: --no-compile --target /tmp/smat-tools NAME. Check job for environment ID."""
+    """Queue a non-root offline installation without a checkout. Map filenames to successful acquisition job IDs under /tmp/inputs (128 MiB combined). Run command there to populate /tmp/smat-tools (320 MiB, 32768 ordinary files, no links). Check job for environment ID."""
 
 
 class InspectMetadata(InputCommand):
-    """Filter registry JSON offline without a checkout. Map filenames to this run's metadata acquisition job IDs (9 MiB combined). Command runs in /tmp/inputs; use e.g. python -I to parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
+    """Filter registry JSON offline without a checkout. Map filenames to this run's metadata acquisition job IDs (9 MiB combined). Command runs in /tmp/inputs; parse JSON as data, never execute it. No files retained. Read job for exit_code, truncated and untrusted output (4096 bytes max)."""
 
 
 class Inventory(Arguments):

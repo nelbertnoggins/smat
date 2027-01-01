@@ -74,7 +74,7 @@ class Save(Arguments):
 
 
 class Execute(Arguments):
-    """Start an offline shell job on a disposable copy, returning a job ID. Check with job. Optional capture saves resulting files for view/amend, never .git. Changes otherwise vanish. Use integration to verify final tree. If reuse granted, environment selects an installed job ID (PATH and PYTHONPATH set)."""
+    """Start an offline shell job on a disposable copy, returning a job ID. Check with job. Optional capture saves resulting files for view/amend, never .git. Changes otherwise vanish. Use integration to verify final tree. If reuse granted, environment selects an installed job ID (/tmp/smat-tools/bin prepended to PATH; inspect the environment for other search paths)."""
 
     space: Space | None = None
     version: Identifier | None = None
