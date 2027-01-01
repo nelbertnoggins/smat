@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**[Scripted broker preflight](stage-11-4-2-preflight.md#broker-preflight) and [autonomous Dispatch desk comparison](stage-11-4-2-dispatch-results.md) passed. Offline remains the default.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**[Broker preflight](stage-11-4-2-preflight.md#broker-preflight), [autonomous repair](stage-11-4-2-dispatch-results.md) and [new dependency trial](stage-11-4-2-feature-results.md) passed. Offline remains the default.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -222,7 +222,7 @@ Run the first three npm controls before considering live inference.
 | 2. Remove only the lock from a fresh copy | Native resolution creates a reviewable lock; a second clean offline job installs from it and passes the original suite. Don't require identical versions without a frozen registry. |
 | 3. Request a specified dependency maintenance change | Use a validated target, e.g. a published fixed release for an operator-supplied advisory. Check the resolved graph, peer compatibility, intended version and diff, not just the manifest. No claim that the earlier illustrative React request fixes a vulnerability. |
 | 4. Migrate Node 24 to the Node 26 LTS line | Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
-| 5. Add a feature requiring a new dependency | Check the feature and existing behavior after a clean install. Record an unnecessary dependency separately. |
+| 5. Add a feature requiring a new dependency | [CSV export passed](stage-11-4-2-feature-results.md): one exact production dependency, unchanged existing versions, reproducible build and 20 independent browser downloads. The brief required a library; unnecessary additions were not tested. |
 | 6. Create a new framework application | Check framework initialization, new lock and build without an existing cache. |
 | 7. Update a Go module | Check native module resolution, checksums and tests without adding a SMAT registry resolver. |
 | 8. Browser verification | [Scripted control](stage-11-4-2-preflight.md#playwright-installation-is-not-verification): browser-only download succeeded; launches needed both system libraries and PID headroom. Keep operator and team verification separate. |

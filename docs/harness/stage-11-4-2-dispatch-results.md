@@ -151,6 +151,6 @@ logs and replay instructions. Both tooling purges found zero objects. The trial
 application, temporary database, job containers and dedicated command bridge
 were removed.
 
-The next useful comparison is a **new dependency or lock change** with a
-reviewed diff and clean replay. The [other proposed trials](stage-11-4-2-native-dependencies.md#trials-and-scoring)
+The [CSV follow-up](stage-11-4-2-feature-results.md) added a new dependency
+with a reviewed lock diff and clean offline replay. The [other proposed trials](stage-11-4-2-native-dependencies.md#trials-and-scoring)
 and any restricted installer are separate decisions, not results of this run.

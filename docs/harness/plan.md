@@ -448,8 +448,10 @@ passed two cold builds with larger environment budgets and passed cleanup
 after a recovery fix. In the [autonomous comparison](stage-11-4-2-dispatch-results.md),
 one peer ran the project tests, build and Chromium checks in six jobs versus
 128 jobs without a complete install in Stage 11.4.1. Network traffic and model
-costs were not measured. A new dependency or lock change remains a useful
-follow-up. A proxy-restricted installer is a separate option.
+costs were not measured. The [CSV feature trial](stage-11-4-2-feature-results.md)
+added a new dependency without changing existing versions. A clean offline
+install reproduced the build and 20 browser downloads passed. Creating a new
+project and testing a proxy-restricted installer remain separate options.
 Keep offline defaults and optional mediated retrieval;
 the trial requires explicit grants on both broker and run.
 
