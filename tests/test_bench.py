@@ -6,6 +6,7 @@ import io
 import os
 import socket
 import socketserver
+import subprocess
 import threading
 import time
 import unittest
@@ -24,6 +25,13 @@ from smat.workspaces import Task, git
 
 
 class Boundary(test_tasks.Fixture):
+    def test_pid_usage_is_best_effort_and_never_invents_zeroes(self):
+        with patch.object(host.subprocess, "run") as probe:
+            probe.return_value.stdout = b"limit 4096\ndenied 3\npeak unavailable\n"
+            self.assertEqual(host.pid_usage("id"), {"limit": 4096, "peak": None, "denied": 3})
+            probe.side_effect = subprocess.TimeoutExpired("docker", 2)
+            self.assertEqual(host.pid_usage("id"), {"limit": None, "peak": None, "denied": None})
+
     def test_binary_broker_frames(self):
         payload = b"\n\x00\xff" * 65536
         header = host.frame({"capture": False}, len(payload))
@@ -746,11 +754,13 @@ class Workbench(test_tasks.Fixture):
             failed = run(a, "install", files=refs, command=install)
             self.assertEqual(failed["state"], "failed", failed)
             self.assertIn("No matching distribution", failed["output"])
+            self.assertIn("pids", failed)
             self.assertNotIn("environment", failed)
             refs[number[0]] = acquire(a, number[0])
             self.wait(b, refs[number[0]])
             installed = run(b, "install", files=refs, command=install)
             self.assertEqual(installed["state"], "finished", installed)
+            self.assertIn("pids", installed)
             env = installed["environment"]
             self.assertEqual(installed["platform"]["system"], "Linux")
             self.assertEqual(installed["parameters"]["files"], refs)
@@ -773,6 +783,7 @@ class Workbench(test_tasks.Fixture):
         with patch("smat.sources._chunks") as fetch:
             first = run(a, "execute", **args, capture=True)
             self.assertEqual(first.get("output"), "42\n", first)
+            self.assertIn("pids", first)
             self.assertEqual(first["output_tree"], first["tree_id"])
             self.assertEqual(first["parameters"]["digests"][env], installed["sha256"])
             self.assertEqual(git(self.work, "show", ":a"), "staged")
@@ -806,6 +817,48 @@ class Workbench(test_tasks.Fixture):
             self.assertEqual(self.call(c, "install", {"files": refs, "command": install})["error"]["code"], "NOT_FOUND")
             self.end()
             fetch.assert_not_called()
+
+    def test_pid_burst_and_denials_survive_job_export(self):
+        image = self.broker()
+        (peer,) = self.start(Task.new(self.work, self.home, runner=image))
+        # Threads have exited by the time the broker reads the counters.
+        command = """python - <<'PY'
+import threading
+release = threading.Event()
+threads = []
+try:
+    for _ in range(300):
+        thread = threading.Thread(target=release.wait)
+        thread.start()
+        threads.append(thread)
+finally:
+    release.set()
+    for thread in threads:
+        thread.join()
+PY"""
+        def burst():
+            return self.wait(peer, self.result(peer, "execute", command=command)["job"])
+
+        passed = burst()
+        self.assertEqual(passed.get("exit_code"), 0, passed)
+        usage = passed["pids"]
+        if usage["limit"] is None:
+            self.skipTest("PID counters require a private cgroup v2 with pids enabled")
+        self.assertEqual(usage["limit"], 4096)
+        if usage["peak"] is not None:
+            self.assertGreaterEqual(usage["peak"], 301)
+        self.assertEqual(usage["denied"], 0)
+        # Cap just this test container; don't try to exhaust the normal allowance.
+        with patch.object(host, "JOB_PIDS", 64):
+            failed = burst()
+        self.assertNotEqual(failed["exit_code"], 0)
+        self.assertEqual(failed["pids"]["limit"], 64)
+        self.assertGreater(failed["pids"]["denied"], 0)
+        if usage["peak"] is not None:
+            self.assertEqual(failed["pids"]["peak"], 64)
+        exported = self.c.export(self.run)["task"]["workbench"]["jobs"]
+        self.assertEqual([j["pids"] for j in exported], [failed["pids"], usage])
+        self.end()
 
     def test_real_build_repair_integration(self):
         image = self.broker()
@@ -901,12 +954,11 @@ PYTHON"""
         self.assertTrue(row["truncated"])
         self.assertEqual(len(row["output"]), 16384)
         self.assertEqual(self.result(b, "view", path="a")["text"], "base\n")
-        self.assertEqual(
-            self.wait(
-                a, self.result(a, "execute", command="sleep 20", seconds=1)["job"]
-            )["state"],
-            "timeout",
+        expired = self.wait(
+            a, self.result(a, "execute", command="sleep 20", seconds=1)["job"]
         )
+        self.assertEqual(expired["state"], "timeout")
+        self.assertIn("pids", expired)
         key = self.result(a, "execute", command="sleep 20")["job"]
         self.assertEqual(
             self.call(b, "job", {"job": key, "cancel": True})["error"]["code"], "DENIED"

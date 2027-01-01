@@ -28,6 +28,7 @@ INSPECTION = 32 * 1024 * 1024
 SIZE_DIGITS = len(str(MAX_ENCODED))
 STAGE_SECONDS = 90  # Per setup or seal; independent of command execution.
 CHUNK = 65536
+JOB_PIDS = 4096  # Per disposable job, including threads.
 
 
 def frame(message, size=0):
@@ -122,6 +123,31 @@ def pipe(conn, cid, args, deadline, limit, data=b"", *, sink=None):
         proc.stdin.close()
 
 
+def pid_usage(cid):
+    """Read job-wide cgroup v2 counters before removal, outside command output."""
+    usage = {"limit": None, "peak": None, "denied": None}
+    try:
+        # Read independently: older kernels may provide events but no peak.
+        # Shell builtins avoid extra forks when the job has little headroom.
+        probe = subprocess.run(
+            ["docker", "exec", cid, "/bin/sh", "-c", """
+                cd /sys/fs/cgroup || exit 1
+                read -r n <pids.max && echo limit "$n"
+                read -r n <pids.peak && echo peak "$n"
+                while read -r key n; do
+                    if [ "$key" = max ]; then echo denied "$n"; fi
+                done <pids.events
+            """],
+            capture_output=True, timeout=2,
+        )
+        for line in probe.stdout.splitlines():
+            if match := re.fullmatch(rb"(limit|peak|denied) ([0-9]{1,20})", line):
+                usage[match[1].decode()] = int(match[2])
+    except (OSError, subprocess.SubprocessError):
+        pass  # Telemetry must not replace the actual command result.
+    return usage
+
+
 @contextmanager
 def disposable(image, *, environment=False):
     """Use the same fixed offline boundary for jobs and installation probes."""
@@ -141,7 +167,8 @@ def disposable(image, *, environment=False):
             "--user=10001:10001",
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
-            "--pids-limit=96",
+            "--cgroupns=private",
+            f"--pids-limit={JOB_PIDS}",
             f"--memory={memory}",
             f"--memory-swap={memory}",
             "--cpus=1",
@@ -281,7 +308,7 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
                 INSPECT_LIMIT if inspect else LIMIT,
             )
         except TimeoutError:
-            return {"state": "timeout"}
+            return {"state": "timeout", "pids": pid_usage(cid)}
         result = {
             "state": "finished",
             "exit_code": code,
@@ -309,6 +336,7 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
             if status or large:
                 raise ValueError
             result["files"] = json.loads(files)
+        result["pids"] = pid_usage(cid)
         return result
 
 

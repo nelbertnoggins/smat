@@ -131,7 +131,7 @@ local Vite server and checks actual browser interactions. The initial
 | Same evaluator | 256 | 0 | 104 | Passed, no limit hits |
 
 The Docker PID quota includes threads. The [broker](../../smat/runner/host.py)
-sets 96 even for larger tooling jobs. Adding libraries alone would still
+then set 96 even for larger tooling jobs. Adding libraries alone would still
 leave a reproducible constraint here. A limit of 128 worked for one smoke
 workflow; it is not a browser capacity recommendation for parallel suites.
 This verifies browser startup and the existing smoke assertions, not a fix
@@ -151,12 +151,60 @@ The private `native-browser/` archive contains the CLI lock, installation and
 launch logs, package inventories and exact offline replay inputs. All 19
 checksums verified; trial containers and bridge removed.
 
+## Measuring job PID usage
+
+**Use a generous ceiling and measure first.** The broker now sets 4,096 tasks
+per disposable container, including ordinary commands, metadata inspection,
+installation and reuse. This is a guard against runaway process creation,
+not a recommended degree of parallelism or a claim about Docker or Linux
+system defaults. Two concurrent jobs can each use their own allowance.
+Parent cgroups, memory and other host constraints can bind earlier. No change
+to application, peer or grader limits, recruitment, CPU, memory or networking.
+Restart a running broker between runs to pick up the change.
+
+The `job` response and exported `task.workbench.jobs` include a `pids`
+object for completed commands, including nonzero exits and timeouts:
+
+| Field | Source in the private cgroup v2 namespace | Interpretation |
+| --- | --- | --- |
+| `limit` | `pids.max` | Local job ceiling, not remaining host capacity |
+| `peak` | `pids.peak` | High-water mark of simultaneous processes and threads, not a count of launches |
+| `denied` | `max` in `pids.events` | Task creation refusals reported by this controller; reaching the limit alone is not a refusal |
+
+The broker reads counters separately from command output before teardown.
+Peaks cover the container lifetime to that point, including setup, helpers
+and the measurement process. A timeout is sampled before forced removal.
+Collection is best effort: an older kernel, a saturated container that cannot
+start the reader, or a failed probe can leave values `null`. Cancelled or
+interrupted jobs, early broker failures and non-container acquisitions may
+have no `pids` object. Do not substitute zero or infer the cause of every
+failed build from these counters. No extra model turn or agent command.
+
+### Offline checks with the new ceiling
+
+Use the broker's disposable environment container and counter reader, one
+CPU, 3 GiB RAM and 2 GiB scratch, no network. Fresh containers for each
+observation, pinned Node/npm and original faulty project as above.
+
+| Workload | Peak tasks per run | Denials | Result |
+| --- | --- | ---: | --- |
+| Stock image, seed npm from 95 frozen archives, `npm ci --offline`, Vitest, TypeScript and Vite | 41, 40 | 0 | Both passed; manifest, lock and all three output hashes matched the frozen control |
+| Browser-equipped evaluator, same archived build and Chrome Headless Shell 160 as above, `npm run smoke` | 105, 104, 104 | 0 | All three passed; browser and application JS hashes verified each time |
+
+The [controller integration test](../../tests/test_bench.py) also launches
+300 concurrent worker threads, joins them before collecting the receipt and
+checks that the peak survives export. A test-only 64-task ceiling produces a
+nonzero exit, peak 64 and a recorded denial. These are controls, not a
+capacity estimate for real parallel builds. The stock image still lacks
+browser libraries. Neither the evaluator nor its dependencies are supplied
+to the team.
+
 ## Decision
 
 Proceed to a **trial-only, operator-selected broker profile**. Use the existing
-larger environment-job budget for the comparison, not a global increase to
-ordinary offline jobs. Report that difference, and cold setup cost on each
-fresh job. A connected job must never be presented as offline. Keep the
+larger environment-job memory and scratch budgets for the comparison. Leave
+ordinary offline memory and scratch unchanged. Report that difference and
+the cold setup cost of each fresh job. A connected job must never be presented as offline. Keep the
 mediated acquisition tools off. Verify profile identity, cancellation,
 cleanup, recovery and fresh continuation with a scripted provider before
 [requesting a separate autonomous run](stage-11-4-2-native-dependencies.md#run-order).

@@ -69,7 +69,10 @@ broker support; do not relabel a connected job as offline.
   retained environments and disable separate public document/resource lookup.
   Start cold. Normal commands can fetch runtimes and use native tools directly;
   SMAT's per-file pins, allowlist, transfer budgets and receipts do not apply
-  to this traffic. Keep existing team, job, time and container resource limits.
+  to this traffic. Keep team, job count, CPU and time limits. Use the existing
+  environment budget (3 GiB RAM, 2 GiB scratch) for B and the
+  [revised job PID ceiling](stage-11-4-2-preflight.md#measuring-job-pid-usage) of 4,096.
+  Report these differences from A separately from the network change.
   Count commands, not individual native HTTP requests, against the job ceiling.
 - **Network scope.** B permits outgoing connections during setup, builds and
   tests, not just during installation. The operator reports upstream DNS
@@ -185,8 +188,10 @@ inference, another network profile, publication or private workloads.
 
 Compare successful native checks, clean replay, controller jobs, tool calls,
 notification turns, wall time, model usage **when reported**, bytes and cache
-size, operator setup time, exceptions and policy maintenance. Separate initial
-image/proxy setup from recurring effort. Count a package command as a job,
+size, operator setup time, exceptions and policy maintenance. Report peak
+processes **including threads**, denied creations and telemetry coverage by
+job type, including failed jobs. Separate initial image/proxy setup from
+recurring effort. Count a package command as a job,
 not each request as a model turn. Mark external bytes, per-object provenance
 or costs unknown when not observable. Never infer savings from job counts.
 

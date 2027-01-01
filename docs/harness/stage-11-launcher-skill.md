@@ -81,6 +81,12 @@ finish work before `down` and `up`. These settings do not select team size,
 change the database, or raise the separate runner's two-job limit. Only
 `initial` starts peers. Recruitment still requires an explicit peer request.
 
+`SMAT_APP_PIDS` does not set the build/test budget. Each disposable runner
+job has a separate 4,096-task ceiling, counting threads. Inspect `pids` in
+`job` or the [exported job receipts](stage-11-4-2-preflight.md#measuring-job-pid-usage)
+for the measured limit, peak and denied task creations. A missing counter is
+unknown, not zero.
+
 ## Configure launcher defaults
 
 After `init`, optionally create `$SMAT_HOME/config.toml` (inside the app:

@@ -141,7 +141,8 @@ itself. Copilot starts in an empty private session directory. The host broker
 relays requests over `docker exec` stdio, with no Docker socket in the app or
 job. Each job gets a fresh non-root, network-disabled container with a
 read-only root, no host mounts or capabilities, no-new-privileges, 192 MiB
-scratch, 512 MiB RAM, one CPU and 96 processes. The app's database, sessions,
+scratch, 512 MiB RAM, one CPU and a [4,096-task ceiling](stage-11-4-2-preflight.md#measuring-job-pid-usage)
+including threads (originally 96). The app's database, sessions,
 login home and environment are not job inputs. This assumes a trusted app,
 host, Docker daemon and runner image; it isn't VM isolation. There is no
 fallback to a signed-in shell. Keep secrets out of task inputs, commands,
