@@ -453,8 +453,10 @@ added a new dependency without changing existing versions. A clean offline
 install reproduced the build and 20 browser downloads passed. In the
 [greenfield trial](stage-11-4-2-greenfield-results.md), one peer built and
 verified a React app from an empty repository. Two offline replays matched
-the build. Six Node downloads illustrate the cost of disposable jobs. A
-proxy-restricted installer remains a separate option.
+the build. Six Node downloads illustrate the cost of disposable jobs. The
+[Go maintenance trial](stage-11-4-2-go-results.md) updated two modules,
+verified their checksums and reproduced the library build offline without
+changes to SMAT. A proxy-restricted installer remains a separate option.
 Keep offline defaults and optional mediated retrieval;
 the trial requires explicit grants on both broker and run.
 

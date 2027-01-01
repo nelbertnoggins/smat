@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**[Broker preflight](stage-11-4-2-preflight.md#broker-preflight), [autonomous repair](stage-11-4-2-dispatch-results.md), [new dependency](stage-11-4-2-feature-results.md) and [greenfield app](stage-11-4-2-greenfield-results.md) passed. Offline remains the default.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**[Broker preflight](stage-11-4-2-preflight.md#broker-preflight), [autonomous repair](stage-11-4-2-dispatch-results.md), [new dependency](stage-11-4-2-feature-results.md), [greenfield app](stage-11-4-2-greenfield-results.md) and [Go update](stage-11-4-2-go-results.md) passed. Offline remains the default.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -224,7 +224,7 @@ Run the first three npm controls before considering live inference.
 | 4. Migrate Node 24 to the Node 26 LTS line | Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
 | 5. Add a feature requiring a new dependency | [CSV export passed](stage-11-4-2-feature-results.md): one exact production dependency, unchanged existing versions, reproducible build and 20 independent browser downloads. The brief required a library; unnecessary additions were not tested. |
 | 6. Create a new framework application | [Kit check passed](stage-11-4-2-greenfield-results.md): empty repository to React and Vite, captured npm lock, 15 tests, Chromium and two matching offline builds. |
-| 7. Update a Go module | Check native module resolution, checksums and tests without adding a SMAT registry resolver. |
+| 7. Update a Go module | [Shiftbook passed](stage-11-4-2-go-results.md): direct and indirect upgrades, all four checksums verified, matching offline build and a regression test sensitive to rollback. |
 | 8. Browser verification | [Scripted control](stage-11-4-2-preflight.md#playwright-installation-is-not-verification): browser-only download succeeded; launches needed both system libraries and PID headroom. Keep operator and team verification separate. |
 
 Only the first three scripted controls gate a decision on a broker prototype.
