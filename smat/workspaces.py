@@ -113,6 +113,7 @@ class Task:
     initial_tree: str | None = None
     acquisition: Acquisition = Acquisition()
     tooling: Tooling = Tooling()
+    bridge: str | None = None
 
     @property
     def config(self):
@@ -121,6 +122,7 @@ class Task:
                 "layout": self.layout,
                 "runner": self.runner,
                 "network": self.network,
+                "bridge": self.bridge,
                 "acquisition": self.acquisition.model_dump(mode="json"),
                 "tooling": self.tooling.model_dump(),
             }
@@ -156,6 +158,7 @@ class Task:
         network="offline",
         acquisition=Acquisition(),
         tooling=Tooling(),
+        bridge=None,
     ):
         if kind == "auto":
             kind = "git" if os.path.lexists(work / ".git") else "directory"
@@ -187,6 +190,7 @@ class Task:
             network=network,
             acquisition=acquisition,
             tooling=tooling,
+            bridge=bridge,
         )
         task.validate()
         task.root.mkdir(mode=0o700, parents=True)
@@ -241,6 +245,7 @@ class Task:
         network="offline",
         acquisition=Acquisition(),
         tooling=Tooling(),
+        bridge=None,
     ):
         data = record.get("task")
         if not data:
@@ -251,6 +256,7 @@ class Task:
         if config and not continuing:
             tooling = Tooling.model_validate(config["tooling"])
             acquisition = Acquisition.model_validate(config["acquisition"])
+            bridge = config["bridge"]
             layout, runner, network = (
                 config["layout"],
                 config["runner"],
@@ -282,6 +288,7 @@ class Task:
             config["integrated_tree"] if config else None,
             acquisition,
             tooling,
+            bridge,
         )
         task.validate()
         if (
@@ -300,10 +307,10 @@ class Task:
 
     def validate(self):
         self.tooling.check(bool(self.runner), self.acquisition)
-        if self.layout not in ("shared", "mine") or self.network not in (
-            "offline",
-            "public",
-        ):
+        bench.check_profile(self.network, self.bridge, self.runner, self.tooling)
+        if self.bridge and (self.kind == "github" or self.snapshots):
+            raise ValueError("Experimental bridge requires local inputs only")
+        if self.layout not in ("shared", "mine"):
             raise ValueError("Invalid workbench profile")
         revision = source(self.work, self.kind)
         if self.kind == "github":

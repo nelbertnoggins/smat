@@ -128,7 +128,9 @@ The low-level foreground `run` command does not use launcher defaults.
 - [Stage 11.1](stage-11-1-autonomous-workspaces.md) adds `--layout shared|mine`,
   `--execution none|isolated` and `--network offline|public`. Start `smat runner`
   separately to use isolated jobs. Review permits disposable tests only when
-  execution is also granted. Shells stay offline even with public lookup.
+  execution is also granted. Public lookup alone never connects shells.
+  The [experimental bridge](stage-11-4-2-native-dependencies.md#launching-the-experimental-profile)
+  is a separate opt-in for synthetic trials only, unavailable in chat or TOML.
 - `approval = "never"` disables remote publication proposals, not local drafts. `manual` permits only
   [the separate review and approval procedure](stage-10-github-workflows.md).
   Neither authorizes an automatic push or PR. Task text cannot override access,
@@ -174,7 +176,7 @@ Case does not matter. Subdomains need their own entries. Each list accepts up to
 and records that outcome in run events. The filter never relaxes address checks,
 TLS verification, the lookup redirect ban or the 65,536-byte lookup limit. Allowed hosts
 can still serve untrusted content or receive sensitive paths; do not put private
-information in requests. Jobs have no outbound route, including during installs.
+information in requests. Ordinary jobs have no outbound route, including during mediated installs.
 
 `--acquisition '{"documents":{"policy":"recommended"}}'` on `start`, `continue`,
 `chat` or process `run` **replaces the entire filter configuration** for that
@@ -190,7 +192,7 @@ from peer requests; these filters are **not** a host or container firewall.
 **All three grants default to false.** `--network` controls document lookup,
 not tooling. **`acquire = true` permits outbound HTTPS even with `--network
 offline`.** To prohibit all peer-selected external requests, disable both
-lookup and acquisition. Never put credentials, private package names or task
+lookup and acquisition and do not enable the experimental bridge. Never put credentials, private package names or task
 content in public URLs. A permitted host and a matching digest do not establish
 that the publisher or code is trustworthy.
 

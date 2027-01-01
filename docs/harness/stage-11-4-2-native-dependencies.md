@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**[Scripted bridge preflight passed](stage-11-4-2-preflight.md). Broker prototype and autonomous comparison pending.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**[Scripted broker preflight passed](stage-11-4-2-preflight.md#broker-preflight). Autonomous comparison pending separate approval.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -9,9 +9,9 @@ operator to maintain a second registry policy inside SMAT?
 **SMAT coordinates a self-managing team. Package managers resolve packages.
 The operator chooses and enforces the execution boundary.** Keep using
 non-root disposable containers rather than running peer commands on the
-host. Today, command jobs are offline. The approved baseline is an experiment,
-not a production default. This PR adds no runtime permission or new launcher
-option. Neither a proxy nor a managed sandbox is a prerequisite.
+host. Commands remain offline by default. The trial requires an explicit
+[operator grant at both ends](#launching-the-experimental-profile). Neither a
+proxy nor a managed sandbox is a prerequisite.
 
 ## Why change direction?
 
@@ -58,12 +58,11 @@ not identical host privileges, credentials, tools or guaranteed reachability.
 
 Putting only the [application](../../bin/smat) on a bridge does not give peer
 commands access. The [broker](../../smat/runner/host.py) independently uses
-`--network=none`. For B, keep the application and database on their dedicated
+`--network=none` by default. For B, keep the application and database on their dedicated
 service network. Attach disposable **execution jobs** to a separate user-defined
 Docker bridge with outbound access, no published ports and no host networking.
 Don't attach the jobs to the service network. Keep provider login and team
-coordination in the application. A full B run needs explicit experimental
-broker support; do not relabel a connected job as offline.
+coordination in the application. Do not relabel a connected job as offline.
 
 - **No mediated fallback.** Disable SMAT tooling acquisition, use no previously
   retained environments and disable separate public document/resource lookup.
@@ -90,6 +89,54 @@ broker support; do not relabel a connected job as offline.
   private registry settings, application secrets, agent credentials, Docker
   socket, privileged mode or published artifacts. Do not test against private
   services. Tear down the trial network and caches after evidence capture.
+
+## Launching the experimental profile
+
+Only for a dedicated deployment with **synthetic, public-safe inputs** and
+an operator-verified network path. SMAT cannot classify a local repository
+or stop commands sending its contents elsewhere. Use matching application
+and host launcher versions, a trusted stock runner and an otherwise empty
+trial home. Start the application as usual, **not** on the command bridge.
+For the scripted check, the app and database used an internal network.
+
+```sh
+# Terminal 1, after smat up. Keep this broker in the foreground.
+net=$(docker network create --driver bridge --label org.smat.experimental=bridge smat-trial-jobs)
+printf '%s\n' "$net"  # use this full ID in terminal 2
+bin/smat runner --experimental-bridge "$net"
+```
+
+```sh
+# Terminal 2. Set net to the full ID printed above. This scripted provider
+# exercises launch and recovery, not npm or inference. Use a clean config.
+bin/smat start --provider scripted --execution isolated --approval never \
+  --experimental-bridge "$net" 'Scripted launch check'
+# Inspect summary and export; stop any active trial and wait for cleanup.
+bin/smat down
+docker network rm "$net"
+```
+
+The broker requires an empty labelled local external bridge at startup.
+It checks the ID and properties before each job and the actual attachment
+before sending the checkout. Keep other containers off it throughout. The
+broker serves **one** profile. An offline grant cannot use a connected broker
+or vice versa. A missing, busy or mismatched broker does not grant fallback.
+The run flag is available on `start`, `continue` and process `run`, not in
+TOML, `chat` or the peer tool schema. It requires isolated execution, local
+inputs and no public lookup, tooling grants, remote refresh or manual publication.
+`--network offline` refers only to document lookup; it does **not** turn off
+an explicit bridge. SMAT destination filters do not govern shell traffic.
+
+Check `workbench.network`, `bridge` and `runner` in the summary. Each command
+receipt has `command_profile` (grant); `command_network` is the broker report
+on completion or timeout. A missing report, e.g. on cancellation, is **not**
+evidence the command had no network. Acquisition receipts are not commands.
+Resume and recovery require the original image and network ID, not a new
+bridge of the same name. If permanently lost, stop the run. If no supervisor
+remains, `recover` with the original provider/profile can finish cleanup in
+`stopping` without that network; an operator stop is not a successful task
+exit. Continuation is a new run and requires an explicit new grant. To use
+ordinary isolated execution again, restart with `bin/smat runner` alone.
 
 ## Run order
 

@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import io
+import json
 import os
 import socket
 import socketserver
@@ -31,6 +32,72 @@ class Boundary(test_tasks.Fixture):
             self.assertEqual(host.pid_usage("id"), {"limit": 4096, "peak": None, "denied": 3})
             probe.side_effect = subprocess.TimeoutExpired("docker", 2)
             self.assertEqual(host.pid_usage("id"), {"limit": None, "peak": None, "denied": None})
+
+    def test_experimental_bridge_is_operator_pinned_and_excludes_tooling(self):
+        network = "b" * 64
+        settings = dict(network="bridge", bridge=network, runner="sha256:" + "1" * 64)
+        for change in (
+            dict(network="offline"), dict(network="public"), dict(bridge=None),
+            dict(bridge="host"), dict(runner=None), dict(tooling=Tooling(install=True)),
+            dict(tooling=Tooling(acquire=True)), dict(tooling=Tooling(reuse=True)),
+            dict(web=({"kind": "web"},)),
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                Task.new(self.work, self.home, **(settings | change))
+        with self.assertRaises(ValueError):
+            bench.Execute(command="true", bridge=network)
+        command = dict(command="true", cwd=".", seconds=1, capture=False)
+        with patch.object(host, "disposable") as create:
+            for broker, request, size in (
+                (None, network, 0), (network, None, 0), (network, "c" * 64, 0),
+                (network, network, 1),
+            ):
+                with self.assertRaises(ValueError):
+                    host.execute(None, None, command | {"bridge": request}, size=size, bridge=broker)
+            create.assert_not_called()
+
+    def test_bridge_must_be_dedicated_local_and_external(self):
+        bridge = "b" * 64
+        row = dict(Id=bridge, Driver="bridge", Scope="local", Internal=False,
+                   Name="trial", Labels={"org.smat.experimental": "bridge"}, Containers={})
+        with patch.object(host, "docker", return_value=json.dumps([row])) as docker:
+            host.check_bridge(bridge, startup=True)
+            for change in (
+                dict(Id="a" * 64), dict(Driver="host"), dict(Scope="swarm"),
+                dict(Internal=True), dict(Name="bridge"), dict(Labels=None),
+                dict(Containers={"app": {}}),
+            ):
+                docker.return_value = json.dumps([row | change])
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    host.check_bridge(bridge, startup=True)
+
+    def test_bridge_identity_requires_matching_grant_and_readiness(self):
+        image, bridge = "sha256:" + "a" * 64, "b" * 64
+        for announced, requested, response, valid in (
+            ("", None, None, True),
+            ("", bridge, None, False),
+            ("/" + bridge, None, None, False),
+            ("/" + bridge, "c" * 64, None, False),
+            ("/" + bridge, bridge, "failed", False),
+            ("/" + bridge, bridge, "ready", True),
+            ("/" + bridge + "/", None, None, False),
+        ):
+            with self.subTest(announced=announced, requested=requested, response=response), \
+                    patch.object(jobs.socket, "socket") as client:
+                sock = client.return_value.__enter__.return_value
+                lines = [(image + announced + "\n").encode()]
+                if response:
+                    lines.append(host.frame({"state": response}))
+                sock.makefile.return_value = io.BytesIO(b"".join(lines))
+                if valid:
+                    self.assertEqual(jobs.identify(requested), image)
+                else:
+                    with self.assertRaises(ValueError):
+                        jobs.identify(requested)
+                if response:
+                    sock.sendall.assert_called_once_with(host.frame({"check_bridge": bridge}))
+                else:
+                    sock.sendall.assert_not_called()
 
     def test_binary_broker_frames(self):
         payload = b"\n\x00\xff" * 65536
@@ -167,6 +234,46 @@ class Workbench(test_tasks.Fixture):
         self.assertEqual(self.result(a, "view", path="sample")["text"], "draft\n")
         self.assertEqual(self.call(a, "amend", update)["error"]["code"], "DENIED")
         self.end()
+
+    def test_bridge_reopen_is_pinned_but_continuation_has_no_implicit_grant(self):
+        bridge = "b" * 64
+        task = Task.new(self.work, self.home, runner="sha256:" + "d" * 64,
+                        network="bridge", bridge=bridge)
+        with self.assertRaises(ValueError):
+            self.start(task, approval="manual")
+        (peer,) = self.start(task)
+        self.assertIn("external network access", self.prompt)
+        self.assertIn("execute", task.tools)
+        for name in ("acquire", "lookup", "inventory", "inspect_metadata", "install"):
+            self.assertEqual(self.call(peer, name)["error"]["code"], "DENIED")
+        denied = self.call(peer, "execute", {"command": "true", "environment": "d" * 32})
+        self.assertEqual(denied["error"]["code"], "DENIED")
+        with patch.object(jobs, "identify", return_value="sha256:" + "e" * 64) as identify:
+            jobs.check_recovery(task, "stopping")
+            identify.assert_not_called()
+            for state in ("running", "paused", "pausing"):
+                with self.assertRaises(ValueError):
+                    jobs.check_recovery(task, state)
+                identify.assert_called_with(bridge)
+        with patch.object(jobs, "SOCKET", str(self.home / "missing")):
+            failed = self.wait(peer, self.result(peer, "execute", command="true")["job"])
+        self.assertEqual(failed["state"], "failed")
+        self.assertEqual(failed["command_profile"], "bridge")
+        self.assertNotIn("command_network", failed)
+        record = self.end()
+        self.assertEqual(record["task"]["workbench"]["bridge"], bridge)
+        reopened = Task.reopen(self.work, self.home, record)
+        self.assertEqual(reopened.config, task.config)
+        new = Task.reopen(self.work, self.home, record, continuing=True)
+        self.assertIsNone(new.bridge)
+        self.assertNotIn("execute", new.tools)
+        self.assertEqual(new.network, "offline")
+        from smat.db import transaction
+
+        with transaction() as cur:
+            cur.execute("DELETE FROM trial_bridges WHERE run_id=%s", (self.run,))
+        with self.assertRaises(ValueError):
+            Task.reopen(self.work, self.home, record)
 
     def test_public_is_not_shell_and_review_is_not_edit(self):
         self.init()
@@ -841,6 +948,8 @@ PY"""
 
         passed = burst()
         self.assertEqual(passed.get("exit_code"), 0, passed)
+        self.assertEqual(passed["command_network"], "offline")
+        self.assertEqual(passed["command_profile"], "offline")
         usage = passed["pids"]
         if usage["limit"] is None:
             self.skipTest("PID counters require a private cgroup v2 with pids enabled")

@@ -443,12 +443,13 @@ uses disposable non-root jobs on an outbound Docker bridge with the operator's
 network DNS filtering and SMAT acquisition **off**. No proxy prerequisite.
 [Scripted controls](stage-11-4-2-preflight.md) passed locked installation, new
 lock creation and a paired dependency update with clean offline replay. The
-ordinary scratch budget filled; use the existing larger environment budget
-for the experimental broker profile. Compare team performance against Stage 11.4.1
-only after broker preflight and separate live approval. Measure verification,
+ordinary scratch budget filled. The [experimental broker](stage-11-4-2-preflight.md#broker-preflight)
+passed two cold builds with larger environment budgets and passed cleanup
+after a recovery fix. Compare team performance against Stage 11.4.1 only
+after separate live approval. Measure verification,
 model overhead, operator effort and lost visibility. A proxy-restricted installer
 is a separate option. Keep offline defaults and optional mediated retrieval;
-no new runtime permissions in the proposal.
+the trial requires explicit grants on both broker and run.
 
 ## Stage 11.5 — Public resources and research
 

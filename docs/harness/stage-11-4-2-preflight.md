@@ -4,8 +4,8 @@
 
 **Three scripted workflows passed on an external Docker bridge and replayed
 without a network.** These are operator commands in disposable containers,
-not SMAT team results. No inference, application deployment, connected broker,
-production image change or new SMAT grant. The separate budget control failed
+not SMAT team results. A later [broker preflight](#broker-preflight) repeated
+the locked build through SMAT without live inference. The separate budget control failed
 as expected: an ordinary command's 192 MiB scratch filesystem filled before
 `npm ci` finished.
 
@@ -199,16 +199,58 @@ capacity estimate for real parallel builds. The stock image still lacks
 browser libraries. Neither the evaluator nor its dependencies are supplied
 to the team.
 
+## Broker preflight
+
+**Passed after a cleanup fix.** Two scripted cold builds used the actual
+controller, job queue, Unix relay, host broker and disposable Docker jobs.
+The operator supplied the script and pin, not the runtime or cache. A separate
+scripted Copilot CLI provider exercised the detached launcher, pause, resume
+and continuation. No paid calls, user login, live peer decisions or publication.
+The app and disposable MySQL shared an internal network. Only command jobs
+joined the dedicated external bridge. The [earlier DNS observation](#setup)
+applies to this deployment, not proof of filtering on every request.
+
+| Cold stock ARM64 job | First | After cleanup fix |
+| --- | ---: | ---: |
+| Application image ID prefix | `2b25c41703b4` | `459feca70a5b` |
+| Node archive download (30,553,480 bytes) | 4.04 s | 4.05 s |
+| Node ready, including download, SHA-256 check and extraction | 5.75 s | 5.75 s |
+| Whole command, excluding container setup | 11.039 s | 10.823 s |
+| Peak PIDs / denied | 40 / 0 | 41 / 0 |
+| Following fresh job, peak PIDs / denied | 8 / 0 | 7 / 0 |
+
+Both started without Node or npm on runner `c5cdd3b275a5` at `a7fe835`.
+One `execute` per build fetched Node 24.19.0, used npm 11.17.0 for
+`npm ci --no-fund --no-audit` (95 packages), `npm test` (two original tests)
+and `npm run build` (TypeScript and Vite). The esbuild script warning remained;
+no override. Manifest, lock, JS, CSS and HTML matched all five control hashes.
+A second job found no installed runtime, npm cache, modules or build output.
+No SMAT download reservations. Native HTTP totals and per-object provenance
+were not measured. The job had **3 GiB RAM, 2 GiB scratch, one CPU and 4,096
+PIDs**. Ordinary offline commands still get 512 MiB RAM and 192 MiB scratch.
+This was the original faulty queue, not a repair, browser check or evidence
+that a team would choose this workflow. No autonomous speedup is inferred.
+
+| Boundary check | Observed result |
+| --- | --- |
+| Default broker | Only loopback in the command container. Both directions of broker/grant mismatch rejected. |
+| Tool grants | Public lookup or acquisition plus bridge rejected at launch. Controller tests denied lookup, acquisition, metadata inspection, inventory, installation and environment reuse. |
+| Cancellation and timeout | Cancelled after observing `sleep 80` in the running container. A separate one-second deadline timed out (9 peak PIDs, zero denials). The bridge emptied after each. Cancelled jobs have no measured peak or confirmed route in their receipt. |
+| Profile loss | Resume worked with the original ID. Removing the idle network and creating another with the same name blocked execution and resume. After app replacement, a broker pinned to the replacement ID could neither resume nor recover the paused run. |
+| Cleanup and continuation | First pass stuck in `stopping`: no supervisor remained and cleanup also required the deleted network. Now only a fenced stop can finish reconciliation without the runner. Repeat reached `stopped`; a new scripted run inherited neither execution nor the bridge. |
+
+Both trial stacks were removed, including the replacement networks and
+scratch data. The operator-only `native-broker/` evidence includes the failed
+first pass, repeat, pins, scripts and the proposed comparison brief.
+
 ## Decision
 
-Proceed to a **trial-only, operator-selected broker profile**. Use the existing
-larger environment-job memory and scratch budgets for the comparison. Leave
-ordinary offline memory and scratch unchanged. Report that difference and
-the cold setup cost of each fresh job. A connected job must never be presented as offline. Keep the
-mediated acquisition tools off. Verify profile identity, cancellation,
-cleanup, recovery and fresh continuation with a scripted provider before
-[requesting a separate autonomous run](stage-11-4-2-native-dependencies.md#run-order).
-This evidence does not justify building a proxy or changing production defaults.
+Ready to [request one separate autonomous comparison](stage-11-4-2-native-dependencies.md#run-order).
+The network-adjusted brief file SHA-256 is
+`1f1e3deaa4088472e7ff74f2a7cb24e130a2959058d934c74cedc080a0c26b1a`
+(including final newline). Only the two permission sentences changed.
+Keep acquisition off and report the larger job budget and repeated cold setup
+cost separately. This evidence does not justify changing production defaults.
 
 The operator-only `native-bridge/` evidence beside the frozen `javascript/`
 fixture includes scripts, logs, locks, hashes and reproduction instructions.

@@ -1,5 +1,6 @@
-"""Host-only, stdlib Docker broker. No API for mounts, flags, images or network."""
+"""Host-only, stdlib Docker broker. Peers cannot select mounts, flags, images or network."""
 
+import argparse
 import io
 import json
 import os
@@ -8,7 +9,6 @@ import runpy
 import selectors
 import socket
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -148,9 +148,29 @@ def pid_usage(cid):
     return usage
 
 
+def check_bridge(bridge, *, startup=False):
+    """Accept only an explicitly marked, dedicated external Docker bridge."""
+    if not re.fullmatch("[0-9a-f]{64}", bridge):
+        raise ValueError("Expected the full experimental Docker network ID")
+    (network,) = json.loads(docker("network", "inspect", bridge))
+    if (
+        network["Id"] != bridge
+        or network["Driver"] != "bridge"
+        or network["Scope"] != "local"
+        or network["Internal"]
+        or network["Name"] == "bridge"
+        or (network.get("Labels") or {}).get("org.smat.experimental") != "bridge"
+        or (startup and network["Containers"])
+    ):
+        raise ValueError("Expected a dedicated, labelled experimental bridge")
+
+
 @contextmanager
-def disposable(image, *, environment=False):
-    """Use the same fixed offline boundary for jobs and installation probes."""
+def disposable(image, *, environment=False, bridge=None):
+    """Only the broker can supply the optional pinned network ID."""
+    if bridge is not None:
+        check_bridge(bridge)
+        environment = True
     # Inputs and expanded files coexist on tmpfs and count against memory.
     memory = "3g" if environment else "512m"
     name = "smat-job-" + uuid4().hex
@@ -162,7 +182,7 @@ def disposable(image, *, environment=False):
             "--pull=never",
             "--name",
             name,
-            "--network=none",
+            "--network=" + (bridge or "none"),
             "--read-only",
             "--user=10001:10001",
             "--cap-drop=ALL",
@@ -177,7 +197,7 @@ def disposable(image, *, environment=False):
             "-e",
             "HOME=/tmp",
             # Docker CLI proxy defaults can contain credentials. Clear both
-            # cases even though the job has no external network interface.
+            # cases for both network profiles.
             *(
                 item
                 for name in (
@@ -206,6 +226,12 @@ def disposable(image, *, environment=False):
         )
         if not re.fullmatch("[0-9a-f]{64}", cid):
             raise ValueError
+        if bridge:
+            networks = json.loads(docker(
+                "inspect", "--format", "{{json .NetworkSettings.Networks}}", cid
+            ))
+            if [n["NetworkID"] for n in networks.values()] != [bridge]:
+                raise ValueError("Unexpected job network")
         yield cid
     finally:
         # sleep as PID 1 also bounds lifetime if the broker itself disappears.
@@ -237,7 +263,9 @@ def helper(mode):
     return ["python", "-I", "-c", Path(__file__).with_name("prefix.py").read_text(), mode]
 
 
-def execute(conn, image, job, attachment=None, size=0, sink=None):
+def execute(conn, image, job, attachment=None, size=0, sink=None, *, bridge=None):
+    if not isinstance(job, dict) or job.pop("bridge", None) != bridge or (bridge and size):
+        raise ValueError("Runner profile mismatch or unexpected tooling")
     command, seconds, cwd = job.pop("command"), job.pop("seconds"), job["cwd"]
     if (
         not isinstance(command, str)
@@ -274,7 +302,7 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
         if size > (INSPECTION if inspect else INPUTS) or sum(n for _, n in inputs) != size:
             raise ValueError
     environment = restore or (staged and not inspect)
-    with disposable(image, environment=environment) as cid:
+    with disposable(image, environment=environment, bridge=bridge) as cid:
         guest = ["python", "-I", "/guest.py"]
         deadline = time.monotonic() + (STAGE_SECONDS if environment else 20)
         if staged:
@@ -308,9 +336,14 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
                 INSPECT_LIMIT if inspect else LIMIT,
             )
         except TimeoutError:
-            return {"state": "timeout", "pids": pid_usage(cid)}
+            return {
+                "state": "timeout",
+                "pids": pid_usage(cid),
+                "command_network": "bridge" if bridge else "offline",
+            }
         result = {
             "state": "finished",
+            "command_network": "bridge" if bridge else "offline",
             "exit_code": code,
             "output": out.decode(errors="replace"),
             "truncated": truncated,
@@ -340,11 +373,16 @@ def execute(conn, image, job, attachment=None, size=0, sink=None):
         return result
 
 
-def serve(conn, image, line, attachment, size, reply):
+def serve(conn, image, line, attachment, size, reply, *, bridge=None):
     """Spool only in the broker; private files die with the job or process."""
     with tempfile.TemporaryFile() as sink:
         try:
-            result = execute(conn, image, json.loads(line), attachment, size, sink)
+            job = json.loads(line)
+            if bridge and not size and job == {"check_bridge": bridge}:
+                check_bridge(bridge)
+                result = {"state": "ready"}
+            else:
+                result = execute(conn, image, job, attachment, size, sink, bridge=bridge)
         except (
             OSError, Cancelled, ValueError, KeyError, TypeError, subprocess.SubprocessError,
         ):
@@ -371,6 +409,16 @@ def stage(stream, size, dest):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app")
+    parser.add_argument("--experimental-bridge")
+    args = parser.parse_args()
+    bridge = args.experimental_bridge
+    if bridge is not None:
+        try:
+            check_bridge(bridge, startup=True)
+        except (ValueError, KeyError, subprocess.SubprocessError):
+            parser.error("Use an empty external bridge labelled org.smat.experimental=bridge by full ID")
     image = docker("image", "inspect", "--format", "{{.Id}}", "smat-runner:1")
     if not re.fullmatch("sha256:[a-f0-9]{64}", image):
         raise SystemExit("Invalid runner image")
@@ -381,11 +429,11 @@ def main():
             "docker",
             "exec",
             "-i",
-            sys.argv[1],
+            args.app,
             "python",
             "-m",
             "smat.runner.relay",
-            image,
+            image + ("/" + bridge if bridge else ""),
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -403,11 +451,12 @@ def main():
                 with conn, data:
                     data.seek(0)
                     serve(conn, image, body, data, size,
-                          lambda header, parts: respond(key, header, parts))
+                          lambda header, parts: respond(key, header, parts), bridge=bridge)
             finally:
                 pending.pop(key).close()
 
-        print("SMAT offline runner:", image, flush=True)
+        profile = f"EXTERNAL experimental bridge {bridge}" if bridge else "offline"
+        print(f"SMAT {profile} runner:", image, flush=True)
         try:
             while line := app.stdout.readline(MAX + 48):
                 key, body = line.split(b" ", 1)
