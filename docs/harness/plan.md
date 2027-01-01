@@ -445,10 +445,12 @@ network DNS filtering and SMAT acquisition **off**. No proxy prerequisite.
 lock creation and a paired dependency update with clean offline replay. The
 ordinary scratch budget filled. The [experimental broker](stage-11-4-2-preflight.md#broker-preflight)
 passed two cold builds with larger environment budgets and passed cleanup
-after a recovery fix. Compare team performance against Stage 11.4.1 only
-after separate live approval. Measure verification,
-model overhead, operator effort and lost visibility. A proxy-restricted installer
-is a separate option. Keep offline defaults and optional mediated retrieval;
+after a recovery fix. In the [autonomous comparison](stage-11-4-2-dispatch-results.md),
+one peer ran the project tests, build and Chromium checks in six jobs versus
+128 jobs without a complete install in Stage 11.4.1. Network traffic and model
+costs were not measured. A new dependency or lock change remains a useful
+follow-up. A proxy-restricted installer is a separate option.
+Keep offline defaults and optional mediated retrieval;
 the trial requires explicit grants on both broker and run.
 
 ## Stage 11.5 — Public resources and research

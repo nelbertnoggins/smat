@@ -245,7 +245,7 @@ first pass, repeat, pins, scripts and the proposed comparison brief.
 
 ## Decision
 
-Ready to [request one separate autonomous comparison](stage-11-4-2-native-dependencies.md#run-order).
+Preflight supported one separately approved [autonomous comparison](stage-11-4-2-dispatch-results.md).
 The network-adjusted brief file SHA-256 is
 `1f1e3deaa4088472e7ff74f2a7cb24e130a2959058d934c74cedc080a0c26b1a`
 (including final newline). Only the two permission sentences changed.

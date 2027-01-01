@@ -7,7 +7,7 @@ Run the controller, supervisor, agent harnesses and tools together in **one SMAT
 application container**. Mount a dedicated home at `/smat-home` and a task
 directory at `/work`. Recruit a peer by starting a process, not a container.
 Command execution is optional and uses a separate host broker and disposable
-offline containers. Neither the app nor jobs mount the Docker socket.
+containers, offline by default. Neither the app nor jobs mount the Docker socket.
 
 Start with one peer and an objective. Every member can recruit, share findings,
 send a private message, wait, wake another member or retire. The user sets
@@ -54,7 +54,9 @@ from a job-limited offline npm install and independent browser verification.
 [Stage 11.4.2](stage-11-4-2-native-dependencies.md) compares native package
 management on an outbound Docker bridge with mediated acquisition disabled.
 [Three scripted npm workflows](stage-11-4-2-preflight.md) passed outside SMAT
-and replayed offline. The command broker remains offline.
+and replayed offline. In the [live Dispatch desk comparison](stage-11-4-2-dispatch-results.md),
+one peer ran the native tests, build and Chromium checks in six jobs.
+The experimental bridge requires explicit approval at both ends.
 SMAT coordinates peers; it does not replace the deployment's firewall.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.

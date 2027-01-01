@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**[Scripted broker preflight passed](stage-11-4-2-preflight.md#broker-preflight). Autonomous comparison pending separate approval.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**[Scripted broker preflight](stage-11-4-2-preflight.md#broker-preflight) and [autonomous Dispatch desk comparison](stage-11-4-2-dispatch-results.md) passed. Offline remains the default.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -53,7 +53,7 @@ not identical host privileges, credentials, tools or guaranteed reachability.
 | Profile | Where commands run | Package path | Status |
 | --- | --- | --- | --- |
 | A — mediated | Offline stock runner | Peer selects each input through SMAT | [Measured baseline](stage-11-4-1-javascript.md#autonomous-trial) |
-| B — direct bridge | Disposable non-root command containers with external access | Native tooling through the operator's network, with network DNS filtering; SMAT acquisition **off** | Approved environment for the first comparison |
+| B — direct bridge | Disposable non-root command containers with external access | Native tooling through the operator's network, with network DNS filtering; SMAT acquisition **off** | [Measured on Dispatch desk](stage-11-4-2-dispatch-results.md#comparison) |
 | C — restricted installer | Connected installation only; ordinary jobs offline | Operator mirror or proxy, no SMAT package acquisition | Optional later comparison, not required for B |
 
 Putting only the [application](../../bin/smat) on a bridge does not give peer
