@@ -175,7 +175,7 @@ Run the first three npm controls before considering live inference.
 | 5. Add a feature requiring a new dependency | Check the feature and existing behavior after a clean install. Record an unnecessary dependency separately. |
 | 6. Create a new framework application | Check framework initialization, new lock and build without an existing cache. |
 | 7. Update a Go module | Check native module resolution, checksums and tests without adding a SMAT registry resolver. |
-| 8. Browser verification | Compare a separately provisioned modern verifier. Distinguish browser download, OS libraries, privilege and actual UI verification from DOM simulation. |
+| 8. Browser verification | [Scripted control](stage-11-4-2-preflight.md#playwright-installation-is-not-verification): browser-only download succeeded; launches needed both system libraries and PID headroom. Keep operator and team verification separate. |
 
 Only the first three scripted controls gate a decision on a broker prototype.
 Treat later rows as independent follow-ups, not prerequisites to packaging.

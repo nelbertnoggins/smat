@@ -89,6 +89,68 @@ free before install. `npm ci` failed `ENOSPC` with the filesystem at 100% and
 337 MiB peak memory. The cache and `node_modules` together needed about 88 MiB
 on successful runs. This is a local capacity limit, not a registry failure.
 
+## Playwright: installation is not verification
+
+Separate scripted control for [trial 8](stage-11-4-2-native-dependencies.md#trials-and-scoring),
+using the [Playwright agent CLI instructions](https://playwright.dev/agent-cli/installation).
+Same stock Debian 13 ARM64 container, runtime, DNS-filtered bridge and larger
+job budget as above. UID 10001, no capabilities, no new privileges, read-only
+root, writable `/tmp`. No administrator credentials or OS changes. Install
+`@playwright/cli` locally under `/tmp/cli` **outside the fixture**: `latest`
+resolved to 0.1.27 with Playwright 1.67.0-alpha-2026-12-17. This is not the
+project's locked `playwright-core` 1.58.2, which still runs its smoke test.
+
+| Step | Observed result |
+| --- | --- |
+| `playwright-cli install-browser --with-deps` | Exit 1 in 1.18 s. Announced dependency installation and switching to root. `su: Authentication failure` **before** installing packages or downloading a browser. No password supplied. |
+| `playwright-cli install-browser chromium --only-shell` | Exit 0 in 23.28 s. Chrome Headless Shell 160.0.8195.19 (revision 1259, 128.2 MiB reported) and FFmpeg (1.9 MiB). Browser directory 291.7 MiB expanded. |
+| Run the shell on stock Debian | `ldd` reported 19 missing shared libraries including GLib, NSS, X11 and ALSA. Even `--version` exited 127 at `libglib-2.0.so.0`. |
+
+The stock result is a launch check for **this** shell, not a contradiction
+of the [earlier library count](stage-11-4-1-javascript.md) for Debian's
+Chromium 156. The agent CLI's successful browser-only exit did not establish
+host compatibility.
+
+### Offline test with identical browser and build
+
+Use the actual frozen project, its native install and production build. Set
+`CHROMIUM_PATH` explicitly to the **downloaded** executable, not the
+preinstalled Chromium in the separate evaluator. Verify identical browser
+(`0841865bba63…`) and application JS (`a8bdc551d8a9…`) hashes before each
+run. Fresh containers, no network except loopback, same UID, one CPU, 3 GiB
+memory, 2 GiB scratch and 128 MiB shared memory. `npm run smoke` starts a
+local Vite server and checks actual browser interactions. The initial
+96-PID evaluator attempt stalled until the outer timeout. Repeat with an
+18-second smoke timeout, Playwright logs and cgroup counters:
+
+| Image | PID limit | Missing libraries | Peak PIDs | Project smoke |
+| --- | ---: | ---: | ---: | --- |
+| Stock | 96 / 256 | 19 | 33 each | Both failed before browser startup |
+| Browser-equipped evaluator | 96 | 0 | 96 | `pthread_create` failed, one `pids.events` limit hit, timeout (124) |
+| Same evaluator | 128 | 0 | 104–106 | 3/3 passed, no limit hits |
+| Same evaluator | 256 | 0 | 104 | Passed, no limit hits |
+
+The Docker PID quota includes threads. The [broker](../../smat/runner/host.py)
+sets 96 even for larger tooling jobs. Adding libraries alone would still
+leave a reproducible constraint here. A limit of 128 worked for one smoke
+workflow; it is not a browser capacity recommendation for parallel suites.
+This verifies browser startup and the existing smoke assertions, not a fix
+for the held-out ordering defect.
+
+`dpkg-query` lists 97 additional packages on the evaluator compared with the
+stock image (529.6 MiB summed `Installed-Size`, **237.1 MiB** excluding the
+two `chromium*` packages). This is a difference between existing Debian
+images, **not** a measurement of Playwright's exact `--with-deps` package
+set, a minimum, an Ubuntu estimate or compressed image growth.
+
+**Keep browser prerequisites out of the ordinary runner for the baseline.**
+Compare an optional operator-provided, browser-ready offline verifier with
+sufficient PID headroom rather than elevating workers or making SMAT manage
+OS dependencies. An independent operator smoke pass is not agent verification.
+The private `native-browser/` archive contains the CLI lock, installation and
+launch logs, package inventories and exact offline replay inputs. All 19
+checksums verified; trial containers and bridge removed.
+
 ## Decision
 
 Proceed to a **trial-only, operator-selected broker profile**. Use the existing
