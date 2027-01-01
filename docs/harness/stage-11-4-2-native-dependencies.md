@@ -1,6 +1,6 @@
 # Stage 11.4.2 — Native dependency management and controlled egress
 
-**Proposal. Docker bridge baseline approved for evaluation, not implemented or run.** [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress) · [Dispatch desk evidence](stage-11-4-1-javascript.md#development-without-a-complete-lock) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+**Complete.** [Exit decision](#exit-decision) · [Trial matrix](#trials-and-scoring) · [Operator instructions](#launching-the-experimental-profile) · [Roadmap](plan.md#stage-1142--native-dependency-management-and-controlled-egress)
 
 Can peers use a project's normal package manager to create, change and
 reproduce a dependency tree without enumerating downloads or asking the
@@ -9,9 +9,51 @@ operator to maintain a second registry policy inside SMAT?
 **SMAT coordinates a self-managing team. Package managers resolve packages.
 The operator chooses and enforces the execution boundary.** Keep using
 non-root disposable containers rather than running peer commands on the
-host. Today, command jobs are offline. The approved baseline is an experiment,
-not a production default. This PR adds no runtime permission or new launcher
-option. Neither a proxy nor a managed sandbox is a prerequisite.
+host. Commands remain offline by default. The trial requires an explicit
+[operator grant at both ends](#launching-the-experimental-profile). Neither a
+proxy nor a managed sandbox is a prerequisite.
+
+## Exit decision
+
+**Keep commands offline by default. Retain the external bridge as an explicit
+experiment for synthetic, public-safe inputs.** Native package managers handled
+installation, dependency changes and new lockfiles without SMAT resolving
+individual packages. Keep mediated retrieval available separately when the
+operator needs control over specific files. Neither route grants the other.
+
+All three [scripted npm controls](stage-11-4-2-preflight.md#outcomes) reproduced
+offline. The [broker checks](stage-11-4-2-preflight.md#broker-preflight) covered
+cancellation, timeout, recovery, missing networks, cleanup and continuation.
+Each live run below finished with its starter alone. Recruiting was optional.
+
+| Autonomous task | Jobs | Tool calls | Wall time | Peak PIDs | Independent verification |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Dispatch desk repair](stage-11-4-2-dispatch-results.md) | 6 | 41 | 233.9 s | 101 | Original lock preserved; 12 browser scenarios passed |
+| [CSV export](stage-11-4-2-feature-results.md) | 13 | 79 | 323.5 s | 103 | Generated lock preserved; 20 CSV downloads checked |
+| [Kit check from scratch](stage-11-4-2-greenfield-results.md) | 11 | 71 | 300.7 s | 101 | Two matching offline builds and 42 browser checks each |
+| [Shiftbook Go update](stage-11-4-2-go-results.md) | 10 | 61 | 185.1 s | 24 | Four module checksums verified; offline build matched and rollback failed the new test |
+
+Of 40 admitted jobs, 39 finished and reported the bridge and zero PID denials.
+One parallel browser attempt was cancelled without completion telemetry. All
+three successful browser jobs exceeded the previous 96-PID ceiling. Peaks
+include threads; the new 4,096 ceiling is headroom, not a measured requirement.
+
+The [matched repair](stage-11-4-2-dispatch-results.md#comparison) is the clearest
+benefit: the peer ran the native suite, build and Chromium in six jobs. The
+mediated team had exhausted 128 jobs before completing installation. The
+peer could use `npm ci` instead of requesting each archive through SMAT.
+The connected jobs also had more memory, scratch space and PID headroom.
+This comparison does not isolate networking or establish time or cost savings.
+
+The trade-off is outbound access during **all** commands, including builds
+and tests. SMAT does not enforce destinations or record each transfer on this
+route. Disposable jobs repeated large downloads, and peers varied in whether
+they verified SDK archives. Traffic totals, model costs and operator time
+were not measured. Leave [egress enforcement](usage-and-egress-references.md#comparing-egress-boundaries)
+to the deployment. The [restricted installer](#optional-restricted-installer-comparison)
+and Node 26 migration were **not run** and remain separate follow-ups. Next,
+[Stage 11.5](stage-11-5-public-resources-and-research.md) addresses exact
+public inputs for research and offline validation, not package resolution.
 
 ## Why change direction?
 
@@ -53,23 +95,25 @@ not identical host privileges, credentials, tools or guaranteed reachability.
 | Profile | Where commands run | Package path | Status |
 | --- | --- | --- | --- |
 | A — mediated | Offline stock runner | Peer selects each input through SMAT | [Measured baseline](stage-11-4-1-javascript.md#autonomous-trial) |
-| B — direct bridge | Disposable non-root command containers with external access | Native tooling through the operator's network, with network DNS filtering; SMAT acquisition **off** | Approved environment for the first comparison |
+| B — direct bridge | Disposable non-root command containers with external access | Native tooling through the operator's network, with network DNS filtering; SMAT acquisition **off** | [Measured on Dispatch desk](stage-11-4-2-dispatch-results.md#comparison) |
 | C — restricted installer | Connected installation only; ordinary jobs offline | Operator mirror or proxy, no SMAT package acquisition | Optional later comparison, not required for B |
 
 Putting only the [application](../../bin/smat) on a bridge does not give peer
 commands access. The [broker](../../smat/runner/host.py) independently uses
-`--network=none`. For B, keep the application and database on their dedicated
+`--network=none` by default. For B, keep the application and database on their dedicated
 service network. Attach disposable **execution jobs** to a separate user-defined
 Docker bridge with outbound access, no published ports and no host networking.
 Don't attach the jobs to the service network. Keep provider login and team
-coordination in the application. A full B run needs explicit experimental
-broker support; do not relabel a connected job as offline.
+coordination in the application. Do not relabel a connected job as offline.
 
 - **No mediated fallback.** Disable SMAT tooling acquisition, use no previously
   retained environments and disable separate public document/resource lookup.
   Start cold. Normal commands can fetch runtimes and use native tools directly;
   SMAT's per-file pins, allowlist, transfer budgets and receipts do not apply
-  to this traffic. Keep existing team, job, time and container resource limits.
+  to this traffic. Keep team, job count, CPU and time limits. Use the existing
+  environment budget (3 GiB RAM, 2 GiB scratch) for B and the
+  [revised job PID ceiling](stage-11-4-2-preflight.md#measuring-job-pid-usage) of 4,096.
+  Report these differences from A separately from the network change.
   Count commands, not individual native HTTP requests, against the job ceiling.
 - **Network scope.** B permits outgoing connections during setup, builds and
   tests, not just during installation. The operator reports upstream DNS
@@ -87,6 +131,54 @@ broker support; do not relabel a connected job as offline.
   private registry settings, application secrets, agent credentials, Docker
   socket, privileged mode or published artifacts. Do not test against private
   services. Tear down the trial network and caches after evidence capture.
+
+## Launching the experimental profile
+
+Only for a dedicated deployment with **synthetic, public-safe inputs** and
+an operator-verified network path. SMAT cannot classify a local repository
+or stop commands sending its contents elsewhere. Use matching application
+and host launcher versions, a trusted stock runner and an otherwise empty
+trial home. Start the application as usual, **not** on the command bridge.
+For the scripted check, the app and database used an internal network.
+
+```sh
+# Terminal 1, after smat up. Keep this broker in the foreground.
+net=$(docker network create --driver bridge --label org.smat.experimental=bridge smat-trial-jobs)
+printf '%s\n' "$net"  # use this full ID in terminal 2
+bin/smat runner --experimental-bridge "$net"
+```
+
+```sh
+# Terminal 2. Set net to the full ID printed above. This scripted provider
+# exercises launch and recovery, not npm or inference. Use a clean config.
+bin/smat start --provider scripted --execution isolated --approval never \
+  --experimental-bridge "$net" 'Scripted launch check'
+# Inspect summary and export; stop any active trial and wait for cleanup.
+bin/smat down
+docker network rm "$net"
+```
+
+The broker requires an empty labelled local external bridge at startup.
+It checks the ID and properties before each job and the actual attachment
+before sending the checkout. Keep other containers off it throughout. The
+broker serves **one** profile. An offline grant cannot use a connected broker
+or vice versa. A missing, busy or mismatched broker does not grant fallback.
+The run flag is available on `start`, `continue` and process `run`, not in
+TOML, `chat` or the peer tool schema. It requires isolated execution, local
+inputs and no public lookup, tooling grants, remote refresh or manual publication.
+`--network offline` refers only to document lookup; it does **not** turn off
+an explicit bridge. SMAT destination filters do not govern shell traffic.
+
+Check `workbench.network`, `bridge` and `runner` in the summary. Each command
+receipt has `command_profile` (grant); `command_network` is the broker report
+on completion or timeout. A missing report, e.g. on cancellation, is **not**
+evidence the command had no network. Acquisition receipts are not commands.
+Resume and recovery require the original image and network ID, not a new
+bridge of the same name. If permanently lost, stop the run. If no supervisor
+remains, `recover` with the original provider/profile can finish cleanup in
+`stopping` without that network; an operator stop is not a successful task
+exit. Continuation is a new run and requires an explicit new grant. To use
+ordinary isolated execution again, restart with `bin/smat runner` alone.
 
 ## Run order
 
@@ -168,14 +260,14 @@ Run the first three npm controls before considering live inference.
 
 | Control or task | Independent check |
 | --- | --- |
-| 1. Restore Dispatch desk with its committed lock | Compare against the [mediated run](stage-11-4-1-javascript.md#autonomous-trial). Clean `npm ci`, tests and build; no manifest or lock change. Use the network-adjusted brief only for the live comparison. |
-| 2. Remove only the lock from a fresh copy | Native resolution creates a reviewable lock; a second clean offline job installs from it and passes the original suite. Don't require identical versions without a frozen registry. |
-| 3. Request a specified dependency maintenance change | Use a validated target, e.g. a published fixed release for an operator-supplied advisory. Check the resolved graph, peer compatibility, intended version and diff, not just the manifest. No claim that the earlier illustrative React request fixes a vulnerability. |
-| 4. Migrate Node 24 to the Node 26 LTS line | Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
-| 5. Add a feature requiring a new dependency | Check the feature and existing behavior after a clean install. Record an unnecessary dependency separately. |
-| 6. Create a new framework application | Check framework initialization, new lock and build without an existing cache. |
-| 7. Update a Go module | Check native module resolution, checksums and tests without adding a SMAT registry resolver. |
-| 8. Browser verification | Compare a separately provisioned modern verifier. Distinguish browser download, OS libraries, privilege and actual UI verification from DOM simulation. |
+| 1. Restore Dispatch desk with its committed lock | [Scripted control](stage-11-4-2-preflight.md#outcomes) and [live repair](stage-11-4-2-dispatch-results.md#comparison) passed `npm ci`, tests and build without changing the manifest or lock. |
+| 2. Remove only the lock from a fresh copy | [Scripted control passed](stage-11-4-2-preflight.md#outcomes): npm regenerated the original lock and a clean offline install passed the original suite. Exact equality is not guaranteed with a live registry. |
+| 3. Request a specified dependency maintenance change | [Scripted control passed](stage-11-4-2-preflight.md#outcomes): matching React and React DOM update, reviewed lock diff and offline build. A compatibility check, not a security fix. |
+| 4. Migrate Node 24 to the Node 26 LTS line | **Deferred.** Pin exact patches and npm versions at preparation. Test old and new runtimes separately; check native modules, build, CI and instructions. Don't force a lock change if none is needed. |
+| 5. Add a feature requiring a new dependency | [CSV export passed](stage-11-4-2-feature-results.md): one exact production dependency, unchanged existing versions, reproducible build and 20 independent browser downloads. The brief required a library; unnecessary additions were not tested. |
+| 6. Create a new framework application | [Kit check passed](stage-11-4-2-greenfield-results.md): empty repository to React and Vite, captured npm lock, 15 tests, Chromium and two matching offline builds. |
+| 7. Update a Go module | [Shiftbook passed](stage-11-4-2-go-results.md): direct and indirect upgrades, all four checksums verified, matching offline build and a regression test sensitive to rollback. |
+| 8. Browser verification | [Scripted control](stage-11-4-2-preflight.md#playwright-installation-is-not-verification): browser-only download succeeded; launches needed both system libraries and PID headroom. All three live npm trials also ran Chromium independently of the evaluator. |
 
 Only the first three scripted controls gate a decision on a broker prototype.
 Treat later rows as independent follow-ups, not prerequisites to packaging.
@@ -185,16 +277,9 @@ inference, another network profile, publication or private workloads.
 
 Compare successful native checks, clean replay, controller jobs, tool calls,
 notification turns, wall time, model usage **when reported**, bytes and cache
-size, operator setup time, exceptions and policy maintenance. Separate initial
-image/proxy setup from recurring effort. Count a package command as a job,
+size, operator setup time, exceptions and policy maintenance. Report peak
+processes **including threads**, denied creations and telemetry coverage by
+job type, including failed jobs. Separate initial image/proxy setup from
+recurring effort. Count a package command as a job,
 not each request as a model turn. Mark external bytes, per-object provenance
 or costs unknown when not observable. Never infer savings from job counts.
-
-**Decision:** B measures what the team can do with ordinary external access,
-not whether that access is acceptable for arbitrary projects. Report whether
-it removes the blockers, the trade-off in visibility and which work actually
-needed connectivity. Recommend an opt-in profile only if all three workflows
-reproduce, cancellation and cleanup work and operational burden improves.
-Keep offline as the default. Stop on unexpected access, sensitive inputs,
-policy loss or cleanup failure. Report incompatible projects rather than
-building an egress platform into SMAT.

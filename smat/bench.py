@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -74,7 +75,7 @@ class Save(Arguments):
 
 
 class Execute(Arguments):
-    """Start an offline shell job on a disposable copy, returning a job ID. Check with job. Optional capture saves resulting files for view/amend, never .git. Changes otherwise vanish. Use integration to verify final tree. If reuse granted, environment selects an installed job ID (/tmp/smat-tools/bin prepended to PATH; inspect the environment for other search paths)."""
+    """Start a shell job (offline unless explicitly granted an experimental external bridge) on a disposable copy, returning a job ID. Check with job. Optional capture saves resulting files for view/amend, never .git. Changes otherwise vanish. Use integration to verify final tree. If reuse granted, environment selects an installed job ID (/tmp/smat-tools/bin prepended to PATH; inspect the environment for other search paths)."""
 
     space: Space | None = None
     version: Identifier | None = None
@@ -108,9 +109,18 @@ CONTRACTS = {
 }
 
 
+def check_profile(network, bridge, runner, grants):
+    if network == "bridge":
+        if not runner or not re.fullmatch("[0-9a-f]{64}", bridge or "") or grants != Tooling():
+            raise ValueError("Experimental bridge requires a pinned runner and no tooling grants")
+    elif bridge is not None or network not in ("offline", "public"):
+        raise ValueError("Invalid command network profile")
+
+
 def policy(cur, run):
     cur.execute(
-        """SELECT w.*,a.filters,t.grants_json FROM workbenches w
+        """SELECT w.*,a.filters,t.grants_json,b.bridge FROM workbenches w
+        LEFT JOIN trial_bridges b USING(run_id)
         LEFT JOIN run_acquisition a USING(run_id)
         LEFT JOIN run_tooling t USING(run_id) WHERE w.run_id=%s""",
         (run,),
@@ -124,6 +134,7 @@ def policy(cur, run):
         grants = Tooling.model_validate_json(row.pop("grants_json"))
         filters = Acquisition.model_validate_json(row.pop("filters"))
         grants.check(bool(row["runner"]), filters)
+        check_profile(row["network"], row["bridge"], row["runner"], grants)
         row["tooling"] = grants.model_dump()
         row["acquisition"] = filters.model_dump(mode="json")
     return row
@@ -519,6 +530,8 @@ def attach(cur, run, task):
         "INSERT INTO run_tooling(run_id,grants_json) VALUES (%s,%s)",
         (run, task.tooling.model_dump_json()),
     )
+    if task.bridge:
+        cur.execute("INSERT INTO trial_bridges(run_id,bridge) VALUES (%s,%s)", (run, task.bridge))
     prior = get(cur, task.previous, "shared") if task.previous else None
     put(cur, run, "shared", prior or state(task.revision, task.initial_tree))
 

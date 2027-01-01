@@ -19,25 +19,40 @@ SOCKET = "/tmp/smat-runner.sock"
 
 
 @contextmanager
-def connect():
+def connect(bridge=None):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(5)
         sock.connect(SOCKET)
         with sock.makefile("rb") as stream:
-            image = stream.readline(80).decode().strip()
-            if not re.fullmatch("sha256:[0-9a-f]{64}", image):
+            line = stream.readline(160).decode()
+            identity = re.fullmatch(r"(sha256:[0-9a-f]{64})(?:/([0-9a-f]{64}))?\n", line)
+            if not identity:
                 raise ValueError("Invalid runner identity")
+            image, network = identity.groups()
+            if network != bridge:
+                raise ValueError("Runner command network does not match the run grant")
             yield image, sock, stream
 
 
-def identify():
+def identify(bridge=None):
     try:
-        with connect() as (image, _, __):
+        with connect(bridge) as (image, sock, stream):
+            if bridge:
+                sock.sendall(host.frame({"check_bridge": bridge}))
+                if stream.readline(128) != host.frame({"state": "ready"}):
+                    raise ValueError("Experimental bridge missing, changed or broker busy")
             return image
     except OSError:
         raise ValueError(
             "Execution requires a separate SMAT runner. Start bin/smat runner after smat up."
         ) from None
+
+
+def check_recovery(task, state):
+    # Once fenced for stop, supervision can only reconcile and clean up.
+    # Do not require recreating a lost network (the ID cannot be reused).
+    if state != "stopping" and task.runner and identify(task.bridge) != task.runner:
+        raise ValueError("Recovery requires the original isolated runner image")
 
 
 def captured(cur, run, key):
@@ -54,7 +69,9 @@ def captured(cur, run, key):
 def list_jobs(cur, run, key=None, *, detail=False, limit=128):
     cur.execute(
         """SELECT job_id,owner_id,space,head,tree_id,command,cwd,seconds,state,result,
-        operation,parameters,reserved_bytes FROM command_jobs
+        operation,parameters,reserved_bytes,
+        IF(w.network='bridge','bridge','offline') AS command_profile FROM command_jobs
+        JOIN workbenches w USING(run_id)
         LEFT JOIN tool_requests USING(run_id,job_id)
         WHERE run_id=%s AND (%s IS NULL OR job_id=%s) ORDER BY seq DESC LIMIT %s""",
         (run, key, key, limit),
@@ -62,6 +79,8 @@ def list_jobs(cur, run, key=None, *, detail=False, limit=128):
     items = list(cur.fetchall())
     for item in items:
         result = json.loads(item.pop("result") or "{}")
+        if item["operation"] == "acquire":
+            del item["command_profile"]  # HTTPS acquisition is not a command.
         if item["operation"]:
             item["parameters"] = json.loads(item["parameters"])
         else:
@@ -191,7 +210,9 @@ def active(run, key):
 @contextmanager
 def request(task, run, job):
     data = payload(task, run, job)
-    with connect() as (image, sock, stream):
+    if task.bridge:
+        data["bridge"] = task.bridge
+    with connect(task.bridge) as (image, sock, stream):
         sock.settimeout(45)
         with tooling.inputs(task, job) as (params, size, parts):
             if task.runner != image or not active(run, job["job_id"]):
@@ -209,6 +230,10 @@ def request(task, run, job):
                 raise TimeoutError
         line, size = host.receive(stream.readline(host.MAX + 12))
         result = json.loads(line)
+        if result["state"] in ("finished", "timeout") and result.get("command_network") != (
+            "bridge" if task.bridge else "offline"
+        ):
+            raise ValueError("Unexpected command network")
         expect_prefix = (
             job["operation"] == "install"
             and result["state"] == "finished"

@@ -7,7 +7,7 @@ Run the controller, supervisor, agent harnesses and tools together in **one SMAT
 application container**. Mount a dedicated home at `/smat-home` and a task
 directory at `/work`. Recruit a peer by starting a process, not a container.
 Command execution is optional and uses a separate host broker and disposable
-offline containers. Neither the app nor jobs mount the Docker socket.
+containers, offline by default. Neither the app nor jobs mount the Docker socket.
 
 Start with one peer and an objective. Every member can recruit, share findings,
 send a private message, wait, wake another member or retire. The user sets
@@ -48,12 +48,23 @@ Its independent browser checks passed, but one team probe did not reproduce.
 [Why Python kept appearing](stage-11-4-technology-selection.md) separates
 observed tooling advantages from untested model and harness preferences.
 [Follow-up Sitekeep trials](stage-11-4-selection-results.md) compare acquisition,
-neutral descriptions and a disposable Node runner. Keep mediated retrieval opt-in and command jobs offline.
+neutral descriptions and a disposable Node runner. Mediated retrieval remains
+opt-in and command jobs stay offline by default.
 [Stage 11.4.1](stage-11-4-1-javascript.md) separates a successful React fix
 from a job-limited offline npm install and independent browser verification.
-[Stage 11.4.2](stage-11-4-2-native-dependencies.md) proposes comparing native
-package management on an externally connected Docker bridge with mediated
-acquisition disabled. This experimental baseline is not yet implemented.
+[Stage 11.4.2](stage-11-4-2-native-dependencies.md#exit-decision) completed four
+live trials of native package management on an outbound Docker bridge with
+mediated acquisition disabled.
+[Three scripted npm workflows](stage-11-4-2-preflight.md) passed outside SMAT
+and replayed offline. In the [live Dispatch desk comparison](stage-11-4-2-dispatch-results.md),
+one peer ran the native tests, build and Chromium checks in six jobs.
+The [CSV follow-up](stage-11-4-2-feature-results.md) added one dependency,
+preserved the npm-generated lock and passed 20 offline browser downloads.
+Starting empty, [Kit check](stage-11-4-2-greenfield-results.md) generated a
+complete lock and passed Chromium checks and two independent offline builds.
+[Shiftbook](stage-11-4-2-go-results.md) verified an upgrade of two Go modules
+and reproduced the library build offline.
+The experimental bridge requires explicit approval at both ends.
 SMAT coordinates peers; it does not replace the deployment's firewall.
 [Public resources and research](stage-11-5-public-resources-and-research.md)
 remain proposed.

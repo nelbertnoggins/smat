@@ -268,7 +268,11 @@ def guidance(cur, run):
         if bench.lookup_enabled(config):
             hint += " Use lookup for public HTTPS documentation only; never send private data. Respect destination denials."
     if config and config["runner"]:
-        hint += " Use execute for real tests in disposable offline copies. End your turn for grouped job notifications; read job by ID for results. Confirmed reads suppress pending notifications. A timed wait postpones delivery. Use capture then view and amend to adopt file changes when authorized. Native Git refs are temporary. Verify integration after changes; report exact commands, tested tree, outcomes and limitations."
+        if config["bridge"]:
+            hint += " Use execute for real tests in disposable copies with external network access during setup, builds and tests. SMAT-mediated acquisition is disabled. Use only public dependencies; never transmit private data. Each job starts clean, without a retained cache."
+        else:
+            hint += " Use execute for real tests in disposable offline copies."
+        hint += " End your turn for grouped job notifications; read job by ID for results. Confirmed reads suppress pending notifications. A timed wait postpones delivery. Use capture then view and amend to adopt file changes when authorized. Native Git refs are temporary. Verify integration after changes; report exact commands, tested tree, outcomes and limitations."
     else:
         hint += " No shell or test execution: distinguish proposed tests from tests actually run."
     hint += (

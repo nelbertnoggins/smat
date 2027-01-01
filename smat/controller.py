@@ -110,6 +110,8 @@ class Controller:
             raise ValueError(
                 "Require goal (1–8192 chars), seconds (1–300, process up to 3600), max_calls (1–100)"
             )
+        if task and task.bridge and approval not in (None, "never"):
+            raise ValueError("Experimental bridge does not permit publication proposals")
         if task and (not process or task.revision != revision):
             raise ValueError("Task requires matching process workspace")
         now = self.clock()

@@ -35,9 +35,9 @@ Repeat capability checks per harness/provider/version in Stage 13.
 
 [Dispatch desk](stage-11-4-1-javascript.md#development-without-a-complete-lock)
 reached the job ceiling and showed a second problem: tarballs alone did not
-support new resolution. [Stage 11.4.2](stage-11-4-2-native-dependencies.md)
-proposes testing **native** package commands through a route the operator
-supplies. The examples below describe external capabilities, not a checklist
+support new resolution. [Stage 11.4.2](stage-11-4-2-native-dependencies.md#exit-decision)
+tested **native** npm and Go commands over an operator-approved Docker
+bridge. The examples below describe external capabilities, not a checklist
 for SMAT to implement. Separate package delivery from provider authentication:
 public installation should need no model secrets.
 

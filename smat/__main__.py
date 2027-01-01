@@ -61,6 +61,11 @@ def main():
             choices=["never", "manual"],
             help="Allow separate manual publication proposals (default: never)",
         )
+    for cmd in (run, launch):
+        cmd.add_argument(
+            "--experimental-bridge", metavar="NETWORK_ID",
+            help="Grant external access to isolated commands on this exact trial bridge; no mediated tools",
+        )
     for cmd in (run, launch, chat):
         cmd.add_argument(
             "--access",
@@ -75,7 +80,7 @@ def main():
         cmd.add_argument(
             "--execution",
             choices=["none", "isolated"],
-            help="Allow disposable offline command containers",
+            help="Allow disposable command containers (offline by default)",
         )
         cmd.add_argument(
             "--network",
@@ -370,6 +375,7 @@ def main():
                 or args.github
                 or args.web
                 or args.access
+                or args.experimental_bridge is not None
                 or args.execution
                 or args.layout
                 or args.network
@@ -398,12 +404,25 @@ def main():
             if not recovering:
                 from . import github, jobs, sources
 
+                bridge = args.experimental_bridge
+                if bridge is not None and (
+                    not bridge
+                    or args.execution != "isolated"
+                    or args.network == "public"
+                    or (args.tooling or Tooling()) != Tooling()
+                    or args.github
+                    or args.web
+                    or args.approval == "manual"
+                    or args.refresh_base
+                ):
+                    cli.error("Experimental bridge requires isolated execution, no lookup, tooling, remote inputs or publication")
                 grants = {
                     "layout": args.layout or "shared",
-                    "network": args.network or "offline",
+                    "network": "bridge" if bridge else args.network or "offline",
+                    "bridge": bridge,
                     "tooling": args.tooling or Tooling(),
                     "acquisition": args.acquisition or Acquisition(),
-                    "runner": jobs.identify() if args.execution == "isolated" else None,
+                    "runner": jobs.identify(bridge) if args.execution == "isolated" else None,
                 }
 
                 grants["tooling"].check(bool(grants["runner"]), grants["acquisition"])
@@ -420,13 +439,9 @@ def main():
                 web = [sources.web(url) for url in args.web]
             if recovering:
                 task = Task.reopen(repo, HOME, record)
-                if task.runner:
-                    from . import jobs
+                from . import jobs
 
-                    if jobs.identify() != task.runner:
-                        cli.error(
-                            "Recovery requires the original isolated runner image"
-                        )
+                jobs.check_recovery(task, record["state"])
             elif args.continue_from:
                 if args.workspace:
                     cli.error("A continuation keeps the task workspace")
@@ -453,10 +468,13 @@ def main():
                     **grants,
                     remote=github.snapshot(args.github) if args.github else None,
                 )
+            commands = "offline" if task.runner else "disabled"
+            if task.bridge:
+                commands = f"EXTERNAL bridge {task.bridge}; no SMAT egress filtering"
             print(
                 f"{task.tooling.describe()}; "
                 f"Destination filters (not grants): {task.acquisition.model_dump_json()}; "
-                f"Task: {task.kind}, {task.access}, default draft: {task.layout}; execution: {task.runner or 'none'}; network: {task.network} (commands always offline); deadline: {args.seconds}s; peers: {args.initial}/{args.concurrent}/{args.cumulative if not recovering else record['limits']['cumulative_limit']}; workspace tools: {', '.join(sorted(task.tools))}",
+                f"Task: {task.kind}, {task.access}, default draft: {task.layout}; execution: {task.runner or 'none'}; lookup: {task.network == 'public'}; commands: {commands}; deadline: {args.seconds}s; peers: {args.initial}/{args.concurrent}/{args.cumulative if not recovering else record['limits']['cumulative_limit']}; workspace tools: {', '.join(sorted(task.tools))}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -535,7 +553,11 @@ def main():
                 from .workspaces import Task
 
                 boundary()
-                Task.reopen(Path("/work"), HOME, record)
+                task = Task.reopen(Path("/work"), HOME, record)
+                if task.bridge:
+                    from . import jobs
+
+                    jobs.check_recovery(task, record["state"])
             getattr(controller, args.command)(args.run_id)
         data = controller.export(args.run_id)
     if args.command == "events":

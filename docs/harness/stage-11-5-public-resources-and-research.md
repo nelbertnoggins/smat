@@ -8,7 +8,7 @@ of a schema. A researcher needs more than a successful download of a price
 list. Test retrieval, discovery and the resulting decision separately.
 
 Mediated retrieval here is for specific files and reproducible citations.
-The [proposed native package-manager route](stage-11-4-2-native-dependencies.md)
+The [experimental native package-manager route](stage-11-4-2-native-dependencies.md#exit-decision)
 is independent. Neither capability grants the other or requires SMAT to
 maintain a deployment-wide network policy.
 

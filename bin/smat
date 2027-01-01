@@ -194,7 +194,9 @@ def main(argv):
     )
     if not re.fullmatch("[a-f0-9]{64}", cid):
         raise SystemExit("No matching application; run smat up")
-    if cmd == "runner" and not args:
+    if cmd == "runner":
+        if args and not (len(args) == 2 and args[0] == "--experimental-bridge"):
+            raise SystemExit("Use runner [--experimental-bridge NETWORK_ID]")
         os.execv(
             sys.executable,
             [
@@ -202,6 +204,7 @@ def main(argv):
                 "-I",
                 str(Path(__file__).resolve().parents[1] / "smat/runner/host.py"),
                 cid,
+                *args,
             ],
         )
     if cmd == "down":

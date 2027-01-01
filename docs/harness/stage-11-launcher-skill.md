@@ -49,12 +49,15 @@ password securely. Docker administrators can inspect the app and database
 environments. Never publish database ports. Optional overrides: `SMAT_DB_USER`,
 `SMAT_DB_NAME`, `SMAT_DB_PORT`, `SMAT_IMAGE` (default `smat-harness-probe:1.0.129`,
 resolved to an immutable local ID), `SMAT_APP` (default `smat-app`). `up` runs
-migrations through 014. Finish existing runs using their original image and
+migrations through 016. Finish existing runs using their original image and
 back up the database before upgrading. Migration 011 removes the old separate
 scope and constraints columns, retaining each goal and publication policy.
 Migration 013 records destination filters for each workbench; existing runs
 keep their original lookup permission. Migration 014 adds tooling receipts
-and starts existing workbenches with no tooling grants. Older process runs aren't resumable on a different image.
+and starts existing workbenches with no tooling grants. Migration 015 records
+denied hostnames. Migration 016 stores the experimental bridge ID only for
+explicitly authorized runs; it grants no network access to existing runs.
+Older process runs aren't resumable on a different image.
 
 `up` mounts only the selected directories and a temporary filesystem. `/work`
 is read-only unless `SMAT_WORK_RW=1` at startup. [Report output](stage-9-task-workspaces.md)
@@ -80,6 +83,12 @@ starting a run. Changing the environment does not resize a running container;
 finish work before `down` and `up`. These settings do not select team size,
 change the database, or raise the separate runner's two-job limit. Only
 `initial` starts peers. Recruitment still requires an explicit peer request.
+
+`SMAT_APP_PIDS` does not set the build/test budget. Each disposable runner
+job has a separate 4,096-task ceiling, counting threads. Inspect `pids` in
+`job` or the [exported job receipts](stage-11-4-2-preflight.md#measuring-job-pid-usage)
+for the measured limit, peak and denied task creations. A missing counter is
+unknown, not zero.
 
 ## Configure launcher defaults
 
@@ -122,7 +131,9 @@ The low-level foreground `run` command does not use launcher defaults.
 - [Stage 11.1](stage-11-1-autonomous-workspaces.md) adds `--layout shared|mine`,
   `--execution none|isolated` and `--network offline|public`. Start `smat runner`
   separately to use isolated jobs. Review permits disposable tests only when
-  execution is also granted. Shells stay offline even with public lookup.
+  execution is also granted. Public lookup alone never connects shells.
+  The [experimental bridge](stage-11-4-2-native-dependencies.md#launching-the-experimental-profile)
+  is a separate opt-in for synthetic trials only, unavailable in chat or TOML.
 - `approval = "never"` disables remote publication proposals, not local drafts. `manual` permits only
   [the separate review and approval procedure](stage-10-github-workflows.md).
   Neither authorizes an automatic push or PR. Task text cannot override access,
@@ -168,7 +179,7 @@ Case does not matter. Subdomains need their own entries. Each list accepts up to
 and records that outcome in run events. The filter never relaxes address checks,
 TLS verification, the lookup redirect ban or the 65,536-byte lookup limit. Allowed hosts
 can still serve untrusted content or receive sensitive paths; do not put private
-information in requests. Jobs have no outbound route, including during installs.
+information in requests. Ordinary jobs have no outbound route, including during mediated installs.
 
 `--acquisition '{"documents":{"policy":"recommended"}}'` on `start`, `continue`,
 `chat` or process `run` **replaces the entire filter configuration** for that
@@ -184,7 +195,7 @@ from peer requests; these filters are **not** a host or container firewall.
 **All three grants default to false.** `--network` controls document lookup,
 not tooling. **`acquire = true` permits outbound HTTPS even with `--network
 offline`.** To prohibit all peer-selected external requests, disable both
-lookup and acquisition. Never put credentials, private package names or task
+lookup and acquisition and do not enable the experimental bridge. Never put credentials, private package names or task
 content in public URLs. A permitted host and a matching digest do not establish
 that the publisher or code is trustworthy.
 
