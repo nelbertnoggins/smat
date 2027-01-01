@@ -224,31 +224,41 @@ The missing 41,373 bytes were `tinybench`, `tinyglobby`, `tinyrainbow`,
 was sufficient for this scripted workflow. It does not prove the team would
 have completed the install unaided or that a browser would then be available.
 
+## Development without a complete lock
+
+The starter used Python to select `resolved` entries by OS, architecture
+and libc and extract their integrity pins. Peers divided the requests.
+That was their approach, not a prescribed algorithm. Today's installer
+cannot ask the registry for missing inputs. Even a perfect batch of known
+URLs presupposes the team already knows which packages it needs.
+
+After the trial, we repeated each case in a fresh non-root, network-disabled
+stock container with the **operator's** Node 24.19.0 and npm 11.17.0, not
+the team's versions. We seeded each cache with `npm cache add --offline` for
+all 95 verified local tarballs, removed the originals and used the frozen
+`package.json` and lock unless noted. Scripts, audit, funding and update
+notifications were disabled. We compared file hashes before and after.
+
+| Case | Command | Observed result |
+| --- | --- | --- |
+| Reproduce | `npm ci --offline` | 95 installed, both files unchanged |
+| Reuse an unchanged lock | `npm install --package-lock-only --offline` | Success, both files unchanged |
+| Start without the lock | Same command after removing only the lock | `ENOTCACHED` for registry metadata for `@types/react`; no lock created |
+| Request a different version | `npm install react@19.2.5 --package-lock-only --offline` | `ENOTCACHED` for registry metadata for `react`; both files unchanged |
+
+The version request tests resolution, **not** availability, peer compatibility
+or a security fix. These failures concern a tarball-only cache, not every
+possible offline registry snapshot. No external download or inference was
+needed for these controls. The separate `javascript-lock-controls/` record
+contains the repeat script, log and checksums.
+
 ## Decision and next comparison
 
-**Keep the stock runner, byte budgets, non-root installation and offline
-execution. Change how locked inputs are counted and supplied before repeating
-paid trials.** This run demonstrates a job-accounting blocker, not a need for
-unrestricted installer networking. The 29 browser-peer jobs also show why a
-single shared ceiling can prevent final verification. More careful scheduling
-might have fit this fixture, not projects requiring hundreds of archives.
-
-1. Compare one-file jobs with a bounded, ecosystem-neutral **pinned manifest**
-   in offline controls first. Start with these 95, then hundreds of small
-   distinct inputs. Measure requests, job slots, tool payloads, peak storage,
-   cancellation, retries and actual install/test capacity. Include a graph
-   exceeding 128 inputs. Do not claim that this trial tested that graph.
-2. Let installations select the receipt for a complete set, not hundreds of
-   copied IDs. Address the installation ceiling and message sizes together.
-   Keep per-object destination, redirect, integrity and byte checks. Bound
-   item count and aggregate reservations; retain item-level receipts, partial
-   failure visibility and reuse without quietly installing an incomplete set.
-   Avoid one inference turn per package and preserve capacity for non-download
-   jobs. No npm-specific resolver. This is a proposal, not enabled behavior.
-3. Evaluate real ARM64 Chromium supply and system libraries independently.
-   Compare a separately provisioned browser verifier before weakening the
-   ordinary build boundary. Revisit the [egress alternatives](usage-and-egress-references.md#comparing-egress-boundaries)
-   if native resolution, not this accounting limit, blocks ordinary projects.
+**Defer the pinned acquisition manifest.** Batching would address real job
+pressure for known distributions but not native dependency discovery. Keep
+existing mediated downloads optional. Compare the same locked build, a new
+lock and a maintenance update under an operator-provided registry route in
+[Stage 11.4.2](stage-11-4-2-native-dependencies.md). No runtime change here.
 
 ## Evidence and cleanup
 

@@ -7,6 +7,11 @@ an exact public file in an offline test**? A developer needs more than excerpts
 of a schema. A researcher needs more than a successful download of a price
 list. Test retrieval, discovery and the resulting decision separately.
 
+Mediated retrieval here is for specific files and reproducible citations.
+The [proposed native package-manager route](stage-11-4-2-native-dependencies.md)
+is independent. Neither capability grants the other or requires SMAT to
+maintain a deployment-wide network policy.
+
 ## Why not just raise the limit?
 
 The current [peer lookup](../../smat/sources.py) accepts a small UTF-8 text, HTML,

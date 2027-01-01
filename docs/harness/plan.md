@@ -1,7 +1,8 @@
 # Implementation plan: one SMAT application container
 
 **Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
-[Stage 11.4.1 locked JavaScript trial](stage-11-4-1-javascript.md) complete; autonomous verification partial.**
+[Stage 11.4.1 locked JavaScript trial](stage-11-4-1-javascript.md) complete; autonomous verification partial.
+Next: [Stage 11.4.2 native dependency management](stage-11-4-2-native-dependencies.md) (proposed).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -16,6 +17,12 @@ repository nor a user-specified team size should be a prerequisite.
 
 ## Design constraints
 
+- **Keep SMAT a team harness.** Coordinate peers, enforce the task grants
+  and resource limits SMAT owns, and keep simple layers such as disposable
+  non-root containers. Use native package managers and operator-provided
+  network controls. Don't build a sandbox platform, credential proxy or
+  package resolver. Distinguish externally asserted policy from checks the
+  harness actually performs.
 - **One controller, three deployment modes.** Build a process adapter for the
   application container first. Native host execution is a secondary option that
   can reuse that adapter without the host boundary. Keep the existing per-agent
@@ -409,19 +416,13 @@ one resolver per ecosystem. Record root-only OS dependencies separately.
 - The [web tracker](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application)
   ran without dependencies beyond the runner. The team acquired verification
   tools. Independent UI tests passed, but one embedded-browser probe failed
-  on replay. A locked JavaScript dependency graph remains untested.
+  on replay. The separate locked-project trial follows below.
 
 [Technology selection findings](stage-11-4-technology-selection.md) distinguish
 application language, distribution channel and verification tools. The [Sitekeep follow-ups](stage-11-4-selection-results.md)
 cover npm integrity, neutral descriptions and runtime availability. Browser
-prerequisites and a locked JavaScript project remain separate investigations.
-Defer model and harness comparisons to Stage 13.
-
-Keep the opt-in downloader and offline jobs. [Revisit externally enforced
-installer egress](stage-11-4-trial-results.md#what-to-investigate-next) only
-if native resolution blocks ordinary work. Compare the [proxy and sandbox
-options](usage-and-egress-references.md#comparing-egress-boundaries) separately
-from the controlled acquisition changes.
+prerequisites remain separate from package management. Defer model and
+harness comparisons to Stage 13.
 
 ## Stage 11.4.1 — Locked JavaScript project
 
@@ -429,9 +430,22 @@ from the controlled acquisition changes.
 The team fixed the React project, but reached 128 jobs with 89/95 locked
 archives. The six missing packages totalled 41,373 bytes. Independent native
 checks and Chromium passed; the team verified only with a substitute.
-[Next comparison](stage-11-4-1-javascript.md#decision-and-next-comparison):
-bounded pinned acquisition sets and installation by receipt before changing
-the network boundary. Browser prerequisites remain separate.
+Even a complete [tarball-only cache](stage-11-4-1-javascript.md#development-without-a-complete-lock)
+could not generate a lock or resolve a requested version change. Defer the
+pinned acquisition manifest; batching known URLs doesn't resolve dependencies.
+
+## Stage 11.4.2 — Native dependency management and controlled egress
+
+[Proposal and trial matrix](stage-11-4-2-native-dependencies.md) · [External controls](usage-and-egress-references.md#comparing-egress-boundaries)
+
+First compare a locked install, fresh lock and dependency update in scripted
+non-root containers with operator-provided registry access. Test clean offline
+replay. Measure verification, tool and model overhead, operator setup and
+recurring policy maintenance. Decide whether a minimal opt-in installer
+profile is justified before changing the broker. No general command networking
+or SMAT-managed firewall. Keep mediated retrieval for selected files, not as
+a mandatory path for native dependency trees. Browser and OS provisioning
+remain independent. No new runtime permissions in the proposal.
 
 ## Stage 11.5 — Public resources and research
 
@@ -671,6 +685,10 @@ how identities and permissions map, and how retries avoid duplicate writes.
 A new interface should not require a new deployment platform.
 
 ### Deployment and isolation
+
+Evaluate SMAT as a client or workload of an existing managed runtime such as
+[OpenShell](usage-and-egress-references.md#comparing-egress-boundaries), not
+as a replacement for its sandbox, credential or network policy features.
 
 Compare the packaged Docker baseline with a local Kubernetes distribution
 such as K3s and, if justified, a managed cluster. Evaluate Podman or Apple's
