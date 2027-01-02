@@ -395,9 +395,10 @@ met the condition in item 4. See the [completed comparison](stage-11-4-2-dispatc
    version does not pin a publisher. For projects requiring an official SDK,
    require an approved origin and independently supplied digest or verified
    upstream evidence; otherwise report a block. Don't silently count a registry
-   repackaging as the official artifact. Stage 11.5 should evaluate how to
-   inspect large indexes and access public release metadata with bounded,
-   validated parameters rather than allowing arbitrary query strings.
+   repackaging as the official artifact. For a future mediated profile in
+   [Stage 11.6](stage-11-6-public-resources-and-research.md#public-transport-and-limits),
+   consider bounded, validated parameters for large indexes and public release
+   metadata rather than allowing arbitrary query strings.
 2. **Keep one streaming path.** Retain current limits and separate temporary
    contention, policy denials, transfer failures and terminal job exhaustion
    in reports. More job slots alone would not parallelize downloads. Measure

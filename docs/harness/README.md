@@ -66,8 +66,12 @@ complete lock and passed Chromium checks and two independent offline builds.
 and reproduced the library build offline.
 The experimental bridge requires explicit approval at both ends.
 SMAT coordinates peers; it does not replace the deployment's firewall.
-[Public resources and research](stage-11-5-public-resources-and-research.md)
-remain proposed.
+
+[Stage 11.5](stage-11-5-autonomous-working-environment.md) proposes a connected,
+persistent task workspace. Its [first trials](stage-11-5-repository-trials.md)
+ask how peers discover project guidance, choose tools and organize Git changes.
+[Stage 11.6](stage-11-6-public-resources-and-research.md) would reuse that
+environment for research before adding SMAT-specific retrieval tools.
 
 ## Use the launcher
 

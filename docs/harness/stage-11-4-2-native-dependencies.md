@@ -52,8 +52,9 @@ they verified SDK archives. Traffic totals, model costs and operator time
 were not measured. Leave [egress enforcement](usage-and-egress-references.md#comparing-egress-boundaries)
 to the deployment. The [restricted installer](#optional-restricted-installer-comparison)
 and Node 26 migration were **not run** and remain separate follow-ups. Next,
-[Stage 11.5](stage-11-5-public-resources-and-research.md) addresses exact
-public inputs for research and offline validation, not package resolution.
+[Stage 11.5](stage-11-5-autonomous-working-environment.md) tests a persistent
+connected workspace. [Stage 11.6](stage-11-6-public-resources-and-research.md)
+then evaluates research and exact public inputs in that environment.
 
 ## Why change direction?
 

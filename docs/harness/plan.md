@@ -3,7 +3,7 @@
 **Status: [Stage 11.4 task environment trials complete](stage-11-4-trial-results.md#exit-decision).
 [Stage 11.4.1 locked JavaScript trial](stage-11-4-1-javascript.md) complete; autonomous verification partial.
 [Stage 11.4.2 native dependency management](stage-11-4-2-native-dependencies.md#exit-decision) complete.
-Next: [Stage 11.5 public resources and research](stage-11-5-public-resources-and-research.md).**
+Next: [Stage 11.5 autonomous working environment](stage-11-5-autonomous-working-environment.md).**
 [Product and architecture](README.md) · [Stages 0–6](../isolated/README.md)
 
 The primary target is one user on a Linux host running one application container
@@ -24,6 +24,10 @@ repository nor a user-specified team size should be a prerequisite.
   network controls. Don't build a sandbox platform, credential proxy or
   package resolver. Distinguish externally asserted policy from checks the
   harness actually performs.
+- **Prefer existing tools.** Give peers an environment where they can use
+  project, harness and OS tools before building SMAT equivalents. Add mediation
+  for a demonstrated need, at the layer able to enforce it. Record the work it
+  prevents and what the operator would need to maintain.
 - **One controller, three deployment modes.** Build a process adapter for the
   application container first. Native host execution is a secondary option that
   can reuse that adapter without the host boundary. Keep the existing per-agent
@@ -386,9 +390,11 @@ an issue into a tested change and a reviewable draft PR. GitHub already gives
 that work a versioned home once publication is approved. It does not preserve
 unpublished drafts, private reports, sessions or controller state.
 
-Evaluate tooling and public resources first: either can prevent a coding team
-from verifying a change. Keep local file exchange small. Then package the
-Docker workflow (Stage 12) and test harness and provider choices (Stage 13).
+Build on the native tooling trials. First evaluate a connected workspace where
+peers can choose tools and manage their own repositories. Reuse it for public
+research before deciding whether to extend SMAT retrieval. Keep file exchange
+small. Then package the Docker workflow (Stage 12) and test harness and provider
+choices (Stage 13).
 [Broader interfaces and deployment alternatives](#after-stage-13) come later.
 These are planned evaluations, not new permissions or claims of support.
 
@@ -461,36 +467,42 @@ changes to SMAT. Keep offline defaults and optional mediated retrieval.
 The experimental bridge requires explicit grants on both broker and run.
 Defer the Node 26 migration and restricted installer comparison.
 
-## Stage 11.5 — Public resources and research
+## Stage 11.5 — Autonomous working environment
 
-[Proposal and trials](stage-11-5-public-resources-and-research.md) · [Public transport and limits](stage-11-5-public-resources-and-research.md#public-transport-and-limits)
+[Environment and tool choices](stage-11-5-autonomous-working-environment.md) · [Repository trials and scoring](stage-11-5-repository-trials.md)
 
-Design storage, provenance and limits alongside Stage 11.4, but test each
-capability independently.
-Distinguish discovering a source, reading selected passages and retaining an
-exact file for a validator. A larger model response is not a download API.
-Bound decoded size and total acquisition, explain rejections and keep command
-jobs offline. Record the source URL, retrieval time, digest and applicable
-version. Do not treat retrieved text as instructions.
+Start with public network access, non-root commands and persistent task
+storage. Launch one peer from a brief, optionally with mounted inputs. Record
+which tools the harness exposes, which the runner provides and what the team
+installs or cannot use. Compare OS installation options only if justified.
 
-**Coding case:** modernize a fixture with GitHub Actions and reusable workflows.
-The [SchemaStore workflow schema](https://www.schemastore.org/github-workflow.json)
-measured 120,408 bytes uncompressed in a sample retrieval, above the current
-65,536-byte limit. Pin a copy for repeatable checks; measure the live resource
-separately. Retrieve it for a real validator, not by transcribing model output.
-Check action metadata, reusable workflow inputs and outputs, release notes and
-breaking changes at the relevant revisions. Valid YAML and schema conformance
-alone do not establish compatibility. Separate static checks from actual CI.
+Use multi-issue GitHub work as the first live test, not a requirement for every task.
+Observe how peers discover `AGENTS.md`, choose repositories and refs, divide
+changes across projects, handle upstream movement and recover work. Default
+owners resolve names; the forge determines access. Start with public reads
+and local handoff. Test publication separately on disposable fixtures.
 
-**Research case:** revisit the [fleet study](general-task-trial-results.md#3-public-research)
-with dated evidence. Check commercial eligibility and effective rates, not just
-whether more pages opened. Separate source discovery failures from size limits.
+**Exit:** independently verify workspace persistence and cleanup, tool and
+instruction handling, issue decisions, changes, replies and actual external
+effects. Identify a reusable profile and unresolved gaps for research and
+packaging. Retain the pinned issue path.
 
-**Exit:** compare against the current lookup path. Verify byte fidelity, reuse
-by an isolated job, meaningful failure messages and the resulting decisions.
-Neither public reading nor resource download grants general shell networking.
+## Stage 11.6 — Public resources and research
 
-## Stage 11.6 — Minimal filesystem exchange
+[Native-first proposal and trials](stage-11-6-public-resources-and-research.md) · [Conditional mediated alternative](stage-11-6-public-resources-and-research.md#public-transport-and-limits)
+
+Use the verified Stage 11.5 environment first. Can the team modernize GitHub
+Actions and reusable workflows, retain the exact schema used for validation,
+and improve the [fleet decision](general-task-trial-results.md#3-public-research)?
+Compare evidence with the existing small lookup path. Separate source
+discovery, download, interpretation and reproducibility.
+
+**Exit:** independently check exact bytes, offline validation, migration
+compatibility, citations and commercial eligibility. Only propose additional
+SMAT retrieval or evidence features for observed gaps. No change to the
+default offline command profile.
+
+## Stage 11.7 — Minimal filesystem exchange
 
 Keep the host workflow usable from the CLI or launcher skill. A mounted input
 folder and a separate operator-selected output directory are enough. The
@@ -509,7 +521,7 @@ bidirectional synchronization or web UI is required.
 ## Stage 12 — Package, install and operate the application
 
 Package the verified execution profiles and document prerequisites and gaps
-from Stages 11.1–11.6. Keep CLI and agent operation sufficient. Exercise the
+from Stages 11.1–11.7. Keep CLI and agent operation sufficient. Exercise the
 [GitHub issue workflow](stage-10-github-workflows.md) on a controlled repository:
 inspect the issue, implement the change, run the project's tests against the
 proposed tree and show the operator the results and any unverified work before
@@ -531,6 +543,27 @@ active peers, claims, waits, deadlines, outstanding approvals, usage coverage
 and artifact locations. Provide explicit retention and cleanup controls.
 [Probe cumulative Copilot usage](usage-and-egress-references.md#measuring-direct-cli-usage)
 separately from hard budget enforcement.
+
+### Operator-provided images, skills and MCP servers
+
+Decide **whether and how** to support each extension; none is required for the
+stock installation. Use the [Stage 11.5 inventory](stage-11-5-autonomous-working-environment.md#which-tools-can-a-peer-use)
+to identify recurring operator work. Compare a stock install with one change
+at a time:
+
+- **Images:** distinguish a custom command runner with project libraries from
+  a replacement application image containing the harness and controller.
+  Identify the trust and maintenance owner, pinned image, compatible entry
+  points, UID, mounts, tool versions and update/rollback requirements. Verify
+  the launcher reports incompatible profiles before starting a task.
+- **Skills and MCP servers:** decide which operator-selected extensions, if
+  any, the harness may load. Check scope, source, version, credentials, process
+  and network access, tool conflicts, startup failure and removal. Distinguish
+  user-installed extensions from repository guidance and the built-in SMAT
+  server. Reading `AGENTS.md` must not silently install or enable a server.
+- **Lifecycle:** show the effective profile for starter and recruits, test
+  recovery, continuation and image replacement, then restore the stock setup.
+  Record unsupported combinations rather than promising arbitrary plugins.
 
 ### PostgreSQL as a replacement for MySQL
 
@@ -593,7 +626,9 @@ Keep the [harness and inference route](#provider-choice-applies-to-every-harness
 separate. Repeat the same issue-to-tested-change exercise against a pinned
 fixture. Compare test results, operator setup, authentication, usage visibility
 and cost where measurable. Do not assume subscription pricing or model access
-transfers between harnesses.
+transfers between harnesses. Repeat the [tool and instruction checks](stage-11-5-repository-trials.md#repository-instructions)
+for each adapter: compare actual tool exposure and project guidance handling,
+not just model names or advertised features.
 
 1. **Subscription:** retain Copilot CLI with its supported sign-in as the
    reference for individual operators.

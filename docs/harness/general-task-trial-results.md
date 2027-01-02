@@ -269,11 +269,11 @@ peaks, provider throttling, usage and cost are unknown.
   the venue tree also contained private inputs and staff instructions.
 - **Research is a separate limitation.** Evaluate access to larger public
   documents and clearer rejection reasons against the
-  [fleet case](stage-11-5-public-resources-and-research.md#2-fleet-research-replay).
+  [fleet case](stage-11-6-public-resources-and-research.md#2-fleet-research-replay).
   Check eligibility as well as arithmetic. These results do not justify enabling
   network access for command jobs or expanding the default runner image.
 
-The [roadmap](plan.md#priorities-after-stage-113) prioritizes tooling and
-public resources for coding, then minimal file exchange before packaging.
+The [roadmap](plan.md#priorities-after-stage-113) prioritizes tooling, a
+connected workspace and public research, then file exchange before packaging.
 Do not present a completed run or successful command as proof that the user
 received the requested files.

@@ -8,6 +8,10 @@ write. An issue can become a local change, a reviewed branch, then a draft PR.
 Stopping after local review requires **no** GitHub write. The end-to-end test
 uses a fixture, not a live GitHub account.
 
+For a repository-wide goal instead of a selected issue, see the proposed
+[Stage 11.5 investigation](stage-11-5-autonomous-working-environment.md). It does not
+change the commands or permissions below.
+
 ## Try it without a subscription or network credentials
 
 From the repository root with Python, Docker and the [probe prerequisites](../../probes/harness/README.md):
