@@ -387,7 +387,9 @@ that work a versioned home once publication is approved. It does not preserve
 unpublished drafts, private reports, sessions or controller state.
 
 Evaluate tooling and public resources first: either can prevent a coding team
-from verifying a change. Keep local file exchange small. Then package the
+from verifying a change. Next test whether the team can select repositories,
+organize changes and handle issues without a controller-selected checkout.
+Keep local file exchange small. Then package the
 Docker workflow (Stage 12) and test harness and provider choices (Stage 13).
 [Broader interfaces and deployment alternatives](#after-stage-13) come later.
 These are planned evaluations, not new permissions or claims of support.
@@ -490,7 +492,23 @@ whether more pages opened. Separate source discovery failures from size limits.
 by an isolated job, meaningful failure messages and the resulting decisions.
 Neither public reading nor resource download grants general shell networking.
 
-## Stage 11.6 — Minimal filesystem exchange
+## Stage 11.6 — Autonomous repository and GitHub workflows
+
+[Investigation](stage-11-6-repository-autonomy.md) · [Fixture and eight evaluation cases](stage-11-6-repository-trials.md)
+
+Start on the public network in a container sandbox. Give the first peer an
+objective and project locator, optionally selected files, not a prescribed
+checkout or branch per peer. Test native Git persistence, repository discovery,
+triage, dependent changes across projects and recovery. A default forge owner
+resolves names; provider permissions determine access. Start with public reads
+and local handoff. Test publication separately on disposable fixtures.
+
+**Exit:** independently verify issue decisions, reviewable changes and replies,
+compatibility, recovery and actual external effects. Identify which observed
+limitations justify additional SMAT controls and which belong to the deployment
+or forge. Keep the existing pinned issue workflow available.
+
+## Stage 11.7 — Minimal filesystem exchange
 
 Keep the host workflow usable from the CLI or launcher skill. A mounted input
 folder and a separate operator-selected output directory are enough. The
@@ -509,7 +527,7 @@ bidirectional synchronization or web UI is required.
 ## Stage 12 — Package, install and operate the application
 
 Package the verified execution profiles and document prerequisites and gaps
-from Stages 11.1–11.6. Keep CLI and agent operation sufficient. Exercise the
+from Stages 11.1–11.7. Keep CLI and agent operation sufficient. Exercise the
 [GitHub issue workflow](stage-10-github-workflows.md) on a controlled repository:
 inspect the issue, implement the change, run the project's tests against the
 proposed tree and show the operator the results and any unverified work before
