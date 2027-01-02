@@ -140,7 +140,7 @@ and transfer budget; verify final bytes against the original pin. Test a
 permitted first host redirecting to a denied destination. Do not forward
 credentials or persist signed locations. Report sanitized host, hop, status
 and block reason. Signed query URLs remain unsupported pending separate
-review under [Stage 11.5](stage-11-5-public-resources-and-research.md#public-transport-and-limits).
+review under [Stage 11.6](stage-11-6-public-resources-and-research.md#public-transport-and-limits).
 
 ### Browser prerequisites are a separate variable
 

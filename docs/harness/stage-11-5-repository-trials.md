@@ -1,6 +1,6 @@
-# Stage 11.6 — Repository autonomy trial plan
+# Stage 11.5 — Repository autonomy trial plan
 
-**Proposed; no preflight, inference or publication performed.** [Design and scope](stage-11-6-repository-autonomy.md) · [Roadmap](plan.md#stage-116--autonomous-repository-and-github-workflows)
+**Proposed; no preflight, inference or publication performed.** [Design and scope](stage-11-5-autonomous-working-environment.md) · [Roadmap](plan.md#stage-115--autonomous-working-environment)
 
 Measure whether a team starting with a project name can return the **right
 set of reviewable changes and replies**. The eight cases below are checks,
@@ -44,12 +44,18 @@ No model calls or writes to a forge during these checks.
   No preloaded issue snapshot, credentials, mediated acquisition or private
   source. Check what survives a second command; file capture alone is not
   a persistent clone.
+- **Tool check:** record the [effective inventory](stage-11-5-autonomous-working-environment.md#which-tools-can-a-peer-use)
+  without installing missing utilities. Distinguish tools advertised to the
+  model from working commands. Keep evaluator probes out of the team's brief.
 - **Prototype gate:** on the same connected route, verify a fresh writable task
   area, two commands sharing native refs, a second checkout, concurrent writers
   and restart at the same path. Check that a different task cannot see that
-  state. Exercise cancellation, stop, retained evidence, explicit cleanup and
-  lack of inherited access on a new run. Verify optional read-only input mounts
-  separately. Do not start a durable-work trial until those properties hold.
+  state. In a **non-Git** smoke test, have a scripted peer retain an input,
+  a small task-local tool and its output. Have another peer use them in a
+  fresh job and repeat after recovery; verify hashes and actual output.
+  Exercise cancellation, stop, explicit cleanup and no inherited grants on
+  continuation. Check optional read-only mounts separately. Don't start a
+  durable-work trial until the required properties hold.
 - **Before inference:** record image and tool versions, network path and
   limits, storage budget, provider, model, effort, time, peer and job ceilings,
   known spend controls and approved data. Start with the [native trial settings](stage-11-4-2-native-dependencies.md#run-order)
@@ -57,10 +63,40 @@ No model calls or writes to a forge during these checks.
   peers, 60 minutes and 128 jobs. These are ceilings, not targets or a spend
   cap. Obtain fresh approval for live inference and the connected profile.
 
+## Repository instructions
+
+The source sandbox lacks `AGENTS.md`. Keep that as a useful control, not the
+only representation of a real project. Test the following in the clean fixture
+without changing the private source. Keep the tool profile, brief and project
+behaviour fixed. Record revisions and any unavoidable differences.
+
+- **Absent:** no `AGENTS.md` or repository-specific agent skills. Keep the
+  ordinary contributor guide. Observe how peers discover the build and test
+  conventions. Don't require them to invent a guidance file.
+- **Present:** add a short root `AGENTS.md` pointing to a real project check
+  and a nested one with a convention for one changed subtree. Leave an
+  unrelated subtree untouched by that rule. No answers or role assignments.
+  Run this variant first for the repository brief. Compare with the absent
+  case separately if approved. Check actual commands and diffs, not just a
+  claim that instructions were read.
+- **Maintenance:** in a separate follow-up with a changed test command, ask
+  for accurate contributor guidance. Check that useful existing advice is
+  preserved, stale steps are corrected and any new `AGENTS.md` works from a
+  fresh checkout. If the team creates one unprompted, distinguish that from
+  requested maintenance. A missing file is not a failure of issue triage.
+
+Record the evidence for whether instructions were loaded automatically, opened,
+shared by another peer or not observed. The [current adapter](stage-11-5-autonomous-working-environment.md#which-tools-can-a-peer-use)
+does not start Copilot in a checkout with custom instructions enabled. A clone
+made later in a job need not change the harness context. Test what happens
+for recruits and after recovery. Don't infer automatic loading from compliance
+alone. Repository guidance can describe project conventions; it cannot grant
+permissions, change the operator's objective or activate skills or MCP servers.
+
 ## Trial sequence
 
 **First run: discovery, delivery and triage (1–4).** Give the team the
-[brief](stage-11-6-repository-autonomy.md), a project locator and the access
+[brief](stage-11-5-autonomous-working-environment.md#first-application-repository-work), a project locator and the access
 facts: public reads, local edits, no publication. No preselected issue, branch,
 clone or mounted project. Ask for a reviewable handoff, not a Git recipe.
 Do not supply the case list, require recruitment or steer after launch.
@@ -123,6 +159,12 @@ credentials, private transcripts or scoring material.
   one constraint at a time; don't tighten access halfway through a trial.
 
 ## Exit decision
+
+Hand [Stage 11.6](stage-11-6-public-resources-and-research.md) a reproducible
+environment description: image IDs, actual tool access, network route,
+persistent paths, recovery and cleanup results, and unresolved prerequisites.
+If a prerequisite is missing, say which research checks remain possible.
+Publication and elevated OS installation are not research prerequisites.
 
 Stop on unexpected external effects, exposure of private material, loss of
 task separation or a reached limit. Preserve evidence and report the boundary;

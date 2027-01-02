@@ -1,6 +1,6 @@
 # Stage 11.4 — Autonomous task environments
 
-**Evaluation complete.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [Four product briefs met unassisted](stage-11-4-trial-results.md#exit-decision); three teams acquired tools. One [web verification probe](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application) failed on replay. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.5 public resources](stage-11-5-public-resources-and-research.md)
+**Evaluation complete.** [Peer controls](stage-11-4-preflight.md#peer-tools-and-broker) and [scripted MkDocs and Go checks](stage-11-4-preflight.md#buffered-or-streaming) passed. [Four product briefs met unassisted](stage-11-4-trial-results.md#exit-decision); three teams acquired tools. One [web verification probe](stage-11-4-trial-results.md#4-sitekeep--greenfield-web-application) failed on replay. [Roadmap](plan.md#stage-114--autonomous-task-environments) · [Stage 11.6 public resources](stage-11-6-public-resources-and-research.md)
 
 Can a team that starts without the project's tools **acquire them, test the
 change and repeat the test offline**, without asking the operator to maintain
@@ -35,7 +35,8 @@ service, identify that requirement rather than silently changing the image.
 
 ## Shared acquisition contract
 
-Use this contract in both stages. Names below describe **policy decisions**,
+This contract concerns mediated acquisition only. It is not a prerequisite
+for the connected workspace or native research trials. Names describe **policy decisions**,
 not new CLI flags. Preserve existing defaults and the scope of `network=public`
 (small document lookup only). Show effective grants and ceilings before launch;
 reject unsupported combinations. A profile can authorize classes of sources
@@ -113,7 +114,7 @@ investigation.
    run policy, allowed origins, deadline and remaining quota. The network
    component receives only the necessary public request, no checkout, shell,
    session, login, ambient proxy settings or host credentials. Apply the
-   [public transport rules](stage-11-5-public-resources-and-research.md#public-transport-and-limits)
+   [public transport rules](stage-11-6-public-resources-and-research.md#public-transport-and-limits)
    to metadata and every dependency. A registry profile can allow binary files
    without enabling general web downloads.
 2. **Resolve and retain.** Prefer standard resolver output and compatible
@@ -173,9 +174,9 @@ not an automatic download. Define expiry before launch, allow explicit removal
 and verify reclamation on expiry and task deletion. Retain audit metadata per
 operator policy, not a hidden second copy of the files.
 
-## Evaluation protocol for both stages
+## Evaluation protocol for mediated trials
 
-Implement and evaluate each stage separately. Adapt the [trial controls](stage-11-3-general-purpose-tasks.md#trial-conditions)
+Adapt the [trial controls](stage-11-3-general-purpose-tasks.md#trial-conditions)
 to the inputs and grants below. Use the [private record](live-testing.md#private-trial-record-one-per-run). Freeze
 inputs, user goals, independent checks, policy, budgets, runner and application
 images, harness, model and effort before launch. Keep answers and evaluator

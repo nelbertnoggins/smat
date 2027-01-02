@@ -9,7 +9,7 @@ Stopping after local review requires **no** GitHub write. The end-to-end test
 uses a fixture, not a live GitHub account.
 
 For a repository-wide goal instead of a selected issue, see the proposed
-[Stage 11.6 investigation](stage-11-6-repository-autonomy.md). It does not
+[Stage 11.5 investigation](stage-11-5-autonomous-working-environment.md). It does not
 change the commands or permissions below.
 
 ## Try it without a subscription or network credentials
